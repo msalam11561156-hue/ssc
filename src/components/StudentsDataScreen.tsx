@@ -310,6 +310,9 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
   const [isImportingNidFile, setIsImportingNidFile] = useState(false);
   const [importNidFileFeedback, setImportNidFileFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [isDefaultValuesModalOpen, setIsDefaultValuesModalOpen] = useState(false);
+  const [isDefaultValuesScopeModalOpen, setIsDefaultValuesScopeModalOpen] = useState(false);
+  const [insertDefaultsAllCells, setInsertDefaultsAllCells] = useState(false);
+  const [insertDefaultsEmptyCells, setInsertDefaultsEmptyCells] = useState(true);
   const [defaultEnrollmentStatus, setDefaultEnrollmentStatus] = useState<'منقول' | ''>('منقول');
   const [defaultExemptionStatus, setDefaultExemptionStatus] = useState<'كلى' | 'تدريجى' | ''>(() => (showExemptionStatus ? 'كلى' : ''));
   const [defaultEnrollmentType, setDefaultEnrollmentType] = useState<'قيد عادى' | ''>('قيد عادى');
@@ -1922,30 +1925,51 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
     const targetIds = new Set(filteredData.map(s => s.id));
     const effectiveExemption = showExemptionStatus ? defaultExemptionStatus : '';
     if (targetIds.size > 0 && (defaultEnrollmentStatus || effectiveExemption || defaultEnrollmentType || defaultReligion)) {
+      setInsertDefaultsAllCells(false);
+      setInsertDefaultsEmptyCells(true);
+      setIsDefaultValuesScopeModalOpen(true);
+      return;
+    }
+    setIsDefaultValuesModalOpen(false);
+  };
+
+  const executeApplyDefaultValues = (applyAll: boolean, applyEmpty: boolean) => {
+    if (!applyAll && !applyEmpty) return;
+    const targetIds = new Set(filteredData.map(s => s.id));
+    const effectiveExemption = showExemptionStatus ? defaultExemptionStatus : '';
+    const isEmptyCell = (val?: string | null) => !val || val.trim() === '';
+    const shouldFill = (val?: string | null) => applyAll || (applyEmpty && isEmptyCell(val));
+
+    if (targetIds.size > 0 && (defaultEnrollmentStatus || effectiveExemption || defaultEnrollmentType || defaultReligion)) {
       const updatedData = data.map(s => {
         if (!targetIds.has(s.id)) return s;
         const next: StudentData = { ...s };
         if (defaultEnrollmentStatus === 'منقول') {
-          if (isKindergarten) {
-            next.studentStatus = 'عادى';
-            next.enrollmentStatus = s.gender === 'female' ? 'مستجدة' : 'مستجد';
-          } else {
-            next.enrollmentStatus = normalizeStatusForGrade('منقول', isFirstGrade, s.gender);
+          if (shouldFill(s.enrollmentStatus)) {
+            if (isKindergarten) {
+              if (shouldFill(s.studentStatus)) {
+                next.studentStatus = 'عادى';
+              }
+              next.enrollmentStatus = s.gender === 'female' ? 'مستجدة' : 'مستجد';
+            } else {
+              next.enrollmentStatus = normalizeStatusForGrade('منقول', isFirstGrade, s.gender);
+            }
           }
         }
-        if (effectiveExemption) {
+        if (effectiveExemption && shouldFill(s.exemptionStatus)) {
           next.exemptionStatus = effectiveExemption;
         }
-        if (defaultEnrollmentType === 'قيد عادى') {
+        if (defaultEnrollmentType === 'قيد عادى' && shouldFill(s.enrollmentType)) {
           next.enrollmentType = 'قيد عادى';
         }
-        if (defaultReligion === 'muslim') {
+        if (defaultReligion === 'muslim' && shouldFill(s.religion)) {
           next.religion = 'muslim';
         }
         return next;
       });
       onChange(updatedData, true);
     }
+    setIsDefaultValuesScopeModalOpen(false);
     setIsDefaultValuesModalOpen(false);
   };
 
@@ -5634,6 +5658,92 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                     type="button"
                     onClick={() => setIsDefaultValuesModalOpen(false)}
                     className="flex-1 h-16 px-5 rounded-xl font-black text-white bg-rose-600 hover:bg-rose-700 transition-colors border-2 border-white shadow-md active:scale-95 text-base flex items-center justify-center gap-2"
+                  >
+                    <X className="w-5 h-5" strokeWidth={3} />
+                    إلغاء الأمر
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Default Student Values Scope Confirmation Modal */}
+      <AnimatePresence>
+        {isDefaultValuesScopeModalOpen && (
+          <motion.div
+            {...FAST_BACKDROP_FADE}
+            className="fixed inset-0 z-[115] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm [perspective:1000px]"
+            dir={lang === 'ar' ? 'rtl' : 'ltr'}
+            onClick={() => setIsDefaultValuesScopeModalOpen(false)}
+          >
+            <motion.div
+              {...FAST_MODAL_FLIP}
+              onClick={(e) => e.stopPropagation()}
+              className="relative w-full max-w-md rounded-[24px] shadow-2xl overflow-hidden p-[4px] flex flex-col"
+            >
+              <div className="absolute inset-[-100%] animate-[spin_12s_linear_infinite] bg-[conic-gradient(from_0deg,transparent_0_30%,#ffffff_50%,#ffffff_70%,transparent_100%)] pointer-events-none" />
+
+              <div className="relative z-10 flex flex-col w-full h-full rounded-[20px] overflow-hidden border-2 border-slate-900 bg-white">
+                <div className="bg-[linear-gradient(to_right,#4f46e5,#2563eb,#4f46e5)] bg-[length:200%_auto] animate-shine border-b-2 border-slate-900 p-5 flex flex-col items-center justify-center text-center">
+                  <h3 className="text-lg sm:text-xl font-black text-white">
+                    إدراج القيم الافتراضية لبيانات الطلاب
+                  </h3>
+                </div>
+
+                <div className="p-5 sm:p-6 flex flex-col gap-3.5 bg-[linear-gradient(to_right,#eef2ff,#e0f2fe,#eef2ff)] bg-[length:200%_auto] animate-shine">
+                  <label
+                    className={`flex items-center gap-3 p-3.5 rounded-xl border-2 cursor-pointer transition-all select-none ${
+                      insertDefaultsAllCells
+                        ? 'bg-white border-blue-700 text-blue-950 shadow-sm ring-2 ring-blue-400/40'
+                        : 'bg-white/80 border-slate-300 text-slate-700 hover:border-blue-400'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={insertDefaultsAllCells}
+                      onChange={() => setInsertDefaultsAllCells((prev) => !prev)}
+                      className="w-5 h-5 accent-blue-600 rounded cursor-pointer shrink-0"
+                    />
+                    <span className="font-black text-sm sm:text-base leading-snug">
+                      فى جميع خلايا حقول التبويبات السابقة
+                    </span>
+                  </label>
+
+                  <label
+                    className={`flex items-center gap-3 p-3.5 rounded-xl border-2 cursor-pointer transition-all select-none ${
+                      insertDefaultsEmptyCells
+                        ? 'bg-white border-emerald-700 text-emerald-950 shadow-sm ring-2 ring-emerald-400/40'
+                        : 'bg-white/80 border-slate-300 text-slate-700 hover:border-emerald-400'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={insertDefaultsEmptyCells}
+                      onChange={() => setInsertDefaultsEmptyCells((prev) => !prev)}
+                      className="w-5 h-5 accent-emerald-600 rounded cursor-pointer shrink-0"
+                    />
+                    <span className="font-black text-sm sm:text-base leading-snug">
+                      فى الخلايا الفارغة لحقول التبويبات السابقة
+                    </span>
+                  </label>
+                </div>
+
+                <div className="bg-[linear-gradient(to_right,#4f46e5,#2563eb,#4f46e5)] bg-[length:200%_auto] animate-shine border-t-2 border-slate-900 p-4 flex justify-center gap-3 items-center">
+                  <button
+                    type="button"
+                    disabled={!insertDefaultsAllCells && !insertDefaultsEmptyCells}
+                    onClick={() => executeApplyDefaultValues(insertDefaultsAllCells, insertDefaultsEmptyCells)}
+                    className="flex-1 h-14 px-5 rounded-xl font-black text-slate-900 bg-white hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-md border-2 border-slate-900 active:scale-95 text-base flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Check className="w-5 h-5 text-emerald-600" strokeWidth={3} />
+                    تأكيد الإدراج
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsDefaultValuesScopeModalOpen(false)}
+                    className="flex-1 h-14 px-5 rounded-xl font-black text-white bg-rose-600 hover:bg-rose-700 transition-colors border-2 border-white shadow-md active:scale-95 text-base flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <X className="w-5 h-5" strokeWidth={3} />
                     إلغاء الأمر

@@ -7,18 +7,49 @@ export function isMobilePhoneDevice(): boolean {
   if (typeof window === 'undefined') return false;
 
   const ua = navigator.userAgent || '';
-  const isMobileUA = /Android|webOS|iPhone|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
-  const isTabletUA = /iPad|Tablet|PlayBook|Silk/i.test(ua);
+  const navWithUAData = navigator as Navigator & {
+    userAgentData?: { mobile?: boolean };
+  };
+  const uaDataMobile = navWithUAData.userAgentData?.mobile;
 
-  // Tablets typically have viewports >= 768px (iPad, Android tablets, etc.)
-  const isNarrow = window.innerWidth < 768;
+  // دعم أجهزة الآيباد الحديثة (iPadOS قد يظهر كـ Macintosh مع دعم اللمس المتعدد)
+  const isIPad =
+    /iPad/i.test(ua) ||
+    (/Macintosh/i.test(ua) && typeof navigator.maxTouchPoints === 'number' && navigator.maxTouchPoints > 1);
 
-  // If user is on a tablet with width >= 768px, it is considered tablet
-  if (isTabletUA && window.innerWidth >= 768) {
+  const isAndroid = /Android/i.test(ua);
+  const hasMobileToken = /\bMobile\b/i.test(ua);
+
+  // أجهزة التابلت بنظام أندرويد (مثل SM-T585) تحتوي على Android بدون كلمة Mobile
+  const isAndroidTablet = isAndroid && !hasMobileToken && uaDataMobile !== true;
+  const isTabletDevice = isIPad || /Tablet|PlayBook|Silk/i.test(ua) || isAndroidTablet;
+
+  if (isTabletDevice) {
     return false;
   }
 
-  return isNarrow || (isMobileUA && !isTabletUA);
+  // التحقق الصريح من الهواتف المحمولة (أندرويد مع كلمة Mobile أو هواتف iPhone/غيرها)
+  const isPhoneUA =
+    /webOS|iPhone|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua) ||
+    (isAndroid && hasMobileToken) ||
+    uaDataMobile === true;
+
+  if (isPhoneUA) {
+    return true;
+  }
+
+  // استخدام البُعد الأكبر للشاشة للتمييز عند عدم وجود UA صريح، لتجنب حظر التابلت في الوضع الرأسي (< 768px)
+  const screenWidth =
+    typeof window.screen?.width === 'number' && window.screen.width > 0 ? window.screen.width : window.innerWidth;
+  const screenHeight =
+    typeof window.screen?.height === 'number' && window.screen.height > 0 ? window.screen.height : window.innerHeight;
+  const maxScreenDim = Math.max(screenWidth, screenHeight, window.innerWidth, window.innerHeight);
+
+  if (maxScreenDim >= 900) {
+    return false;
+  }
+
+  return window.innerWidth < 768;
 }
 
 /**
