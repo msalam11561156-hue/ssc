@@ -30,6 +30,8 @@ import { PrePrintAuditModal } from './PrePrintAuditModal';
 import { EditStudentDataModal } from './EditStudentDataModal';
 import { QuickSupportAuditButton } from './QuickSupportAuditButton';
 import { buildAvailableClasses, getClassColumnWidthPx } from '../utils/customClasses';
+import { validateAllStudentsComplete } from '../utils/validateBlankControlSheet';
+import { IncompleteStudentsAlertModal } from './IncompleteStudentsAlertModal';
 
 const GradingSettingsModal = lazy(() => import('./GradingSettingsModal').then(m => ({ default: m.GradingSettingsModal })));
 const AdvancedStatsModal = lazy(() => import('./AdvancedStatsModal').then(m => ({ default: m.AdvancedStatsModal })));
@@ -1777,6 +1779,7 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
   const [isSeatNumbersEnglish, setIsSeatNumbersEnglish] = useState(false);
   const [isCustomControlSheetModalOpen, setIsCustomControlSheetModalOpen] = useState(false);
   const isOfficial = !isTrialMode;
+  const [showIncompleteDataAlert, setShowIncompleteDataAlert] = useState(false);
   const [showBlankSheetPasswordModal, setShowBlankSheetPasswordModal] = useState(false);
   const [blankSheetRandomId, setBlankSheetRandomId] = useState<number>(() => {
     try {
@@ -3254,6 +3257,10 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                         <ActionMenuButton
                           onClick={() => {
                             setIsPrintMenuOpen(false);
+                            if (!validateAllStudentsComplete(localData || data, semester)) {
+                              setShowIncompleteDataAlert(true);
+                              return;
+                            }
                             if (isOfficial && !isBlankSheetUnlocked()) {
                               setShowBlankSheetPasswordModal(true);
                             } else {
@@ -6284,6 +6291,11 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
         isVipOption={true}
         vipOptionTitle="شيت كنترول فارغ"
         customWhatsappMessage="السلام عليكم .. أود تفعيل شيت كنترول فارغ - معرف جهازي :"
+      />
+
+      <IncompleteStudentsAlertModal
+        isOpen={showIncompleteDataAlert}
+        onClose={() => setShowIncompleteDataAlert(false)}
       />
 
       {/* Download Success Toast Notification */}

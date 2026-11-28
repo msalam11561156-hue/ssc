@@ -32,6 +32,8 @@ import {
   renameCustomClass,
   saveCustomClass,
 } from '../utils/customClasses';
+import { validateAllStudentsComplete } from '../utils/validateBlankControlSheet';
+import { IncompleteStudentsAlertModal } from './IncompleteStudentsAlertModal';
 
 const GradingSettingsModal = lazy(() => import('./GradingSettingsModal').then(m => ({ default: m.GradingSettingsModal })));
 const SeatNumbersModal = lazy(() => import('./SeatNumbersModal').then(m => ({ default: m.SeatNumbersModal })));
@@ -942,6 +944,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
 
   const [isCustomControlSheetModalOpen, setIsCustomControlSheetModalOpen] = useState(false);
   const isOfficial = !isTrialMode;
+  const [showIncompleteDataAlert, setShowIncompleteDataAlert] = useState(false);
   const [showBlankSheetPasswordModal, setShowBlankSheetPasswordModal] = useState(false);
   const [blankSheetRandomId, setBlankSheetRandomId] = useState<number>(() => {
     try {
@@ -3151,6 +3154,11 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                         <ActionMenuButton
                           onClick={() => {
                             setIsPrintMenuOpen(false);
+                            const listToCheck = sortStudentsList ? sortStudentsList(data, semester) : data;
+                            if (!validateAllStudentsComplete(listToCheck, semester)) {
+                              setShowIncompleteDataAlert(true);
+                              return;
+                            }
                             if (isOfficial && !isBlankSheetUnlocked()) {
                               setShowBlankSheetPasswordModal(true);
                             } else {
@@ -6700,6 +6708,11 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
         isVipOption={true}
         vipOptionTitle="شيت كنترول فارغ"
         customWhatsappMessage="السلام عليكم .. أود تفعيل شيت كنترول فارغ - معرف جهازي :"
+      />
+
+      <IncompleteStudentsAlertModal
+        isOpen={showIncompleteDataAlert}
+        onClose={() => setShowIncompleteDataAlert(false)}
       />
 
       {/* Download Success Toast Notification */}
