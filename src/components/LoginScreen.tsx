@@ -87,6 +87,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onSuccess, onContinueW
   const [passwordInput, setPasswordInput] = useState('');
   const [isRegisterMode, setIsRegisterMode] = useState(false);
 
+  const OFFLINE_BOOT_BLOCK_THRESHOLD = 26;
   const [offlineBootCount, setOfflineBootCount] = useState<number>(() => {
     return parseInt(localStorage.getItem('smart_control_offline_boot_count') || '0', 10);
   });
@@ -132,12 +133,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onSuccess, onContinueW
         const currentCount = parseInt(localStorage.getItem('smart_control_offline_boot_count') || '0', 10) + 1;
         localStorage.setItem('smart_control_offline_boot_count', currentCount.toString());
         setOfflineBootCount(currentCount);
-        if (currentCount >= 15) {
+        if (currentCount >= OFFLINE_BOOT_BLOCK_THRESHOLD) {
           setShowMandatoryUpdateModal(true);
         }
       } else {
         const currentCount = parseInt(localStorage.getItem('smart_control_offline_boot_count') || '0', 10);
-        if (currentCount >= 15) {
+        if (currentCount >= OFFLINE_BOOT_BLOCK_THRESHOLD) {
           setShowMandatoryUpdateModal(true);
         }
       }
@@ -186,7 +187,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onSuccess, onContinueW
 
   const handleGoogleLogin = async () => {
     if (isLoading) return;
-    if (!navigator.onLine && offlineBootCount >= 15) {
+    if (!navigator.onLine && offlineBootCount >= OFFLINE_BOOT_BLOCK_THRESHOLD) {
       setShowMandatoryUpdateModal(true);
       return;
     }
@@ -684,7 +685,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onSuccess, onContinueW
             <button
               type="button"
               onClick={() => {
-                if (!navigator.onLine && offlineBootCount >= 15) {
+                if (!navigator.onLine && offlineBootCount >= OFFLINE_BOOT_BLOCK_THRESHOLD) {
                   setShowMandatoryUpdateModal(true);
                   return;
                 }
@@ -704,7 +705,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onSuccess, onContinueW
       {/* Developer Contact Under Login Window */}
       <div className="relative z-10 mt-2 md:mt-4 text-center select-none">
         <p className="text-xs sm:text-sm font-bold text-amber-300 tracking-wide drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]">
-          Mahmoud Sallam : 01098594956 - 01131097055
+          Dr. Mahmoud Sallam : 01098594956 - 01131097055
         </p>
       </div>
 
