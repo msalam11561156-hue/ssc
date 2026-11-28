@@ -3175,6 +3175,11 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                         <ActionMenuButton
                           onClick={() => {
                             setIsPrintMenuOpen(false);
+                            const listToCheck = sortStudentsList ? sortStudentsList(data, semester) : data;
+                            if (!validateAllStudentsComplete(listToCheck, semester)) {
+                              setShowIncompleteDataAlert(true);
+                              return;
+                            }
                             if (isOfficial && !isCustomSheetUnlocked()) {
                               setShowCustomSheetPasswordModal(true);
                             } else {

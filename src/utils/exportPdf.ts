@@ -230,8 +230,10 @@ export type PdfReportType =
 export interface CustomControlSheetOptions {
   includeMainData: boolean;
   includeStudentData: boolean;
-  includeAddedSubjects: boolean;
-  includeNonAddedSubjects: boolean;
+  includeAddedSubjects?: boolean;
+  includeNonAddedSubjects?: boolean;
+  addedSubjectsCount?: number;
+  nonAddedSubjectsCount?: number;
 }
 
 export type RowBgTheme =
@@ -4021,8 +4023,12 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
   const customOpts = propCustomOptions;
   const includeMainData = isCustomControlSheet ? (customOpts?.includeMainData ?? true) : true;
   const includeStudentData = isCustomControlSheet ? (customOpts?.includeStudentData ?? true) : !isBlankControlSheet;
-  const includeAddedSubjects = isCustomControlSheet ? (customOpts?.includeAddedSubjects ?? true) : true;
-  const includeNonAddedSubjects = isCustomControlSheet ? (customOpts?.includeNonAddedSubjects ?? true) : true;
+  const addedSubjectsCount = isCustomControlSheet
+    ? Math.max(0, Math.min(3, Number(customOpts?.addedSubjectsCount ?? (customOpts?.includeAddedSubjects ? 1 : 0)) || 0))
+    : 0;
+  const nonAddedSubjectsCount = isCustomControlSheet
+    ? Math.max(0, Math.min(3, Number(customOpts?.nonAddedSubjectsCount ?? (customOpts?.includeNonAddedSubjects ? 1 : 0)) || 0))
+    : 0;
 
   // A4 Portrait for seat_numbers, calling_list, and secret_numbers; A4 Landscape for other reports; A1 Landscape for non-Kindergarten control_sheet
   const isNonKgControlSheet = isControlSheet && !isKindergartenStage;
@@ -4632,8 +4638,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
         });
       }
     }
-    if (includeAddedSubjects) {
-      controlSheetAddedSubjects.forEach((sub) => {
+    controlSheetAddedSubjects.forEach((sub) => {
       const effectiveHasWritten = isMiddleHomeschool ? false : sub.hasWritten;
       if (isNonKgControlSheet) {
         if (isActualAndPctControlSheet) {
@@ -4759,86 +4764,91 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
       }
     });
 
-    if (isCustomControlSheet && includeAddedSubjects) {
-      if (isNonKgControlSheet) {
-        if (semester === 'second') {
-          if (isMiddleHomeschool) {
+    if (isCustomControlSheet && addedSubjectsCount > 0) {
+      for (let extraIdx = 0; extraIdx < addedSubjectsCount; extraIdx++) {
+        const suffix = extraIdx === 0 ? '' : `_${extraIdx + 1}`;
+        const keyBase = `custom_new_added${suffix}`;
+        if (isNonKgControlSheet) {
+          if (semester === 'second') {
+            if (isMiddleHomeschool) {
+              columns.push({
+                key: `subj_${keyBase}`,
+                header: '........................',
+                subHeader: 'ف 1 | ف 2 | فعلية',
+                splitSemGroups: ['ف 1', 'ف 2', 'الدرجة الفعلية'],
+                splitSubHeaders: ['ف 1', 'ف 2', 'الدرجة الفعلية'],
+                splitMaxGrades: ['', '', ''],
+                splitSemTotalMax: '',
+                splitActualKey: `subj_actual_${keyBase}`,
+                splitKeys: [
+                  `subj_sem1_${keyBase}`,
+                  `subj_sem2_${keyBase}`,
+                  `subj_actual_${keyBase}`,
+                ],
+                weight: 1.05,
+                dir: 'ltr',
+              });
+            } else {
+              columns.push({
+                key: `subj_${keyBase}`,
+                header: '........................',
+                subHeader: 'ف 1 | ف 2 | فعلية',
+                splitSemGroups: ['ف 1', 'ف 1', 'ف 2', 'ف 2', 'الدرجة الفعلية'],
+                splitSubHeaders: [isTechPdf ? 'أعمال السنة' : 'تقييمات', 'تحريرى', isTechPdf ? 'أعمال السنة' : 'تقييمات', 'تحريرى', 'الدرجة الفعلية'],
+                splitMaxGrades: ['', '', '', '', ''],
+                splitSemTotalMax: '',
+                splitSemTotalKeys: [
+                  `subj_sem1_total_${keyBase}`,
+                  `subj_sem2_total_${keyBase}`,
+                ],
+                splitActualKey: `subj_actual_${keyBase}`,
+                splitKeys: [
+                  `subj_sem1_assess_${keyBase}`,
+                  `subj_sem1_written_${keyBase}`,
+                  `subj_sem2_assess_${keyBase}`,
+                  `subj_sem2_written_${keyBase}`,
+                  `subj_actual_${keyBase}`,
+                ],
+                weight: 1.6,
+                dir: 'ltr',
+              });
+            }
+          } else if (isMiddleHomeschool) {
             columns.push({
-              key: 'subj_custom_new_added',
+              key: `subj_${keyBase}`,
               header: '........................',
-              subHeader: 'ف 1 | ف 2 | فعلية',
-              splitSemGroups: ['ف 1', 'ف 2', 'الدرجة الفعلية'],
-              splitSubHeaders: ['ف 1', 'ف 2', 'الدرجة الفعلية'],
-              splitMaxGrades: ['', '', ''],
-              splitSemTotalMax: '',
-              splitActualKey: 'subj_actual_custom_new_added',
-              splitKeys: [
-                'subj_sem1_custom_new_added',
-                'subj_sem2_custom_new_added',
-                'subj_actual_custom_new_added',
-              ],
-              weight: 1.05,
+              subHeader: '',
+              maxGradeText: '',
+              weight: 0.55,
               dir: 'ltr',
             });
           } else {
             columns.push({
-              key: 'subj_custom_new_added',
+              key: `subj_${keyBase}`,
               header: '........................',
-              subHeader: 'ف 1 | ف 2 | فعلية',
-              splitSemGroups: ['ف 1', 'ف 1', 'ف 2', 'ف 2', 'الدرجة الفعلية'],
-              splitSubHeaders: [isTechPdf ? 'أعمال السنة' : 'تقييمات', 'تحريرى', isTechPdf ? 'أعمال السنة' : 'تقييمات', 'تحريرى', 'الدرجة الفعلية'],
-              splitMaxGrades: ['', '', '', '', ''],
-              splitSemTotalMax: '',
-              splitSemTotalKeys: [
-                'subj_sem1_total_custom_new_added',
-                'subj_sem2_total_custom_new_added',
-              ],
-              splitActualKey: 'subj_actual_custom_new_added',
+              subHeader: isTechPdf ? 'أعمال السنة | تحريرى | مجموع' : 'تقييمات | تحريرى | مجموع',
+              splitSubHeaders: [isTechPdf ? 'أعمال السنة' : 'تقييمات', 'تحريرى', 'مجموع'],
+              splitMaxGrades: ['', '', ''],
               splitKeys: [
-                'subj_sem1_assess_custom_new_added',
-                'subj_sem1_written_custom_new_added',
-                'subj_sem2_assess_custom_new_added',
-                'subj_sem2_written_custom_new_added',
-                'subj_actual_custom_new_added',
+                `subj_assess_${keyBase}`,
+                `subj_written_${keyBase}`,
+                `subj_${keyBase}`,
               ],
-              weight: 1.6,
+              weight: 1.32,
               dir: 'ltr',
             });
           }
-        } else if (isMiddleHomeschool) {
-          columns.push({
-            key: 'subj_custom_new_added',
-            header: '........................',
-            subHeader: '',
-            maxGradeText: '',
-            weight: 0.55,
-            dir: 'ltr',
-          });
         } else {
           columns.push({
-            key: 'subj_custom_new_added',
+            key: `subj_${keyBase}`,
             header: '........................',
-            subHeader: isTechPdf ? 'أعمال السنة | تحريرى | مجموع' : 'تقييمات | تحريرى | مجموع',
-            splitSubHeaders: [isTechPdf ? 'أعمال السنة' : 'تقييمات', 'تحريرى', 'مجموع'],
-            splitMaxGrades: ['', '', ''],
-            splitKeys: [
-              'subj_assess_custom_new_added',
-              'subj_written_custom_new_added',
-              'subj_custom_new_added',
-            ],
-            weight: 1.32,
-            dir: 'ltr',
+            subHeader: 'ف 1 | ف 2',
+            splitSubHeaders: ['ف 1', 'ف 2'],
+            splitKeys: [`subj_sem1_${keyBase}`, `subj_sem2_${keyBase}`],
+            weight: 0.72,
+            dir: 'rtl',
           });
         }
-      } else {
-        columns.push({
-          key: 'subj_custom_new_added',
-          header: '........................',
-          subHeader: isTechPdf ? 'أعمال السنة' : 'تقييمات',
-          maxGradeText: '',
-          weight: 0.55,
-          dir: 'ltr',
-        });
       }
     }
 
@@ -4853,7 +4863,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
         {
           key: 'addedTotal',
           header: 'مجموع المواد الأساسية',
-          subHeader: (isCustomControlSheet && includeAddedSubjects) ? '' : String(controlSheetAddedTotalMax),
+          subHeader: (isCustomControlSheet && addedSubjectsCount > 0) ? '' : String(controlSheetAddedTotalMax),
           weight: 0.52 * 1.15,
           dir: 'ltr',
         },
@@ -4877,7 +4887,6 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
         dir: 'ltr',
       });
     }
-  }
 
   controlSheetNonAddedSubjects.forEach((sub) => {
     const effectiveHasWritten = isMiddleHomeschool ? false : sub.hasWritten;
@@ -5003,100 +5012,103 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
     }
   });
 
-  if (isCustomControlSheet && includeNonAddedSubjects) {
-    if (isNonKgControlSheet) {
-      if (semester === 'second') {
-        if (isMiddleHomeschool) {
+  if (isCustomControlSheet && nonAddedSubjectsCount > 0) {
+    for (let extraIdx = 0; extraIdx < nonAddedSubjectsCount; extraIdx++) {
+      const suffix = extraIdx === 0 ? '' : `_${extraIdx + 1}`;
+      const keyBase = `custom_new_non_added${suffix}`;
+      if (isNonKgControlSheet) {
+        if (semester === 'second') {
+          if (isMiddleHomeschool) {
+            columns.push({
+              key: `subj_${keyBase}`,
+              header: '........................',
+              subHeader: 'ف 1 | ف 2 | فعلية',
+              splitSemGroups: ['ف 1', 'ف 2', 'الدرجة الفعلية'],
+              splitSubHeaders: ['ف 1', 'ف 2', 'الدرجة الفعلية'],
+              splitMaxGrades: ['', '', ''],
+              splitSemTotalMax: '',
+              splitActualKey: `subj_actual_${keyBase}`,
+              splitKeys: [
+                `subj_sem1_${keyBase}`,
+                `subj_sem2_${keyBase}`,
+                `subj_actual_${keyBase}`,
+              ],
+              weight: 1.05,
+              dir: 'ltr',
+            });
+          } else {
+            columns.push({
+              key: `subj_${keyBase}`,
+              header: '........................',
+              subHeader: 'ف 1 | ف 2 | فعلية',
+              splitSemGroups: ['ف 1', 'ف 1', 'ف 2', 'ف 2', 'الدرجة الفعلية'],
+              splitSubHeaders: [isTechPdf ? 'أعمال السنة' : 'تقييمات', 'تحريرى', isTechPdf ? 'أعمال السنة' : 'تقييمات', 'تحريرى', 'الدرجة الفعلية'],
+              splitMaxGrades: ['', '', '', '', ''],
+              splitSemTotalMax: '',
+              splitSemTotalKeys: [
+                `subj_sem1_total_${keyBase}`,
+                `subj_sem2_total_${keyBase}`,
+              ],
+              splitActualKey: `subj_actual_${keyBase}`,
+              splitKeys: [
+                `subj_sem1_assess_${keyBase}`,
+                `subj_sem1_written_${keyBase}`,
+                `subj_sem2_assess_${keyBase}`,
+                `subj_sem2_written_${keyBase}`,
+                `subj_actual_${keyBase}`,
+              ],
+              weight: 1.6,
+              dir: 'ltr',
+            });
+          }
+        } else if (isMiddleHomeschool) {
           columns.push({
-            key: 'subj_custom_new_non_added',
+            key: `subj_${keyBase}`,
             header: '........................',
-            subHeader: 'ف 1 | ف 2 | فعلية',
-            splitSemGroups: ['ف 1', 'ف 2', 'الدرجة الفعلية'],
-            splitSubHeaders: ['ف 1', 'ف 2', 'الدرجة الفعلية'],
-            splitMaxGrades: ['', '', ''],
-            splitSemTotalMax: '',
-            splitActualKey: 'subj_actual_custom_new_non_added',
-            splitKeys: [
-              'subj_sem1_custom_new_non_added',
-              'subj_sem2_custom_new_non_added',
-              'subj_actual_custom_new_non_added',
-            ],
-            weight: 1.05,
+            subHeader: '',
+            maxGradeText: '',
+            weight: 0.55,
             dir: 'ltr',
           });
         } else {
           columns.push({
-            key: 'subj_custom_new_non_added',
+            key: `subj_${keyBase}`,
             header: '........................',
-            subHeader: 'ف 1 | ف 2 | فعلية',
-            splitSemGroups: ['ف 1', 'ف 1', 'ف 2', 'ف 2', 'الدرجة الفعلية'],
-            splitSubHeaders: [isTechPdf ? 'أعمال السنة' : 'تقييمات', 'تحريرى', isTechPdf ? 'أعمال السنة' : 'تقييمات', 'تحريرى', 'الدرجة الفعلية'],
-            splitMaxGrades: ['', '', '', '', ''],
-            splitSemTotalMax: '',
-            splitSemTotalKeys: [
-              'subj_sem1_total_custom_new_non_added',
-              'subj_sem2_total_custom_new_non_added',
-            ],
-            splitActualKey: 'subj_actual_custom_new_non_added',
+            subHeader: isTechPdf ? 'أعمال السنة | تحريرى | مجموع' : 'تقييمات | تحريرى | مجموع',
+            splitSubHeaders: [isTechPdf ? 'أعمال السنة' : 'تقييمات', 'تحريرى', 'مجموع'],
+            splitMaxGrades: ['', '', ''],
             splitKeys: [
-              'subj_sem1_assess_custom_new_non_added',
-              'subj_sem1_written_custom_new_non_added',
-              'subj_sem2_assess_custom_new_non_added',
-              'subj_sem2_written_custom_new_non_added',
-              'subj_actual_custom_new_non_added',
+              `subj_assess_${keyBase}`,
+              `subj_written_${keyBase}`,
+              `subj_${keyBase}`,
             ],
-            weight: 1.6,
+            weight: 1.32,
             dir: 'ltr',
           });
         }
-      } else if (isMiddleHomeschool) {
-        columns.push({
-          key: 'subj_custom_new_non_added',
-          header: '........................',
-          subHeader: '',
-          maxGradeText: '',
-          weight: 0.55,
-          dir: 'ltr',
-        });
       } else {
         columns.push({
-          key: 'subj_custom_new_non_added',
+          key: `subj_${keyBase}`,
           header: '........................',
-          subHeader: isTechPdf ? 'أعمال السنة | تحريرى | مجموع' : 'تقييمات | تحريرى | مجموع',
-          splitSubHeaders: [isTechPdf ? 'أعمال السنة' : 'تقييمات', 'تحريرى', 'مجموع'],
-          splitMaxGrades: ['', '', ''],
-          splitKeys: [
-            'subj_assess_custom_new_non_added',
-            'subj_written_custom_new_non_added',
-            'subj_custom_new_non_added',
-          ],
-          weight: 1.32,
-          dir: 'ltr',
+          subHeader: 'ف 1 | ف 2',
+          splitSubHeaders: ['ف 1', 'ف 2'],
+          splitKeys: [`subj_sem1_${keyBase}`, `subj_sem2_${keyBase}`],
+          weight: 0.72,
+          dir: 'rtl',
         });
       }
-    } else {
-      columns.push({
-        key: 'subj_custom_new_non_added',
-        header: '........................',
-        subHeader: isTechPdf ? 'أعمال السنة' : 'تقييمات',
-        maxGradeText: '',
-        weight: 0.55,
-        dir: 'ltr',
-      });
     }
   }
 
     if (isCustomControlSheet) {
       columns.push({ key: 'finalResult', header: isKindergartenStage ? 'نتيجة التلميذ' : 'نتيجة الطالب', weight: 0.95, dir: 'rtl' });
       columns.push({ key: 'notes', header: 'ملاحظات', weight: 0.95, dir: 'rtl' });
-    } else if (includeAddedSubjects) {
+    } else {
       if (isNonKgControlSheet && semester === 'first') {
         columns.push({ key: 'notes', header: 'ملاحظات', weight: 0.95, dir: 'rtl' });
       } else {
         columns.push({ key: 'finalResult', header: isKindergartenStage ? 'نتيجة التلميذ' : 'نتيجة الطالب', weight: 0.95, dir: 'rtl' });
       }
-    } else {
-      columns.push({ key: 'notes', header: 'ملاحظات', weight: 1.2, dir: 'rtl' });
     }
   } else {
     const isFailedReport =
@@ -8428,7 +8440,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
               { text: col.splitSubHeaders[2], semGroup: col.splitSemGroups?.[2] || '', maxText: col.splitMaxGrades[2], x: cellX + remW - wA2, w: wA2 },
               { text: col.splitSubHeaders[3], semGroup: col.splitSemGroups?.[3] || '', maxText: col.splitMaxGrades[3], x: cellX, w: wW2 },
             ];
-          } else if ((col.splitSemTotalKeys || col.key === 'subj_custom_new_added' || col.key === 'subj_custom_new_non_added') && nSub === 5) {
+          } else if ((col.splitSemTotalKeys || col.key.startsWith('subj_custom_new_added') || col.key.startsWith('subj_custom_new_non_added')) && nSub === 5) {
             const actualW = Math.max(32, Math.floor(colW * 0.24));
             const fourPartsW = colW - actualW;
             const bW = Math.floor(fourPartsW / 4);
@@ -9964,7 +9976,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                 { k: col.splitKeys[2], x: cellX + remW - wA2, w: wA2 },
                 { k: col.splitKeys[3], x: cellX, w: wW2 },
               ];
-            } else if ((col.splitSemTotalKeys || col.key === 'subj_custom_new_added' || col.key === 'subj_custom_new_non_added') && nSub === 5) {
+            } else if ((col.splitSemTotalKeys || col.key.startsWith('subj_custom_new_added') || col.key.startsWith('subj_custom_new_non_added')) && nSub === 5) {
               const actualW = Math.max(32, Math.floor(colW * 0.24));
               const fourPartsW = colW - actualW;
               const bW = Math.floor(fourPartsW / 4);

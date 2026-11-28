@@ -3326,6 +3326,10 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                         <ActionMenuButton
                           onClick={() => {
                             setIsPrintMenuOpen(false);
+                            if (!validateAllStudentsComplete(localData || data, semester)) {
+                              setShowIncompleteDataAlert(true);
+                              return;
+                            }
                             if (isOfficial && !isCustomSheetUnlocked()) {
                               setShowCustomSheetPasswordModal(true);
                             } else {
