@@ -32,7 +32,7 @@ export const FooterBanner: React.FC<FooterBannerProps> = ({ lang, isFooterEnable
       <span className="whitespace-nowrap" dir="rtl">
         {smartControlNewsTag}
         <span className="[text-shadow:0_2px_4px_rgba(0,0,0,0.28)]">
-          ننوه عناية سيادتكم إلى أن ترحيل وتحديث بيانات الطلاب للعام الدراسي المقبل سيتم تلقائيًا دون الحاجة إلى إعادة إدخالها مرة أخرى ، سيما أن خوارزميات تطبيق سمارت كنترول هى من تتولى إتمام هذا الإجراء برمجيًا ، تخفيفًا للأعباء وتيسيرًا على السادة القائمين على أعمال الكنترول بالمدارس المصرية.
+          ننوه عناية سيادتكم إلى أن ترحيل وتحديث بيانات الطلاب للعام الدراسي المقبل سيتم تلقائيًا دون الحاجة إلى إعادة إدخالها مرة أخرى سيما أن خوارزميات تطبيق سمارت كنترول هى من تتولى إتمام هذا الإجراء برمجيًا تخفيفًا للأعباء وتيسيرًا على السادة القائمين على أعمال الكنترول بالمدارس المصرية.
         </span>
         {smartControlNewsTag}
         <span className="[text-shadow:0_2px_4px_rgba(0,0,0,0.28)]">
@@ -48,15 +48,23 @@ export const FooterBanner: React.FC<FooterBannerProps> = ({ lang, isFooterEnable
         </span>
         {smartControlNewsTag}
         <span className="[text-shadow:0_2px_4px_rgba(0,0,0,0.28)]">
-          الدعم الفنى{'\u00A0\u00A0'}01098594956 - 01131097055{'\u00A0'.repeat(11)}تطبيق سمارت كنترول لإدارة أعمال الإمتحانات بلا حدود
+          تطبيق سمارت كنترول لإدارة أعمال الإمتحانات بلا حدود
         </span>
         {smartControlNewsTag}
         <span className="[text-shadow:0_2px_4px_rgba(0,0,0,0.28)]">
-          نسعى إلى بناء جسور الثقة والمصداقية التي تقوم على المسئولية والأمانة والمهنية ، مدعومين بأحدث حلول الرقمنة والتكنولوجيا والابتكار لتحقيق التميز والاستدامة حفاظاً على القمة.
+          نسعى إلى بناء جسور الثقة والمصداقية التي تقوم على المسئولية والأمانة والمهنية مدعومين بأحدث حلول الرقمنة والتكنولوجيا والابتكار لتحقيق التميز والاستدامة حفاظاً على القمة.
         </span>
         {smartControlNewsTag}
         <span className="[text-shadow:0_2px_4px_rgba(0,0,0,0.28)]">
-          تطبيق سمارت كنترول مجانى وسيبقى مجانى.
+          نناشد السادة الزملاء الأفاضل - كلٌ في نطاق محافظته - إنشاء مجموعات على تطبيق واتساب تحمل مسمى ( سمارت كنترول{'\u00A0\u00A0'}2026 - 2027{'\u00A0\u00A0'}محافظة ..... ) وموافاتنا بروابط الدعوة الخاصة بها وذلك لتعزيز التركيز وتيسير سبل التواصل الفعال مع المدارس المحيطة
+        </span>
+        {smartControlNewsTag}
+        <span className="[text-shadow:0_2px_4px_rgba(0,0,0,0.28)]">
+          الدعم الفنى{'\u00A0\u00A0\u00A0'}01098594956 - 01131097055
+        </span>
+        {smartControlNewsTag}
+        <span className="[text-shadow:0_2px_4px_rgba(0,0,0,0.28)]">
+          سمارت كنترول مجانى وسيبقى مجانى.
         </span>
       </span>
     )
@@ -93,7 +101,7 @@ export const FooterBanner: React.FC<FooterBannerProps> = ({ lang, isFooterEnable
                 }
               }
               .animate-scroll-ltr {
-                animation: scroll-ltr 105s linear infinite;
+                animation: scroll-ltr 125s linear infinite;
                 display: inline-block;
                 width: max-content;
                 will-change: transform;

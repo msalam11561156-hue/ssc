@@ -749,7 +749,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
           </div>
 
           <span className="bg-gradient-to-r from-white via-slate-400 to-white bg-[length:200%_auto] text-transparent bg-clip-text animate-shine text-[11px] sm:text-xs md:text-sm font-bold tracking-wider drop-shadow-md text-center whitespace-nowrap">
-            Mahmoud Sallam : 01098594956 - 01131097055
+            Dr. Mahmoud Sallam : 01098594956 - 01131097055
           </span>
         </div>
       </div>
