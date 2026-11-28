@@ -34,6 +34,7 @@ import { NumberLang, formatNumberDigits } from '../utils/numberLangHelper';
 import { getDeletedSubjectKeys, filterDeletedSubjects } from '../utils/deletedSubjects';
 import { ActionMenuButton } from './ActionMenuButton';
 import { BrandHeader } from './BrandHeader';
+import { ScrollFadeMenuCard } from './ScrollFadeContainer';
 import { StudentData, Language, EducationalStage, DetailedAssessmentItem, EducationType } from '../types';
 import { applyTechnicalAssessmentTerms, isTechnicalEducationSchool } from '../i18n';
 import { downloadControlWorkGuide } from '../utils/controlGuideDownload';
@@ -2820,7 +2821,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
               className="relative bg-white rounded-3xl p-1 shadow-2xl w-full max-w-[480px]"
             >
               <div className="absolute inset-0 rounded-3xl bg-[linear-gradient(to_right,#000000,#ffffff,#000000)] bg-[length:200%_auto] animate-shine opacity-100" style={{ zIndex: -1, margin: '-8px', animationDuration: '15s' }}></div>
-              <div className="bg-white rounded-[22px] p-6 flex flex-col gap-3 relative z-10 max-h-[80vh] overflow-y-auto custom-scrollbar">
+              <ScrollFadeMenuCard>
                 <BrandHeader />
                 
                 {/* خيار رقم الجلوس */}
@@ -2959,7 +2960,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                     <X className="w-8 h-8" strokeWidth={2.5} />
                   </button>
                 </div>
-              </div>
+              </ScrollFadeMenuCard>
             </motion.div>
           </div>
         )}
@@ -2979,7 +2980,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
               className="relative bg-white rounded-3xl p-1 shadow-2xl w-full max-w-[480px]"
             >
               <div className="absolute inset-0 rounded-3xl bg-[linear-gradient(to_right,#000000,#ffffff,#000000)] bg-[length:200%_auto] animate-shine opacity-100" style={{ zIndex: -1, margin: '-8px', animationDuration: '15s' }}></div>
-              <div className="bg-white rounded-[22px] p-6 flex flex-col gap-3 relative z-10 max-h-[80vh] overflow-y-auto custom-scrollbar">
+              <ScrollFadeMenuCard>
                 <BrandHeader />
                 
                 {/* بطاقة ألوان الطباعة */}
@@ -3313,7 +3314,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                     <X className="w-8 h-8" strokeWidth={2.5} />
                   </button>
                 </div>
-              </div>
+              </ScrollFadeMenuCard>
             </motion.div>
           </div>
         )}
@@ -3333,7 +3334,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
               className="relative bg-white rounded-3xl p-1 shadow-2xl w-full max-w-[480px] z-10"
             >
               <div className="absolute inset-0 rounded-3xl bg-[linear-gradient(to_right,#000000,#ffffff,#000000)] bg-[length:200%_auto] animate-shine opacity-100" style={{ zIndex: -1, margin: '-8px', animationDuration: '15s' }}></div>
-              <div className="bg-white rounded-[22px] p-6 flex flex-col gap-3 relative z-10 max-h-[80vh] overflow-y-auto custom-scrollbar">
+              <ScrollFadeMenuCard>
                 
                 <div className="text-center font-black text-slate-800 text-lg border-b border-slate-200 pb-3 mb-1">
                   {isTechnicalEducationSchool(educationType, stage) ? 'اختر المادة الدراسية لطباعة أعمال السنة تفصيلاً' : 'اختر المادة الدراسية لطباعة تقييماتها تفصيلاً'}
@@ -3384,7 +3385,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                     <X className="w-8 h-8" strokeWidth={2.5} />
                   </button>
                 </div>
-              </div>
+              </ScrollFadeMenuCard>
             </motion.div>
           </div>
         )}
@@ -3582,7 +3583,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
               className="relative bg-white rounded-3xl p-1 shadow-2xl w-full max-w-[460px] z-10"
             >
               <div className="absolute inset-0 rounded-3xl bg-[linear-gradient(to_right,#000000,#ffffff,#000000)] bg-[length:200%_auto] animate-shine opacity-100" style={{ zIndex: -1, margin: '-8px', animationDuration: '15s' }}></div>
-              <div className="bg-white rounded-[22px] p-6 flex flex-col gap-3 relative z-10 max-h-[80vh] overflow-y-auto custom-scrollbar">
+              <ScrollFadeMenuCard>
                 {(() => {
                   const subjGradients = [
                     'bg-[linear-gradient(to_right,#2563eb,#4f46e5,#2563eb)]',
@@ -3627,7 +3628,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                     <X className="w-8 h-8" strokeWidth={2.5} />
                   </button>
                 </div>
-              </div>
+              </ScrollFadeMenuCard>
             </motion.div>
           </div>
         )}

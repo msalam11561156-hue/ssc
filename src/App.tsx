@@ -8,6 +8,7 @@ import { AnimatedBackground } from './components/AnimatedBackground';
 import { Languages, FileDown, Share2, Menu, Megaphone, X, Settings, HardDrive, FolderOutput, LogOut, LayoutDashboard, Home, CheckCircle2, AlertTriangle, Bell, Clock, Crown } from 'lucide-react';
 
 import { BrandHeader } from './components/BrandHeader';
+import { ScrollFadeContainer } from './components/ScrollFadeContainer';
 import type { SponsorScheduleInterval } from './components/SponsorSettingsModal';
 import type { BackupPayload } from './utils/backupRestore';
 import { MAX_LOCAL_STORAGE_STUDENTS_CHARS, safeLocalStorageSet } from './utils/backupRestore';
@@ -1662,8 +1663,9 @@ export default function App() {
               />
               <motion.div
                 {...FAST_MODAL_FLIP}
-                className="relative w-full max-w-sm bg-[#1b1e2b] rounded-[24px] p-6 shadow-2xl z-10 flex flex-col gap-4 border border-slate-700/80 max-h-[88vh] overflow-y-auto custom-scrollbar"
+                className="relative w-full max-w-sm bg-[#1b1e2b] rounded-[24px] shadow-2xl z-10 border border-slate-700/80 overflow-hidden"
               >
+                <ScrollFadeContainer className="p-6 flex flex-col gap-4 max-h-[88vh] overflow-y-auto custom-scrollbar">
                 <BrandHeader variant="gold" />
                 {authUser && (
                   <div className="flex items-center gap-3 bg-slate-800/70 border border-slate-700/80 rounded-2xl p-3 text-right">
@@ -1748,6 +1750,7 @@ export default function App() {
                     </button>
                   );
                 })}
+                </ScrollFadeContainer>
               </motion.div>
             </div>
           )}

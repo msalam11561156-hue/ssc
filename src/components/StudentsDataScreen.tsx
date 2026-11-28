@@ -8,6 +8,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { FAST_MODAL_FLIP, FAST_BACKDROP_FADE } from '../utils/flipAnimation';
 import { ActionMenuButton } from './ActionMenuButton';
 import { BrandHeader } from './BrandHeader';
+import { ScrollFadeMenuCard } from './ScrollFadeContainer';
 import { ensureCellVisible } from '../utils/cellNavigation';
 import { exportStudentsDataToPdf, exportExamScheduleToPdf, getSubjectsConfigForStageGrade, PdfReportType, RowBgTheme, CustomControlSheetOptions } from '../utils/exportPdf';
 import { RowThemeSelector, getTableRowColorStyle } from './RowThemeSelector';
@@ -2751,7 +2752,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                       className="relative bg-white rounded-3xl p-1 shadow-2xl w-full max-w-sm"
                     >
                       <div className="absolute inset-0 rounded-3xl bg-[linear-gradient(to_right,#000000,#ffffff,#000000)] bg-[length:200%_auto] animate-shine opacity-100" style={{ zIndex: -1, margin: '-8px', animationDuration: '15s' }}></div>
-                      <div className="bg-white rounded-[22px] p-6 flex flex-col gap-3 relative z-10 max-h-[80vh] overflow-y-auto custom-scrollbar">
+                      <ScrollFadeMenuCard>
                         <BrandHeader />
                         <ActionMenuButton
                           onClick={() => {
@@ -2939,7 +2940,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                             <X className="w-8 h-8" strokeWidth={2.5} />
                           </button>
                         </div>
-</div>
+</ScrollFadeMenuCard>
                     </motion.div>
                   </div>
                 )}
@@ -2967,7 +2968,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                       className="relative bg-white rounded-3xl p-1 shadow-2xl w-full max-w-[460px]"
                     >
                       <div className="absolute inset-0 rounded-3xl bg-[linear-gradient(to_right,#000000,#ffffff,#000000)] bg-[length:200%_auto] animate-shine opacity-100" style={{ zIndex: -1, margin: '-8px', animationDuration: '15s' }}></div>
-                      <div className="bg-white rounded-[22px] p-6 flex flex-col gap-3 relative z-10 max-h-[80vh] overflow-y-auto custom-scrollbar">
+                      <ScrollFadeMenuCard>
                         <BrandHeader />
                         <RowThemeSelector />
                         <ActionMenuButton
@@ -3245,7 +3246,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                             <X className="w-8 h-8" strokeWidth={2.5} />
                           </button>
                         </div>
-                      </div>
+                      </ScrollFadeMenuCard>
                     </motion.div>
                   </div>
                 )}
@@ -3263,7 +3264,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                       className="relative bg-white rounded-3xl p-1 shadow-2xl w-full max-w-[460px]"
                     >
                       <div className="absolute inset-0 rounded-3xl bg-[linear-gradient(to_right,#000000,#ffffff,#000000)] bg-[length:200%_auto] animate-shine opacity-100" style={{ zIndex: -1, margin: '-8px', animationDuration: '15s' }}></div>
-                      <div className="bg-white rounded-[22px] p-6 flex flex-col gap-3 relative z-10 max-h-[80vh] overflow-y-auto custom-scrollbar">
+                      <ScrollFadeMenuCard>
                         {(() => {
                           const isHomeschoolResolved = Boolean(
                             (title && (title.includes('منازل') || title.toLowerCase().includes('homeschool'))) ||
@@ -3316,7 +3317,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                             <X className="w-8 h-8" strokeWidth={2.5} />
                           </button>
                         </div>
-                      </div>
+                      </ScrollFadeMenuCard>
                     </motion.div>
                   </div>
                 )}
@@ -3334,7 +3335,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                       className="relative bg-white rounded-3xl p-1 shadow-2xl w-full max-w-[460px]"
                     >
                       <div className="absolute inset-0 rounded-3xl bg-[linear-gradient(to_right,#000000,#ffffff,#000000)] bg-[length:200%_auto] animate-shine opacity-100" style={{ zIndex: -1, margin: '-8px', animationDuration: '15s' }}></div>
-                      <div className="bg-white rounded-[22px] p-6 flex flex-col gap-3 relative z-10 max-h-[80vh] overflow-y-auto custom-scrollbar">
+                      <ScrollFadeMenuCard>
                         {isFirstSemester ? (
                           <>
                             <ActionMenuButton
@@ -3407,7 +3408,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                             <X className="w-8 h-8" strokeWidth={2.5} />
                           </button>
                         </div>
-                      </div>
+                      </ScrollFadeMenuCard>
                     </motion.div>
                   </div>
                 )}
