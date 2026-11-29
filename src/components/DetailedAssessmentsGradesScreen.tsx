@@ -1887,7 +1887,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                   ? 'bg-gradient-to-br from-amber-100 to-amber-200 hover:from-amber-200 hover:to-amber-300 text-slate-900 active:scale-[0.96] cursor-pointer'
                   : 'bg-slate-100 text-slate-400 opacity-50 cursor-not-allowed'
               }`}
-              title={canUndo ? `تراجع عن آخر تعديل (Ctrl+Z) - متاح ${undoCount}` : 'لا توجد تعديلات للتراجع عنها'}
+              title={canUndo ? `متاح ${undoCount} ( Ctrl + z ) تراجع عن آخر تعديل` : 'لا توجد تعديلات للتراجع عنها'}
             >
               <Undo2 className="w-5 h-5 sm:w-6 sm:h-6" />
               {canUndo && (
@@ -1909,7 +1909,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                   ? 'bg-gradient-to-br from-sky-100 to-sky-200 hover:from-sky-200 hover:to-sky-300 text-slate-900 active:scale-[0.96] cursor-pointer'
                   : 'bg-slate-100 text-slate-400 opacity-50 cursor-not-allowed'
               }`}
-              title={canRedo ? `العودة عن التراجع (Ctrl+Y) - متاح ${redoCount}` : 'لا توجد تعديلات للعودة عن التراجع'}
+              title={canRedo ? `متاح ${redoCount} ( Ctrl + y ) العودة عن التراجع` : 'لا توجد تعديلات للعودة عن التراجع'}
             >
               <Redo2 className="w-5 h-5 sm:w-6 sm:h-6" />
               {canRedo && (
