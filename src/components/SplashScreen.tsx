@@ -725,18 +725,20 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
                         }
                   }
                   transition={{ duration: 4.2, repeat: Infinity, ease: 'easeInOut' }}
-                  className="pointer-events-none select-none overflow-hidden absolute inset-y-0 left-2 sm:left-3 w-[22px] sm:w-[26px] z-20 bg-gradient-to-b from-amber-400 via-yellow-200 to-amber-500 text-slate-950 font-black text-[9px] sm:text-[10px] tracking-[0.14em] uppercase flex items-center justify-center border-x border-slate-900/75"
+                  className="pointer-events-none select-none overflow-hidden absolute top-[6px] -left-[22px] sm:top-[8px] sm:-left-[24px] w-[74px] sm:w-[88px] [transform:rotate(-45deg)] origin-center z-20 bg-gradient-to-r from-amber-400 via-yellow-200 to-amber-500 text-slate-950 font-black text-[8px] sm:text-[10px] tracking-[0.14em] uppercase text-center py-[1.5px] sm:py-[2px] border-y border-slate-900/75"
                 >
                   {!isMobile && (
-                    <motion.span
-                      animate={{ y: ['-140%', '200%'] }}
-                      transition={{ duration: 3.6, repeat: Infinity, repeatDelay: 2.4, ease: 'easeInOut' }}
-                      className="pointer-events-none absolute inset-x-0 top-0 h-7 bg-gradient-to-b from-transparent via-white/65 to-transparent"
-                    />
+                    <span className="pointer-events-none absolute inset-0 skew-x-[-20deg]">
+                      <motion.span
+                        animate={{ x: ['-120%', '180%'] }}
+                        transition={{ duration: 3.6, repeat: Infinity, repeatDelay: 2.4, ease: 'easeInOut' }}
+                        className="pointer-events-none absolute inset-y-0 left-0 w-7 bg-gradient-to-r from-transparent via-white/60 to-transparent"
+                      />
+                    </span>
                   )}
-                  <span className="relative z-10 -rotate-90 whitespace-nowrap leading-none">FREE</span>
+                  <span className="relative z-10">FREE</span>
                 </motion.div>
-                <span className="relative z-10 pl-7 sm:pl-9 text-xs sm:text-base md:text-lg flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap">
+                <span className="relative z-10 pl-3.5 sm:pl-5 text-xs sm:text-base md:text-lg flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap">
                   <Crown className={`w-4 h-4 sm:w-5 sm:h-5 ${isMobile ? 'text-slate-500' : 'text-amber-300'} shrink-0`} />
                   <span>النسخة الرسمية</span>
                 </span>
