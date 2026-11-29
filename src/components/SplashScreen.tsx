@@ -710,7 +710,33 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
                 title={isMobile ? (lang === 'ar' ? 'يعمل فقط على أجهزة الكمبيوتر واللابتوب والتابلت' : 'Works only on PC, Laptop & Tablet') : undefined}
               >
                 <div className="absolute inset-0 bg-white/10 translate-y-full group-hover:translate-y-0 transition-transform duration-300" />
-                <span className="relative z-10 text-xs sm:text-base md:text-lg flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap">
+                <motion.div
+                  dir="ltr"
+                  aria-hidden="true"
+                  animate={
+                    isMobile
+                      ? undefined
+                      : {
+                          boxShadow: [
+                            '0 2px 8px rgba(0,0,0,0.45), 0 0 8px rgba(251,191,36,0.3)',
+                            '0 2px 10px rgba(0,0,0,0.45), 0 0 18px rgba(254,240,138,0.75)',
+                            '0 2px 8px rgba(0,0,0,0.45), 0 0 8px rgba(251,191,36,0.3)',
+                          ],
+                        }
+                  }
+                  transition={{ duration: 4.2, repeat: Infinity, ease: 'easeInOut' }}
+                  className="pointer-events-none select-none overflow-hidden absolute top-[6px] -left-[22px] sm:top-[8px] sm:-left-[24px] w-[74px] sm:w-[88px] -rotate-45 z-20 bg-gradient-to-r from-amber-400 via-yellow-200 to-amber-500 text-slate-950 font-black text-[8px] sm:text-[10px] tracking-[0.14em] uppercase text-center py-[1.5px] sm:py-[2px] border-y border-slate-900/75"
+                >
+                  {!isMobile && (
+                    <motion.span
+                      animate={{ x: ['-120%', '180%'] }}
+                      transition={{ duration: 3.6, repeat: Infinity, repeatDelay: 2.4, ease: 'easeInOut' }}
+                      className="pointer-events-none absolute inset-y-0 left-0 w-7 bg-gradient-to-r from-transparent via-white/60 to-transparent skew-x-[-20deg]"
+                    />
+                  )}
+                  <span className="relative z-10">FREE</span>
+                </motion.div>
+                <span className="relative z-10 pl-3.5 sm:pl-5 text-xs sm:text-base md:text-lg flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap">
                   <Crown className={`w-4 h-4 sm:w-5 sm:h-5 ${isMobile ? 'text-slate-500' : 'text-amber-300'} shrink-0`} />
                   <span>النسخة الرسمية</span>
                 </span>
