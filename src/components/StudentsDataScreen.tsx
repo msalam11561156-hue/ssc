@@ -6773,11 +6773,12 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                 }`}>
                   <button
                     type="button"
+                    dir="rtl"
                     onClick={() => setIsCommitteeSizeModalOpen(false)}
                     className="min-w-[160px] px-8 py-3 rounded-xl font-black text-base text-slate-900 bg-white hover:bg-slate-100 transition-all border border-black shadow-md active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
                   >
-                    <Check className="w-5 h-5 text-emerald-600" strokeWidth={3} />
                     <span>حسنا</span>
+                    <Check className="w-5 h-5 text-emerald-600" strokeWidth={3} />
                   </button>
                 </div>
               </div>
