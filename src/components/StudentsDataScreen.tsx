@@ -654,12 +654,23 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
   const legacyCommitteeStorageKey = `${stage || 'default'}_${selectedGrade || 'default'}`;
   const numberingStorageKey = `${committeeStorageKey}_${semester || 'first'}`;
 
+  const sanitizeCustomCommitteeCounts = (raw: any): number[] => {
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .map((v) => Number(v))
+      .filter((n) => Number.isFinite(n) && n >= 1);
+  };
+
   const readCommitteeSettingsForKey = (key: string, legacyKey: string) => {
     const defaults = {
       firstSize: 20 as number | '',
       firstMerge: false,
+      firstDistMode: 'uniform' as 'uniform' | 'custom',
+      firstCustomCounts: [] as (number | '')[],
       secondSize: 20 as number | '',
       secondMerge: false,
+      secondDistMode: 'uniform' as 'uniform' | 'custom',
+      secondCustomCounts: [] as (number | '')[],
     };
     try {
       const byGradeRaw = localStorage.getItem('sheet_control_committee_settings_by_grade');
@@ -670,8 +681,12 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
       return {
         firstSize: Number(entryFirst?.committeeSize) >= 1 ? Number(entryFirst.committeeSize) : 20,
         firstMerge: typeof entryFirst?.mergeLastCommittee === 'boolean' ? entryFirst.mergeLastCommittee : false,
+        firstDistMode: (entryFirst?.distributionMode === 'custom' ? 'custom' : 'uniform') as 'uniform' | 'custom',
+        firstCustomCounts: sanitizeCustomCommitteeCounts(entryFirst?.customCommitteeCounts),
         secondSize: Number(entrySecond?.committeeSize) >= 1 ? Number(entrySecond.committeeSize) : 20,
         secondMerge: typeof entrySecond?.mergeLastCommittee === 'boolean' ? entrySecond.mergeLastCommittee : false,
+        secondDistMode: (entrySecond?.distributionMode === 'custom' ? 'custom' : 'uniform') as 'uniform' | 'custom',
+        secondCustomCounts: sanitizeCustomCommitteeCounts(entrySecond?.customCommitteeCounts),
       };
     } catch {
       return defaults;
@@ -709,8 +724,12 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
   const initialCommitteeSettings = readCommitteeSettingsForKey(committeeStorageKey, legacyCommitteeStorageKey);
   const [committeeSizeFirst, setCommitteeSizeFirst] = useState<number | ''>(initialCommitteeSettings.firstSize);
   const [mergeLastCommitteeFirst, setMergeLastCommitteeFirst] = useState<boolean>(initialCommitteeSettings.firstMerge);
+  const [committeeDistModeFirst, setCommitteeDistModeFirst] = useState<'uniform' | 'custom'>(initialCommitteeSettings.firstDistMode);
+  const [customCommitteesFirst, setCustomCommitteesFirst] = useState<(number | '')[]>(initialCommitteeSettings.firstCustomCounts);
   const [committeeSizeSecond, setCommitteeSizeSecond] = useState<number | ''>(initialCommitteeSettings.secondSize);
   const [mergeLastCommitteeSecond, setMergeLastCommitteeSecond] = useState<boolean>(initialCommitteeSettings.secondMerge);
+  const [committeeDistModeSecond, setCommitteeDistModeSecond] = useState<'uniform' | 'custom'>(initialCommitteeSettings.secondDistMode);
+  const [customCommitteesSecond, setCustomCommitteesSecond] = useState<(number | '')[]>(initialCommitteeSettings.secondCustomCounts);
   const loadedCommitteeKeyRef = React.useRef<string>(committeeStorageKey);
 
   useEffect(() => {
@@ -718,8 +737,12 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
     loadedCommitteeKeyRef.current = '';
     setCommitteeSizeFirst(loaded.firstSize);
     setMergeLastCommitteeFirst(loaded.firstMerge);
+    setCommitteeDistModeFirst(loaded.firstDistMode);
+    setCustomCommitteesFirst(loaded.firstCustomCounts);
     setCommitteeSizeSecond(loaded.secondSize);
     setMergeLastCommitteeSecond(loaded.secondMerge);
+    setCommitteeDistModeSecond(loaded.secondDistMode);
+    setCustomCommitteesSecond(loaded.secondCustomCounts);
     loadedCommitteeKeyRef.current = committeeStorageKey;
   }, [committeeStorageKey, legacyCommitteeStorageKey]);
 
@@ -730,21 +753,31 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
       const parsed = byGradeRaw ? JSON.parse(byGradeRaw) : {};
       const validSizeFirst = typeof committeeSizeFirst === 'number' && committeeSizeFirst >= 1 ? committeeSizeFirst : 20;
       const validSizeSecond = typeof committeeSizeSecond === 'number' && committeeSizeSecond >= 1 ? committeeSizeSecond : 20;
+      const validCustomFirst = sanitizeCustomCommitteeCounts(customCommitteesFirst);
+      const validCustomSecond = sanitizeCustomCommitteeCounts(customCommitteesSecond);
 
       parsed[`${committeeStorageKey}_first`] = {
         committeeSize: validSizeFirst,
         mergeLastCommittee: mergeLastCommitteeFirst,
+        distributionMode: committeeDistModeFirst,
+        customCommitteeCounts: validCustomFirst,
       };
       parsed[`${committeeStorageKey}_second`] = {
         committeeSize: validSizeSecond,
         mergeLastCommittee: mergeLastCommitteeSecond,
+        distributionMode: committeeDistModeSecond,
+        customCommitteeCounts: validCustomSecond,
       };
 
       const currentValidSize = semester === 'second' ? validSizeSecond : validSizeFirst;
       const currentMerge = semester === 'second' ? mergeLastCommitteeSecond : mergeLastCommitteeFirst;
+      const currentDistMode = semester === 'second' ? committeeDistModeSecond : committeeDistModeFirst;
+      const currentCustomCounts = semester === 'second' ? validCustomSecond : validCustomFirst;
       parsed[committeeStorageKey] = {
         committeeSize: currentValidSize,
         mergeLastCommittee: currentMerge,
+        distributionMode: currentDistMode,
+        customCommitteeCounts: currentCustomCounts,
       };
 
       localStorage.setItem('sheet_control_committee_settings_by_grade', JSON.stringify(parsed));
@@ -752,8 +785,12 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
   }, [
     committeeSizeFirst,
     mergeLastCommitteeFirst,
+    committeeDistModeFirst,
+    customCommitteesFirst,
     committeeSizeSecond,
     mergeLastCommitteeSecond,
+    committeeDistModeSecond,
+    customCommitteesSecond,
     committeeStorageKey,
     semester,
   ]);
@@ -2058,7 +2095,9 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
     const buildCommMap = (
       targetSem: 'first' | 'second',
       commSize: number,
-      mergeLast: boolean
+      mergeLast: boolean,
+      distMode: 'uniform' | 'custom',
+      customCountsRaw: (number | '')[]
     ) => {
       const orderedStudents = [...studentsList].sort((a, b) => {
         for (const criteria of sortBy) {
@@ -2116,22 +2155,45 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
       });
 
       const total = orderedStudents.length;
-      const fullCommittees = Math.floor(total / commSize);
-      const hasIncompleteLast = total > commSize && total % commSize !== 0;
+      const validCustomCounts =
+        distMode === 'custom'
+          ? customCountsRaw.map((v) => Number(v)).filter((n) => Number.isFinite(n) && n >= 1)
+          : [];
 
       const commById = new Map<string, string>();
-      orderedStudents.forEach((student, idx) => {
-        let rawCommNum = Math.floor(idx / commSize) + 1;
-        if (mergeLast && hasIncompleteLast && rawCommNum > fullCommittees) {
-          rawCommNum = fullCommittees;
-        }
-        commById.set(student.id, String(rawCommNum));
-      });
+      if (distMode === 'custom' && validCustomCounts.length > 0) {
+        orderedStudents.forEach((student, idx) => {
+          let acc = 0;
+          let assigned = -1;
+          for (let cIdx = 0; cIdx < validCustomCounts.length; cIdx++) {
+            acc += validCustomCounts[cIdx];
+            if (idx < acc) {
+              assigned = cIdx + 1;
+              break;
+            }
+          }
+          if (assigned === -1) {
+            assigned = validCustomCounts.length + 1 + Math.floor((idx - acc) / commSize);
+          }
+          commById.set(student.id, String(assigned));
+        });
+      } else {
+        const fullCommittees = Math.floor(total / commSize);
+        const hasIncompleteLast = total > commSize && total % commSize !== 0;
+
+        orderedStudents.forEach((student, idx) => {
+          let rawCommNum = Math.floor(idx / commSize) + 1;
+          if (mergeLast && hasIncompleteLast && rawCommNum > fullCommittees) {
+            rawCommNum = fullCommittees;
+          }
+          commById.set(student.id, String(rawCommNum));
+        });
+      }
       return commById;
     };
 
-    const commMapFirst = buildCommMap('first', sizeFirst, mergeLastCommitteeFirst);
-    const commMapSecond = buildCommMap('second', sizeSecond, mergeLastCommitteeSecond);
+    const commMapFirst = buildCommMap('first', sizeFirst, mergeLastCommitteeFirst, committeeDistModeFirst, customCommitteesFirst);
+    const commMapSecond = buildCommMap('second', sizeSecond, mergeLastCommitteeSecond, committeeDistModeSecond, customCommitteesSecond);
 
     let hasChanges = false;
     const updatedData = studentsList.map(s => {
@@ -2164,8 +2226,12 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
   }, [
     committeeSizeFirst,
     mergeLastCommitteeFirst,
+    committeeDistModeFirst,
+    customCommitteesFirst,
     committeeSizeSecond,
     mergeLastCommitteeSecond,
+    committeeDistModeSecond,
+    customCommitteesSecond,
     sortBy,
     semester,
     lang,
@@ -2177,7 +2243,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
   useEffect(() => {
     if (data.length === 0) return;
 
-    const committeeConfigKey = `${committeeSizeFirst}|${mergeLastCommitteeFirst}|${committeeSizeSecond}|${mergeLastCommitteeSecond}|${semester}|${lang}|${JSON.stringify(sortBy)}`;
+    const committeeConfigKey = `${committeeSizeFirst}|${mergeLastCommitteeFirst}|${committeeDistModeFirst}|${JSON.stringify(customCommitteesFirst)}|${committeeSizeSecond}|${mergeLastCommitteeSecond}|${committeeDistModeSecond}|${JSON.stringify(customCommitteesSecond)}|${semester}|${lang}|${JSON.stringify(sortBy)}`;
     const sortedOrderKey = `${sortStudentsList(data, 'first').map(s => s.id).join(',')}|${sortStudentsList(data, 'second').map(s => s.id).join(',')}`;
 
     const isInitialRun = prevCommitteeConfigKeyRef.current === null;
@@ -2218,8 +2284,12 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
   }, [
     committeeSizeFirst,
     mergeLastCommitteeFirst,
+    committeeDistModeFirst,
+    customCommitteesFirst,
     committeeSizeSecond,
     mergeLastCommitteeSecond,
+    committeeDistModeSecond,
+    customCommitteesSecond,
     data,
     sortBy,
     semester,
@@ -6250,6 +6320,11 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
           const isFirstSemModal = committeeModalSemester === 'first';
           const activeCommSize = isFirstSemModal ? committeeSizeFirst : committeeSizeSecond;
           const activeMergeLast = isFirstSemModal ? mergeLastCommitteeFirst : mergeLastCommitteeSecond;
+          const activeDistMode = isFirstSemModal ? committeeDistModeFirst : committeeDistModeSecond;
+          const activeCustomCounts = isFirstSemModal ? customCommitteesFirst : customCommitteesSecond;
+          const setActiveDistMode = isFirstSemModal ? setCommitteeDistModeFirst : setCommitteeDistModeSecond;
+          const setActiveCustomCounts = isFirstSemModal ? setCustomCommitteesFirst : setCustomCommitteesSecond;
+
           const semName = isFirstSemModal ? 'الفصل الدراسي الأول' : 'الفصل الدراسي الثانى';
           let modalSubtitle = title || '';
           if (/الفصل\s+الدراس[يى]\s+(الأول|الثان[يى])/i.test(modalSubtitle)) {
@@ -6257,6 +6332,59 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
           } else {
             modalSubtitle = `${stage || ''} - ${selectedGrade || ''} - ${semName} - 2026 - 2027`;
           }
+
+          const buildUniformCustomTemplate = (): number[] => {
+            const totalStudents = data.length;
+            const perComm = typeof activeCommSize === 'number' && activeCommSize >= 1 ? activeCommSize : 20;
+            if (totalStudents === 0) return [perComm];
+            const fullComms = Math.floor(totalStudents / perComm);
+            const rem = totalStudents % perComm;
+            const list: number[] = [];
+            for (let i = 0; i < fullComms; i++) list.push(perComm);
+            if (rem > 0) {
+              if (activeMergeLast && list.length > 0) {
+                list[list.length - 1] += rem;
+              } else {
+                list.push(rem);
+              }
+            }
+            return list.length > 0 ? list : [totalStudents];
+          };
+
+          const getArabicCommitteeOrdinal = (idx: number): string => {
+            const ordinals = [
+              'الأولى',
+              'الثانية',
+              'الثالثة',
+              'الرابعة',
+              'الخامسة',
+              'السادسة',
+              'السابعة',
+              'الثامنة',
+              'التاسعة',
+              'العاشرة',
+              'الحادية عشرة',
+              'الثانية عشرة',
+              'الثالثة عشرة',
+              'الرابعة عشرة',
+              'الخامسة عشرة',
+              'السادسة عشرة',
+              'السابعة عشرة',
+              'الثامنة عشرة',
+              'التاسعة عشرة',
+              'العشرون',
+            ];
+            return idx < ordinals.length
+              ? `اللجنة ${ordinals[idx]}`
+              : `اللجنة ${formatNumberDigits(idx + 1, numberLang)}`;
+          };
+
+          const totalStudents = data.length;
+          const allocatedSum = activeCustomCounts.reduce<number>(
+            (sum, val) => sum + (typeof val === 'number' && val >= 1 ? val : 0),
+            0
+          );
+          const remainingStudents = totalStudents - allocatedSum;
 
           return (
           <motion.div 
@@ -6267,13 +6395,13 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
           >
             <motion.div 
               {...FAST_MODAL_FLIP}
-              className="relative w-full max-w-2xl rounded-[24px] shadow-2xl overflow-hidden p-[4px] flex flex-col"
+              className="relative w-full max-w-2xl max-h-[90vh] rounded-[24px] shadow-2xl overflow-hidden p-[4px] flex flex-col"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="absolute inset-[-100%] animate-[spin_12s_linear_infinite] bg-[conic-gradient(from_0deg,transparent_0_30%,#ffffff_50%,#ffffff_70%,transparent_100%)] pointer-events-none" />
               
-              <div className="relative z-10 flex flex-col w-full h-full rounded-[20px] overflow-hidden border-2 border-slate-900 bg-white">
-                <div className={`bg-[length:200%_auto] animate-shine border-b-2 border-slate-900 p-5 flex flex-col items-center justify-center text-center gap-1.5 ${
+              <div className="relative z-10 flex flex-col w-full h-full max-h-[calc(90vh-8px)] rounded-[20px] overflow-hidden border-2 border-slate-900 bg-white">
+                <div className={`shrink-0 bg-[length:200%_auto] animate-shine border-b-2 border-slate-900 p-5 flex flex-col items-center justify-center text-center gap-1.5 ${
                   isFirstSemModal
                     ? 'bg-[linear-gradient(to_right,#059669,#14b8a6,#0d9488,#059669)]'
                     : 'bg-[linear-gradient(to_right,#0284c7,#06b6d4,#0369a1,#0284c7)]'
@@ -6288,130 +6416,338 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                   </p>
                 </div>
 
-                <div className={`p-6 sm:p-8 flex flex-col items-center gap-5 bg-[length:200%_auto] animate-shine ${
+                <div className={`flex-1 overflow-y-auto p-5 sm:p-7 flex flex-col items-center gap-4 sm:gap-5 bg-[length:200%_auto] animate-shine ${
                   isFirstSemModal
                     ? 'bg-[linear-gradient(to_right,#ccfbf1,#d1fae5,#cffafe,#ccfbf1,#d1fae5)]'
                     : 'bg-[linear-gradient(to_right,#e0f2fe,#bae6fd,#e0f2fe,#bae6fd)]'
                 }`}>
-                  <div className="w-full max-w-xs relative flex flex-col gap-2">
-                    <label className="text-slate-800 font-bold text-center">
-                      {(t as any).studentsPerCommitteeLabel || 'عدد الطلاب فى اللجنة الواحدة'}
-                    </label>
-                    <input
-                      type="number"
-                      min="1"
-                      value={activeCommSize}
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        if (raw === '') {
-                          if (isFirstSemModal) setCommitteeSizeFirst('');
-                          else setCommitteeSizeSecond('');
-                        } else {
-                          const num = parseInt(raw, 10);
-                          if (!isNaN(num) && num >= 1) {
-                            if (isFirstSemModal) setCommitteeSizeFirst(num);
-                            else setCommitteeSizeSecond(num);
-                          }
+                  {/* Mode Switcher: Uniform vs Custom per-committee */}
+                  <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-white/80 backdrop-blur-sm p-2 rounded-2xl border border-black shadow-sm">
+                    <button
+                      type="button"
+                      onClick={() => setActiveDistMode('uniform')}
+                      className={`py-2.5 px-3 rounded-xl font-black text-xs sm:text-sm border border-black transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                        activeDistMode === 'uniform'
+                          ? isFirstSemModal
+                            ? 'bg-emerald-600 text-white shadow-md ring-2 ring-black/15'
+                            : 'bg-sky-600 text-white shadow-md ring-2 ring-black/15'
+                          : 'bg-white text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <span>توزيع موحد ( عدد ثابت لكل لجنة )</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveDistMode('custom');
+                        if (activeCustomCounts.length === 0) {
+                          setActiveCustomCounts(buildUniformCustomTemplate());
                         }
                       }}
-                      onBlur={() => {
-                        if (isFirstSemModal) {
-                          if (committeeSizeFirst === '' || Number(committeeSizeFirst) < 1) {
-                            setCommitteeSizeFirst(20);
-                          }
-                        } else {
-                          if (committeeSizeSecond === '' || Number(committeeSizeSecond) < 1) {
-                            setCommitteeSizeSecond(20);
-                          }
-                        }
-                      }}
-                      className="w-full bg-white/80 backdrop-blur-sm border-2 border-slate-900 p-4 rounded-xl text-center font-bold text-3xl text-slate-800 outline-none focus:ring-4 ring-emerald-500/40 focus:border-emerald-700 transition-all shadow-inner"
-                      dir="ltr"
-                    />
+                      className={`py-2.5 px-3 rounded-xl font-black text-xs sm:text-sm border border-black transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                        activeDistMode === 'custom'
+                          ? isFirstSemModal
+                            ? 'bg-emerald-600 text-white shadow-md ring-2 ring-black/15'
+                            : 'bg-sky-600 text-white shadow-md ring-2 ring-black/15'
+                          : 'bg-white text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <span>تخصيص أعداد الطلاب فى اللجان</span>
+                    </button>
                   </div>
 
-                  <div className="w-full bg-white/85 backdrop-blur-sm border-2 border-slate-900 rounded-2xl p-4 sm:p-5 flex flex-col gap-3 shadow-sm text-right">
-                    <div className="text-center border-b border-slate-300 pb-2.5">
-                      <p className="text-slate-900 font-black text-base sm:text-lg mb-1">
-                        {applyEntityTerms('شرط تقديرى يخضع لإدارة أعمال الإمتحانات بالمدرسة')}
-                      </p>
-                      <p className="text-slate-700 font-bold text-[11px] sm:text-xs whitespace-nowrap leading-relaxed">
-                        فى حالة عدم استيفاء عدد طلاب اللجنة الأخيرة الحد المسموح به من عدد الطلاب فى اللجنة الواحدة.
-                      </p>
+                  {activeDistMode === 'uniform' ? (
+                    <>
+                      <div className="w-full max-w-xs relative flex flex-col gap-2">
+                        <label className="text-slate-800 font-bold text-center">
+                          {(t as any).studentsPerCommitteeLabel || 'عدد الطلاب فى اللجنة الواحدة'}
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          value={activeCommSize}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            if (raw === '') {
+                              if (isFirstSemModal) setCommitteeSizeFirst('');
+                              else setCommitteeSizeSecond('');
+                            } else {
+                              const num = parseInt(raw, 10);
+                              if (!isNaN(num) && num >= 1) {
+                                if (isFirstSemModal) setCommitteeSizeFirst(num);
+                                else setCommitteeSizeSecond(num);
+                              }
+                            }
+                          }}
+                          onBlur={() => {
+                            if (isFirstSemModal) {
+                              if (committeeSizeFirst === '' || Number(committeeSizeFirst) < 1) {
+                                setCommitteeSizeFirst(20);
+                              }
+                            } else {
+                              if (committeeSizeSecond === '' || Number(committeeSizeSecond) < 1) {
+                                setCommitteeSizeSecond(20);
+                              }
+                            }
+                          }}
+                          className="w-full bg-white/80 backdrop-blur-sm border border-black p-4 rounded-xl text-center font-bold text-3xl text-slate-800 outline-none focus:ring-4 ring-emerald-500/40 focus:border-emerald-700 transition-all shadow-inner"
+                          dir="ltr"
+                        />
+                      </div>
+
+                      <div className="w-full bg-white/85 backdrop-blur-sm border border-black rounded-2xl p-4 sm:p-5 flex flex-col gap-3 shadow-sm text-right">
+                        <div className="text-center border-b border-slate-300 pb-2.5">
+                          <p className="text-slate-900 font-black text-base sm:text-lg mb-1">
+                            {applyEntityTerms('شرط تقديرى يخضع لإدارة أعمال الإمتحانات بالمدرسة')}
+                          </p>
+                          <p className="text-slate-700 font-bold text-[11px] sm:text-xs whitespace-nowrap leading-relaxed">
+                            فى حالة عدم استيفاء عدد طلاب اللجنة الأخيرة الحد المسموح به من عدد الطلاب فى اللجنة الواحدة.
+                          </p>
+                        </div>
+
+                        <label
+                          onClick={() => {
+                            if (isFirstSemModal) setMergeLastCommitteeFirst(true);
+                            else setMergeLastCommitteeSecond(true);
+                          }}
+                          className={`flex items-center gap-3 p-3 rounded-xl border border-black cursor-pointer transition-all select-none ${
+                            activeMergeLast
+                              ? isFirstSemModal
+                                ? 'bg-emerald-50 text-emerald-950 shadow-sm ring-2 ring-emerald-500/30'
+                                : 'bg-blue-50 text-blue-950 shadow-sm ring-2 ring-blue-500/30'
+                              : 'bg-white/75 text-slate-700 hover:bg-white'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={activeMergeLast}
+                            onChange={() => {
+                              if (isFirstSemModal) setMergeLastCommitteeFirst(true);
+                              else setMergeLastCommitteeSecond(true);
+                            }}
+                            className="w-5 h-5 accent-emerald-600 rounded cursor-pointer shrink-0"
+                          />
+                          <span className="font-bold text-xs sm:text-sm leading-snug">
+                            إضافة طلاب اللجنة الأخيرة إلى اللجنة السابقة لها
+                          </span>
+                        </label>
+
+                        <label
+                          onClick={() => {
+                            if (isFirstSemModal) setMergeLastCommitteeFirst(false);
+                            else setMergeLastCommitteeSecond(false);
+                          }}
+                          className={`flex items-center gap-3 p-3 rounded-xl border border-black cursor-pointer transition-all select-none ${
+                            !activeMergeLast
+                              ? isFirstSemModal
+                                ? 'bg-emerald-50 text-emerald-950 shadow-sm ring-2 ring-emerald-500/30'
+                                : 'bg-blue-50 text-blue-950 shadow-sm ring-2 ring-blue-500/30'
+                              : 'bg-white/75 text-slate-700 hover:bg-white'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={!activeMergeLast}
+                            onChange={() => {
+                              if (isFirstSemModal) setMergeLastCommitteeFirst(false);
+                              else setMergeLastCommitteeSecond(false);
+                            }}
+                            className="w-5 h-5 accent-emerald-600 rounded cursor-pointer shrink-0"
+                          />
+                          <span className="font-bold text-xs sm:text-sm leading-snug">
+                            عدم إضافة طلاب اللجنة الأخيرة إلى اللجنة السابقة لها
+                          </span>
+                        </label>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="w-full bg-white/90 backdrop-blur-sm border border-black rounded-2xl p-4 sm:p-5 flex flex-col gap-3.5 shadow-sm">
+                      {/* Total / Allocated / Remaining Bar */}
+                      <div className="grid grid-cols-3 gap-2 text-center">
+                        <div className="p-2.5 rounded-xl bg-slate-100 border border-black">
+                          <span className="block text-[11px] font-bold text-slate-500">إجمالى الطلاب</span>
+                          <span className="block text-xl font-black text-slate-900 font-mono">
+                            {formatNumberDigits(totalStudents, numberLang)}
+                          </span>
+                        </div>
+                        <div className="p-2.5 rounded-xl bg-sky-50 border border-black">
+                          <span className="block text-[11px] font-bold text-sky-700">الموزّع</span>
+                          <span className="block text-xl font-black text-sky-900 font-mono">
+                            {formatNumberDigits(allocatedSum, numberLang)}
+                          </span>
+                        </div>
+                        <div className={`p-2.5 rounded-xl border border-black ${
+                          remainingStudents === 0
+                            ? 'bg-emerald-50 text-emerald-900'
+                            : remainingStudents > 0
+                            ? 'bg-amber-50 text-amber-900'
+                            : 'bg-rose-50 text-rose-900'
+                        }`}>
+                          <span className="block text-[11px] font-bold">
+                            {remainingStudents < 0 ? 'الزيادة' : 'المتبقى'}
+                          </span>
+                          <span className="block text-xl font-black font-mono">
+                            {formatNumberDigits(Math.abs(remainingStudents), numberLang)}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Custom Committee Rows */}
+                      <div className="flex flex-col gap-2 max-h-60 overflow-y-auto pr-1">
+                        {activeCustomCounts.map((countVal, cIdx) => {
+                          const normalizedList = activeCustomCounts.length > 0 ? activeCustomCounts : [20];
+                          return (
+                            <div
+                              key={cIdx}
+                              className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl border border-black bg-slate-50/90 hover:bg-white transition-colors"
+                            >
+                              <span className="font-black text-sm text-slate-900 min-w-[115px]">
+                                {getArabicCommitteeOrdinal(cIdx)}
+                              </span>
+                              <div className="flex items-center gap-2 flex-1 justify-end" dir="ltr">
+                                <input
+                                  type="text"
+                                  inputMode="numeric"
+                                  value={countVal === '' ? '' : formatNumberDigits(countVal, numberLang)}
+                                  onFocus={(e) => e.target.select()}
+                                  onChange={(e) => {
+                                    const cleaned = e.target.value
+                                      .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+                                      .replace(/[^0-9]/g, '');
+                                    const updated = [...normalizedList];
+                                    if (cleaned === '') {
+                                      updated[cIdx] = '';
+                                    } else {
+                                      const parsed = parseInt(cleaned, 10);
+                                      updated[cIdx] = Number.isNaN(parsed) ? '' : Math.max(1, parsed);
+                                    }
+                                    setActiveCustomCounts(updated);
+                                  }}
+                                  placeholder="0"
+                                  className="w-24 h-10 bg-white border border-black rounded-xl text-center font-black text-lg text-slate-900 outline-none focus:ring-2 focus:ring-emerald-500"
+                                  aria-label={getArabicCommitteeOrdinal(cIdx)}
+                                />
+                                {normalizedList.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setActiveCustomCounts(normalizedList.filter((_, idx) => idx !== cIdx));
+                                    }}
+                                    className="w-10 h-10 rounded-xl border border-black bg-rose-50 hover:bg-rose-100 text-rose-600 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                                    title="حذف اللجنة"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Actions: Add Committee & Auto-distribute */}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextVal: number | '' = remainingStudents > 0 ? remainingStudents : '';
+                            setActiveCustomCounts([...activeCustomCounts, nextVal]);
+                          }}
+                          className={`flex-1 py-2.5 px-3 rounded-xl font-black text-xs sm:text-sm text-white border border-black shadow-sm flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95 ${
+                            isFirstSemModal
+                              ? 'bg-emerald-600 hover:bg-emerald-700'
+                              : 'bg-sky-600 hover:bg-sky-700'
+                          }`}
+                        >
+                          <Plus className="w-4 h-4 stroke-[3]" />
+                          <span>
+                            {remainingStudents > 0
+                              ? `إضافة لجنة (${formatNumberDigits(remainingStudents, numberLang)} متبقي)`
+                              : 'إضافة لجنة جديدة'}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setActiveCustomCounts(buildUniformCustomTemplate())}
+                          className="py-2.5 px-3 rounded-xl font-black text-xs text-slate-800 bg-slate-100 hover:bg-slate-200 border border-black shadow-xs cursor-pointer transition-colors"
+                        >
+                          توزيع متساوٍ تلقائى
+                        </button>
+                      </div>
+
+                      {/* Allocation Validation Message */}
+                      {totalStudents > 0 && (
+                        <div className={`w-full px-3.5 py-2.5 min-h-[42px] flex items-center justify-center rounded-xl border border-black text-xs font-black text-center ${
+                          remainingStudents === 0
+                            ? 'bg-emerald-50 text-emerald-800'
+                            : remainingStudents > 0
+                            ? 'bg-amber-50 text-amber-800'
+                            : 'bg-rose-50 text-rose-800'
+                        }`}>
+                          {remainingStudents === 0
+                            ? `تم توزيع جميع الطلاب ( ${formatNumberDigits(totalStudents, numberLang)} ) على اللجان المخصصة بنجاح.`
+                            : remainingStudents > 0
+                            ? (() => {
+                                const remStr = formatNumberDigits(remainingStudents, numberLang);
+                                const mod100 = remainingStudents % 100;
+                                if (remainingStudents === 1) {
+                                  return 'تبقّى طالب واحد لم يتم إدراجه فى اللجان المخصصة ( سيتم ترحيله للجنة إضافية تلقائياً ).';
+                                }
+                                if (remainingStudents === 2) {
+                                  return 'تبقّى طالبان لم يتم إدراجهما فى اللجان المخصصة ( سيتم ترحيلهما للجنة إضافية تلقائياً ).';
+                                }
+                                const studentWord = mod100 >= 3 && mod100 <= 10 ? 'طلاب' : 'طالب';
+                                return `تبقّى ${remStr} ${studentWord} لم يتم إدراجهم فى اللجان المخصصة ( سيتم ترحيلهم للجنة إضافية تلقائياً ).`;
+                              })()
+                            : `مجموع أعداد الطلاب حاليا فى اللجان ( ${formatNumberDigits(allocatedSum, numberLang)} ) يتجاوز إجمالى عدد الطلاب ( ${formatNumberDigits(totalStudents, numberLang)} ) بمقدار ${formatNumberDigits(Math.abs(remainingStudents), numberLang)}.`}
+                        </div>
+                      )}
                     </div>
-
-                    <label
-                      onClick={() => {
-                        if (isFirstSemModal) setMergeLastCommitteeFirst(true);
-                        else setMergeLastCommitteeSecond(true);
-                      }}
-                      className={`flex items-center gap-3 p-3 rounded-xl border-2 cursor-pointer transition-all select-none ${
-                        activeMergeLast
-                          ? isFirstSemModal
-                            ? 'bg-emerald-50 border-emerald-700 text-emerald-950 shadow-sm'
-                            : 'bg-blue-50 border-blue-700 text-blue-950 shadow-sm'
-                          : 'bg-white/70 border-slate-300 text-slate-700 hover:border-slate-400'
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={activeMergeLast}
-                        onChange={() => {
-                          if (isFirstSemModal) setMergeLastCommitteeFirst(true);
-                          else setMergeLastCommitteeSecond(true);
-                        }}
-                        className="w-5 h-5 accent-emerald-600 rounded cursor-pointer shrink-0"
-                      />
-                      <span className="font-bold text-xs sm:text-sm leading-snug">
-                        إضافة طلاب اللجنة الأخيرة إلى اللجنة السابقة لها
-                      </span>
-                    </label>
-
-                    <label
-                      onClick={() => {
-                        if (isFirstSemModal) setMergeLastCommitteeFirst(false);
-                        else setMergeLastCommitteeSecond(false);
-                      }}
-                      className={`flex items-center gap-3 p-3 rounded-xl border-2 cursor-pointer transition-all select-none ${
-                        !activeMergeLast
-                          ? isFirstSemModal
-                            ? 'bg-emerald-50 border-emerald-700 text-emerald-950 shadow-sm'
-                            : 'bg-blue-50 border-blue-700 text-blue-950 shadow-sm'
-                          : 'bg-white/70 border-slate-300 text-slate-700 hover:border-slate-400'
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={!activeMergeLast}
-                        onChange={() => {
-                          if (isFirstSemModal) setMergeLastCommitteeFirst(false);
-                          else setMergeLastCommitteeSecond(false);
-                        }}
-                        className="w-5 h-5 accent-emerald-600 rounded cursor-pointer shrink-0"
-                      />
-                      <span className="font-bold text-xs sm:text-sm leading-snug">
-                        عدم إضافة طلاب اللجنة الأخيرة إلى اللجنة السابقة لها
-                      </span>
-                    </label>
-                  </div>
+                  )}
 
                   {(() => {
                     const countPerComm = typeof activeCommSize === 'number' && activeCommSize >= 1 ? activeCommSize : 20;
                     const total = data.length;
-                    const fullComms = Math.floor(total / countPerComm);
-                    const hasIncLast = total > countPerComm && total % countPerComm !== 0;
-                    const committeesCount =
-                      total === 0
-                        ? 0
-                        : activeMergeLast && hasIncLast
-                        ? fullComms
-                        : Math.ceil(total / countPerComm);
+                    let committeesCount = 0;
+                    if (activeDistMode === 'custom') {
+                      const validCustom = activeCustomCounts
+                        .map((v) => Number(v))
+                        .filter((n) => Number.isFinite(n) && n >= 1);
+                      if (total === 0) {
+                        committeesCount = validCustom.length;
+                      } else if (validCustom.length > 0) {
+                        const customSum = validCustom.reduce((s, n) => s + n, 0);
+                        let acc = 0;
+                        let usedCommittees = 0;
+                        for (const c of validCustom) {
+                          if (acc < total) {
+                            usedCommittees++;
+                            acc += c;
+                          }
+                        }
+                        if (customSum < total) {
+                          usedCommittees += Math.ceil((total - customSum) / countPerComm);
+                        }
+                        committeesCount = usedCommittees;
+                      } else {
+                        committeesCount = Math.ceil(total / countPerComm);
+                      }
+                    } else {
+                      const fullComms = Math.floor(total / countPerComm);
+                      const hasIncLast = total > countPerComm && total % countPerComm !== 0;
+                      committeesCount =
+                        total === 0
+                          ? 0
+                          : activeMergeLast && hasIncLast
+                          ? fullComms
+                          : Math.ceil(total / countPerComm);
+                    }
                     return (
-                      <div className="w-full bg-white/85 backdrop-blur-sm border-2 border-slate-900 rounded-2xl p-4 flex flex-col items-center justify-center gap-3 shadow-sm">
+                      <div className="w-full bg-white/85 backdrop-blur-sm border border-black rounded-2xl px-4 py-2.5 flex items-center justify-center gap-4 shadow-sm">
                         <span className="text-slate-800 font-black text-sm sm:text-base text-center">
                           عدد اللجان وفقا للإعدادات السابقة
                         </span>
-                        <div className={`w-20 h-20 rounded-full border-2 border-slate-900 shadow-lg flex items-center justify-center text-white font-black text-3xl font-mono ${
+                        <div className={`w-12 h-12 rounded-full border border-black shadow-md flex items-center justify-center text-white font-black text-2xl font-mono shrink-0 ${
                           isFirstSemModal
                             ? 'bg-[linear-gradient(135deg,#059669,#14b8a6,#0d9488)]'
                             : 'bg-[linear-gradient(135deg,#0284c7,#06b6d4,#0369a1)]'
@@ -6422,7 +6758,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                     );
                   })()}
 
-                  <div className="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl bg-amber-50/95 border-2 border-amber-500 text-amber-900 shadow-sm">
+                  <div className="w-full flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl bg-amber-50/95 border border-black text-amber-900 shadow-sm">
                     <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
                     <span className="font-black text-xs sm:text-sm text-center">
                       {`هذه الإعدادات مخصصة للصف الحالى فقط - ${isFirstSemModal ? 'الفصل الدراسى الأول' : 'الفصل الدراسى الثانى'}`}
@@ -6430,16 +6766,18 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                   </div>
                 </div>
 
-                <div className={`bg-[length:200%_auto] animate-shine border-t-2 border-slate-900 p-4 flex justify-center items-center ${
+                <div className={`shrink-0 bg-[length:200%_auto] animate-shine border-t-2 border-slate-900 p-4 flex justify-center items-center ${
                   isFirstSemModal
                     ? 'bg-[linear-gradient(to_right,#059669,#14b8a6,#0d9488,#059669)]'
                     : 'bg-[linear-gradient(to_right,#0284c7,#06b6d4,#0369a1,#0284c7)]'
                 }`}>
                   <button
+                    type="button"
                     onClick={() => setIsCommitteeSizeModalOpen(false)}
-                    className="w-14 h-14 flex items-center justify-center rounded-full font-bold text-white bg-red-600 hover:bg-red-700 transition-transform hover:scale-105 border-2 border-slate-900 shadow-md active:scale-95 shrink-0"
+                    className="min-w-[160px] px-8 py-3 rounded-xl font-black text-base text-slate-900 bg-white hover:bg-slate-100 transition-all border border-black shadow-md active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
                   >
-                    <X className="w-8 h-8" strokeWidth={3} />
+                    <Check className="w-5 h-5 text-emerald-600" strokeWidth={3} />
+                    <span>حسنا</span>
                   </button>
                 </div>
               </div>

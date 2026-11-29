@@ -234,6 +234,8 @@ export interface CustomControlSheetOptions {
   includeNonAddedSubjects?: boolean;
   addedSubjectsCount?: number;
   nonAddedSubjectsCount?: number;
+  includeCommitteeNumbers?: boolean;
+  repeatSecretNumber?: boolean;
 }
 
 export type RowBgTheme =
@@ -4023,6 +4025,8 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
   const customOpts = propCustomOptions;
   const includeMainData = isCustomControlSheet ? (customOpts?.includeMainData ?? true) : true;
   const includeStudentData = isCustomControlSheet ? (customOpts?.includeStudentData ?? true) : !isBlankControlSheet;
+  const includeCommitteeNumbers = isCustomControlSheet ? (customOpts?.includeCommitteeNumbers ?? true) : true;
+  const repeatSecretNumber = isCustomControlSheet ? (customOpts?.repeatSecretNumber ?? false) : false;
   const addedSubjectsCount = isCustomControlSheet
     ? Math.max(0, Math.min(3, Number(customOpts?.addedSubjectsCount ?? (customOpts?.includeAddedSubjects ? 1 : 0)) || 0))
     : 0;
@@ -4053,6 +4057,8 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
   const getCommitteeSettingsForGradeSem = (targetSem: string) => {
     let commSize = 20;
     let mergeLast = false;
+    let distributionMode: 'uniform' | 'custom' = 'uniform';
+    let customCommitteeCounts: number[] = [];
     try {
       const sysSuffix = systemType && systemType !== 'regular' ? `_${systemType}` : '';
       const committeeStorageKey = `${stage || 'default'}_${selectedGrade || 'default'}${sysSuffix}`;
@@ -4069,14 +4075,26 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
           if (typeof gradeEntry.mergeLastCommittee === 'boolean') {
             mergeLast = gradeEntry.mergeLastCommittee;
           }
+          if (gradeEntry.distributionMode === 'custom') {
+            distributionMode = 'custom';
+          }
+          if (Array.isArray(gradeEntry.customCommitteeCounts)) {
+            customCommitteeCounts = gradeEntry.customCommitteeCounts
+              .map((v: any) => Number(v))
+              .filter((n: number) => Number.isFinite(n) && n >= 1);
+          }
         }
       }
     } catch {}
-    return { commSize, mergeLast };
+    return { commSize, mergeLast, distributionMode, customCommitteeCounts };
   };
 
-  const { commSize: fallbackCommSize, mergeLast: fallbackMergeLast } =
-    getCommitteeSettingsForGradeSem(semester);
+  const {
+    commSize: fallbackCommSize,
+    mergeLast: fallbackMergeLast,
+    distributionMode: fallbackDistMode,
+    customCommitteeCounts: fallbackCustomCounts,
+  } = getCommitteeSettingsForGradeSem(semester);
 
   const totalStudentsCount = students.length;
   const fullCommitteesCount = Math.floor(totalStudentsCount / fallbackCommSize);
@@ -4088,16 +4106,37 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
     globalIdx: number,
     targetSem: string = semester
   ): string => {
-    const { commSize: semCommSize, mergeLast: semMergeLast } =
-      getCommitteeSettingsForGradeSem(targetSem);
+    const {
+      commSize: semCommSize,
+      mergeLast: semMergeLast,
+      distributionMode: semDistMode,
+      customCommitteeCounts: semCustomCounts,
+    } = getCommitteeSettingsForGradeSem(targetSem);
 
     const totalStudents = students.length;
-    const fullComms = Math.floor(totalStudents / semCommSize);
-    const hasIncLast = totalStudents > semCommSize && totalStudents % semCommSize !== 0;
+    let computedCommNum = 1;
+    if (semDistMode === 'custom' && semCustomCounts.length > 0) {
+      let acc = 0;
+      let assigned = false;
+      for (let cIdx = 0; cIdx < semCustomCounts.length; cIdx++) {
+        acc += semCustomCounts[cIdx];
+        if (globalIdx < acc) {
+          computedCommNum = cIdx + 1;
+          assigned = true;
+          break;
+        }
+      }
+      if (!assigned) {
+        computedCommNum = semCustomCounts.length + 1 + Math.floor((globalIdx - acc) / semCommSize);
+      }
+    } else {
+      const fullComms = Math.floor(totalStudents / semCommSize);
+      const hasIncLast = totalStudents > semCommSize && totalStudents % semCommSize !== 0;
 
-    let computedCommNum = Math.floor(globalIdx / semCommSize) + 1;
-    if (semMergeLast && hasIncLast && computedCommNum > fullComms) {
-      computedCommNum = fullComms;
+      computedCommNum = Math.floor(globalIdx / semCommSize) + 1;
+      if (semMergeLast && hasIncLast && computedCommNum > fullComms) {
+        computedCommNum = fullComms;
+      }
     }
     return (
       student.committeeNumbers?.[targetSem]?.trim() ||
@@ -4185,6 +4224,28 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
         committeeNumText: '',
       }));
       pagesData.push(blankRows);
+    } else if (isCustomControlSheet && !includeCommitteeNumbers) {
+      const count = Math.max(1, Math.ceil(indexedStudents.length / 20));
+      for (let i = 0; i < count; i++) {
+        const slice = indexedStudents.slice(i * 20, (i + 1) * 20);
+        while (slice.length < 20) {
+          slice.push({
+            student: {
+              id: `blank_${slice.length}`,
+              name: '',
+              nationalId: '',
+              gender: '',
+              enrollmentStatus: '',
+              exemptionStatus: '',
+              enrollmentType: '',
+              religion: '',
+            },
+            globalIdx: slice.length,
+            committeeNumText: '',
+          });
+        }
+        pagesData.push(slice);
+      }
     } else {
       const committeeGroups = new Map<string, IndexedStudent[]>();
       indexedStudents.forEach((item) => {
@@ -4582,6 +4643,14 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
             weight: 0.52,
             dir: 'ltr',
           },
+          ...(isCustomControlSheet && repeatSecretNumber
+            ? [{
+                key: 'secretNumber_sem1_repeat',
+                header: 'الرقم السري ف 1',
+                weight: 0.52,
+                dir: 'ltr' as const,
+              }]
+            : []),
           {
             key: 'committeeNumber_sem1',
             header: 'رقم اللجنة ف 1',
@@ -4600,6 +4669,14 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
             weight: 0.52,
             dir: 'ltr',
           },
+          ...(isCustomControlSheet && repeatSecretNumber
+            ? [{
+                key: 'secretNumber_sem2_repeat',
+                header: 'الرقم السري ف 2',
+                weight: 0.52,
+                dir: 'ltr' as const,
+              }]
+            : []),
           {
             key: 'committeeNumber_sem2',
             header: 'رقم اللجنة ف 2',
@@ -4621,6 +4698,14 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
             weight: 0.68,
             dir: 'ltr',
           },
+          ...(isCustomControlSheet && repeatSecretNumber
+            ? [{
+                key: 'secretNumber_repeat',
+                header: labels.secretNumber || 'الرقم السري',
+                weight: 0.68,
+                dir: 'ltr' as const,
+              }]
+            : []),
           {
             key: 'committeeNumber',
             header: labels.committeeNumber || 'رقم اللجنة',
@@ -5531,14 +5616,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
             (semester === 'first' ? student.seatNumber : '') ||
             '';
 
-          let computedCommNum = Math.floor(globalStudentIdx / fallbackCommSize) + 1;
-          if (fallbackMergeLast && hasIncompleteLastComm && computedCommNum > fullCommitteesCount) {
-            computedCommNum = fullCommitteesCount;
-          }
-          const committeeNumText =
-            student.committeeNumbers?.[semester] ||
-            student.committeeNumber ||
-            String(computedCommNum);
+          const committeeNumText = getStudentCommitteeNum(student, globalStudentIdx, semester);
 
           const sectionTopY = topPadding + cIdx * (sectionHeight + 20);
           const cardTopY = sectionTopY;
@@ -5972,14 +6050,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
           (semester === 'first' ? student.seatNumber : '') ||
           '';
 
-        let computedCommNum = Math.floor(globalStudentIdx / fallbackCommSize) + 1;
-        if (fallbackMergeLast && hasIncompleteLastComm && computedCommNum > fullCommitteesCount) {
-          computedCommNum = fullCommitteesCount;
-        }
-        const committeeNumText =
-          student.committeeNumbers?.[semester] ||
-          student.committeeNumber ||
-          String(computedCommNum);
+        const committeeNumText = getStudentCommitteeNum(student, globalStudentIdx, semester);
 
         const cardTopY = topBottomMargin + cIdx * (singleCardH + cardGap);
         const seatCardModel: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 'default' =
@@ -8186,12 +8257,16 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
           controlSheetTopH = Math.ceil(maxFullHeaderSpan + topHeaderPad);
         }
       }
-      const standardCommRows =
-        isBlankControlSheet || isCustomControlSheet
-          ? 20
+      const maxCustomCommRows =
+        fallbackDistMode === 'custom' && fallbackCustomCounts.length > 0
+          ? Math.max(...fallbackCustomCounts, pageItems.length, 1)
           : fallbackCommSize >= 1
           ? fallbackCommSize
           : 20;
+      const standardCommRows =
+        isBlankControlSheet || isCustomControlSheet
+          ? 20
+          : maxCustomCommRows;
       if ((isControlSheet || isBlankControlSheet || isCustomControlSheet) && pageItems.length > 0) {
         const totalAvailTableH =
           heightPx - footerTopReserve - bottomTableMargin - reservedForStats - tableTopY;
@@ -8215,12 +8290,16 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
       bottomTableMargin -
       reservedForStats -
       (tableTopY + headerRowH);
-    const standardCommRows =
-      isBlankControlSheet || isCustomControlSheet
-        ? 20
+    const maxCustomCommRowsOuter =
+      fallbackDistMode === 'custom' && fallbackCustomCounts.length > 0
+        ? Math.max(...fallbackCustomCounts, pageItems.length, 1)
         : fallbackCommSize >= 1
         ? fallbackCommSize
         : 20;
+    const standardCommRows =
+      isBlankControlSheet || isCustomControlSheet
+        ? 20
+        : maxCustomCommRowsOuter;
     const baseCommRowH = Math.floor(maxDataAreaH / standardCommRows);
     const dataRowH =
       isNonKgControlSheet && pageItems.length > 0
@@ -9427,13 +9506,16 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
           studentClass: isBlankRow ? '' : (student.studentClass || '').trim(),
           seatNumber: isBlankRow ? '' : seatNumText,
           secretNumber: isBlankRow ? '' : secretNumText,
-          committeeNumber: isBlankRow ? '' : committeeNumText,
+          secretNumber_repeat: isBlankRow ? '' : secretNumText,
+          committeeNumber: isBlankRow || (isCustomControlSheet && !includeCommitteeNumbers) ? '' : committeeNumText,
           seatNumber_sem1: isBlankRow ? '' : seatNumSem1,
           secretNumber_sem1: isBlankRow ? '' : secretNumSem1,
-          committeeNumber_sem1: isBlankRow ? '' : commNumSem1,
+          secretNumber_sem1_repeat: isBlankRow ? '' : secretNumSem1,
+          committeeNumber_sem1: isBlankRow || (isCustomControlSheet && !includeCommitteeNumbers) ? '' : commNumSem1,
           seatNumber_sem2: isBlankRow ? '' : seatNumSem2,
           secretNumber_sem2: isBlankRow ? '' : secretNumSem2,
-          committeeNumber_sem2: isBlankRow ? '' : commNumSem2,
+          secretNumber_sem2_repeat: isBlankRow ? '' : secretNumSem2,
+          committeeNumber_sem2: isBlankRow || (isCustomControlSheet && !includeCommitteeNumbers) ? '' : commNumSem2,
           addedTotal: isBlankRow || isCustomControlSheet
             ? ''
             : summary?.addedTotal !== null && summary?.addedTotal !== undefined
@@ -10450,6 +10532,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
             col.key === 'seatNumber' ||
             col.key === 'committeeNumber' ||
             col.key === 'secretNumber' ||
+            col.key === 'secretNumber_repeat' ||
             col.key.startsWith('seatNumber_') ||
             col.key.startsWith('secretNumber_') ||
             col.key.startsWith('committeeNumber_') ||
@@ -10556,6 +10639,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                 col.key === 'studentRank' ||
                 col.key === 'seatNumber' ||
                 col.key === 'secretNumber' ||
+                col.key === 'secretNumber_repeat' ||
                 col.key === 'committeeNumber' ||
                 col.key.startsWith('seatNumber_') ||
                 col.key.startsWith('secretNumber_') ||

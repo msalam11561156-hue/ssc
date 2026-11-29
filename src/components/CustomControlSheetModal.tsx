@@ -31,6 +31,8 @@ export const CustomControlSheetModal: React.FC<CustomControlSheetModalProps> = (
   const includeStudentData = true;
   const [addedSubjectsInput, setAddedSubjectsInput] = useState('0');
   const [nonAddedSubjectsInput, setNonAddedSubjectsInput] = useState('0');
+  const [includeCommitteeNumbers, setIncludeCommitteeNumbers] = useState(true);
+  const [repeatSecretNumber, setRepeatSecretNumber] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
 
   const parseClamped = (str: string): number => {
@@ -79,6 +81,8 @@ export const CustomControlSheetModal: React.FC<CustomControlSheetModalProps> = (
         nonAddedSubjectsCount: finalNonAddedCount,
         includeAddedSubjects: finalAddedCount > 0,
         includeNonAddedSubjects: finalNonAddedCount > 0,
+        includeCommitteeNumbers,
+        repeatSecretNumber,
       });
       onClose();
     } catch (err) {
@@ -266,6 +270,54 @@ export const CustomControlSheetModal: React.FC<CustomControlSheetModalProps> = (
                     </button>
                   </div>
                 </div>
+
+                {/* 5. ادراج ارقام اللجان */}
+                <label
+                  className={`flex items-center gap-3 p-3.5 rounded-2xl border border-black cursor-pointer transition-all select-none ${
+                    includeCommitteeNumbers
+                      ? 'bg-indigo-50/80 text-indigo-950 shadow-xs'
+                      : 'bg-slate-50 text-slate-700 hover:bg-slate-100/80'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={includeCommitteeNumbers}
+                    onChange={(e) => setIncludeCommitteeNumbers(e.target.checked)}
+                    className="w-5 h-5 accent-indigo-600 rounded cursor-pointer shrink-0"
+                  />
+                  <div className="flex-1">
+                    <span className="block font-black text-sm text-slate-900">
+                      ادراج ارقام اللجان
+                    </span>
+                    <span className="block text-[11px] text-slate-500 font-medium mt-0.5">
+                      تعبئة أرقام اللجان للطلاب داخل حقول اللجان في الشيت.
+                    </span>
+                  </div>
+                </label>
+
+                {/* 6. تكرار حقل الرقم السري */}
+                <label
+                  className={`flex items-center gap-3 p-3.5 rounded-2xl border border-black cursor-pointer transition-all select-none ${
+                    repeatSecretNumber
+                      ? 'bg-sky-50/80 text-sky-950 shadow-xs'
+                      : 'bg-slate-50 text-slate-700 hover:bg-slate-100/80'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={repeatSecretNumber}
+                    onChange={(e) => setRepeatSecretNumber(e.target.checked)}
+                    className="w-5 h-5 accent-sky-600 rounded cursor-pointer shrink-0"
+                  />
+                  <div className="flex-1">
+                    <span className="block font-black text-sm text-slate-900">
+                      تكرار حقل الرقم السري
+                    </span>
+                    <span className="block text-[11px] text-slate-500 font-medium mt-0.5">
+                      إضافة حقل مكرر للرقم السري بجوار حقل الرقم السري الموجود في الشيت.
+                    </span>
+                  </div>
+                </label>
               </div>
             </div>
 
@@ -291,7 +343,7 @@ export const CustomControlSheetModal: React.FC<CustomControlSheetModalProps> = (
                 ) : (
                   <Printer className="w-4 h-4" />
                 )}
-                <span>طباعة شيت كنترول مخصص</span>
+                <span>تصدير شيت كنترول مخصص</span>
               </button>
             </div>
           </motion.div>
