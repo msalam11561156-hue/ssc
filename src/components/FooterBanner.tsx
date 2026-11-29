@@ -65,7 +65,11 @@ export const FooterBanner: React.FC<FooterBannerProps> = ({ lang, isFooterEnable
         </span>
         {smartControlNewsTag}
         <span className="[text-shadow:0_2px_4px_rgba(0,0,0,0.28)]">
-          سمارت كنترول مجانى وسيبقى مجانى.
+          سمارت كنترول مجانى وسيبقى مجانى
+        </span>
+        {smartControlNewsTag}
+        <span className="[text-shadow:0_2px_4px_rgba(0,0,0,0.28)]">
+          ليس العلم ما حفظ ، إنما العلم ما نفع : الإمام الشافعى.
         </span>
       </span>
     )
