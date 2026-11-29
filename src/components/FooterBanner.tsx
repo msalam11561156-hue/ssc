@@ -37,7 +37,8 @@ export const FooterBanner: React.FC<FooterBannerProps> = ({ lang, isFooterEnable
         </span>
         {smartControlNewsTag}
         <span className="[text-shadow:0_2px_4px_rgba(0,0,0,0.28)]">
-          إطلاق ميزة جديدة تتيح للمستخدمين فحص الأخطاء وتدقيق المحتوى تلقائياً قبل إتمام عملية الطباعة.
+          <span className="font-black text-[#ffd700] animate-royal-gold-glow">حصريا</span>
+          {'\u00A0\u00A0\u00A0'}إطلاق ميزة جديدة تتيح للمستخدمين فحص الأخطاء وتدقيق المحتوى تلقائياً قبل إتمام عملية الطباعة.
         </span>
         {smartControlNewsTag}
         <span className="[text-shadow:0_2px_4px_rgba(0,0,0,0.28)]">
@@ -130,6 +131,19 @@ export const FooterBanner: React.FC<FooterBannerProps> = ({ lang, isFooterEnable
               .animate-gradient-x {
                 animation: gradient-x 4s ease infinite;
                 will-change: background-position;
+              }
+              @keyframes royal-gold-glow {
+                0%, 100% {
+                  color: #ffd700;
+                  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55), 0 0 6px rgba(255, 215, 0, 0.45), 0 0 14px rgba(245, 158, 11, 0.25);
+                }
+                50% {
+                  color: #ffea75;
+                  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55), 0 0 10px rgba(255, 215, 0, 0.85), 0 0 22px rgba(245, 158, 11, 0.55);
+                }
+              }
+              .animate-royal-gold-glow {
+                animation: royal-gold-glow 2.8s ease-in-out infinite;
               }
             `}
           </style>
