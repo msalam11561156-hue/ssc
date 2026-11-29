@@ -705,7 +705,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onSuccess, onContinueW
       {/* Developer Contact Under Login Window */}
       <div className="relative z-10 mt-2 md:mt-4 text-center select-none">
         <p className="text-xs sm:text-sm font-bold text-amber-300 tracking-wide drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]">
-          Dr. Mahmoud Sallam : 01098594956 - 01131097055
+          Mahmoud Sallam : 01098594956 - 01131097055
         </p>
       </div>
 
