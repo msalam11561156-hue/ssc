@@ -58,6 +58,10 @@ export const FooterBanner: React.FC<FooterBannerProps> = ({ lang, isFooterEnable
         </span>
         {smartControlNewsTag}
         <span className="[text-shadow:0_2px_4px_rgba(0,0,0,0.28)]">
+          نرحب بآرائكم ومقترحاتكم البناءة التي تواكب تطلعاتكم وتدعم مسيرتنا
+        </span>
+        {smartControlNewsTag}
+        <span className="[text-shadow:0_2px_4px_rgba(0,0,0,0.28)]">
           زكاة العلم نشره ... لذا نناشد السادة الزملاء الأفاضل مشاركة التطبيق عبر قنوات التواصل مع ذوي الإهتمام أو إنشاء مجموعات على تطبيق واتساب تحمل مسمى ( سمارت كنترول{'\u00A0\u00A0'}2026 - 2027{'\u00A0\u00A0'}محافظة ..... ) وموافاتنا بروابط الدعوة الخاصة بها للإنضمام إليكم وذلك لتعزيز التركيز وتيسير سبل التواصل الفعال مع المدارس المحيطة
         </span>
         {smartControlNewsTag}
