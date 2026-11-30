@@ -1145,6 +1145,19 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
   const handlePrintOption = async (reportType: PdfReportType) => {
     setIsPrintMenuOpen(false);
     if (
+      reportType === 'control_sheet' ||
+      reportType === 'control_sheet_actual_and_percentage' ||
+      reportType === 'control_sheet_excel_automation' ||
+      reportType === 'blank_control_sheet' ||
+      reportType === 'custom_control_sheet'
+    ) {
+      const listToCheck = sortStudentsList ? sortStudentsList(data, semester) : data;
+      if (!validateAllStudentsComplete(listToCheck, semester)) {
+        setShowIncompleteDataAlert(true);
+        return;
+      }
+    }
+    if (
       reportType === 'top_ten_students_certificates' ||
       reportType === 'top_ten_damg_students_certificates'
     ) {
@@ -3232,6 +3245,18 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                               text="شيت كنترول الفصل الدراسي الثانى - بالدرجة الفعلية والنسبة المئوية والتقدير للطالب لكل مادة دراسية"
                               bgGradient="bg-[linear-gradient(to_right,#0284c7,#2563eb,#0284c7)]"
                             />
+                          </>
+                        )}
+                        {semester === 'second' && (
+                          <ActionMenuButton
+                            onClick={() => handlePrintOption('control_sheet_excel_automation')}
+                            icon={<FileSpreadsheet className="w-4 h-4" />}
+                            text="شيت كنترول EXCEL لأعمال الأتمته بالإدارة التعليمية"
+                            bgGradient="bg-[linear-gradient(to_right,#15803d,#0d9488,#15803d)]"
+                          />
+                        )}
+                        {semester === 'second' && stage !== 'kindergarten' && (
+                          <>
                             <ActionMenuButton
                               onClick={() => handlePrintOption('student_success_statement' as any)}
                               icon={<Award className="w-4 h-4" />}

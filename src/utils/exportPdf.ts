@@ -213,6 +213,7 @@ export type PdfReportType =
   | 'blank_control_sheet'
   | 'custom_control_sheet'
   | 'control_sheet_actual_and_percentage'
+  | 'control_sheet_excel_automation'
   | 'kg_student_evaluations_report'
   | 'kg_parent_notice'
   | 'student_semester_grades_certificate'
@@ -3434,7 +3435,8 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
     };
 
   const isCustomControlSheet = reportType === 'custom_control_sheet';
-  const semester = isCustomControlSheet ? 'second' : propSemester;
+  const isExcelAutomationControlSheet = reportType === 'control_sheet_excel_automation';
+  const semester = isCustomControlSheet || isExcelAutomationControlSheet ? 'second' : propSemester;
 
   let rawStudents = [...inputStudents];
   const activeSortBy: SortCriterion[] = (() => {
@@ -3754,6 +3756,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
     reportType === 'control_sheet' ||
     reportType === 'custom_control_sheet' ||
     reportType === 'control_sheet_actual_and_percentage' ||
+    reportType === 'control_sheet_excel_automation' ||
     isSubjectReport;
 
   let targetEvalSem: 'first' | 'second' =
@@ -4020,7 +4023,8 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
   }
 
   const isBlankControlSheet = reportType === 'blank_control_sheet';
-  const isActualAndPctControlSheet = reportType === 'control_sheet_actual_and_percentage';
+  const isActualAndPctControlSheet =
+    reportType === 'control_sheet_actual_and_percentage' || isExcelAutomationControlSheet;
   const isControlSheet = reportType === 'control_sheet' || isBlankControlSheet || isCustomControlSheet || isActualAndPctControlSheet;
   const customOpts = propCustomOptions;
   const includeMainData = isCustomControlSheet ? (customOpts?.includeMainData ?? true) : true;
@@ -4643,7 +4647,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
             weight: 0.52,
             dir: 'ltr',
           },
-          ...(isCustomControlSheet && repeatSecretNumber
+          ...( (isCustomControlSheet ? repeatSecretNumber : true)
             ? [{
                 key: 'secretNumber_sem1_repeat',
                 header: 'الرقم السري ف 1',
@@ -4669,7 +4673,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
             weight: 0.52,
             dir: 'ltr',
           },
-          ...(isCustomControlSheet && repeatSecretNumber
+          ...((isCustomControlSheet ? repeatSecretNumber : true)
             ? [{
                 key: 'secretNumber_sem2_repeat',
                 header: 'الرقم السري ف 2',
@@ -4680,6 +4684,18 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
           {
             key: 'committeeNumber_sem2',
             header: 'رقم اللجنة ف 2',
+            weight: 0.52,
+            dir: 'ltr',
+          },
+          {
+            key: 'absenceDays_sem1',
+            header: 'عدد ايام الغياب ف 1',
+            weight: 0.52,
+            dir: 'ltr',
+          },
+          {
+            key: 'absenceDays_sem2',
+            header: 'عدد ايام الغياب ف 2',
             weight: 0.52,
             dir: 'ltr',
           }
@@ -4698,7 +4714,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
             weight: 0.68,
             dir: 'ltr',
           },
-          ...(isCustomControlSheet && repeatSecretNumber
+          ...((isCustomControlSheet ? repeatSecretNumber : true)
             ? [{
                 key: 'secretNumber_repeat',
                 header: labels.secretNumber || 'الرقم السري',
@@ -4711,7 +4727,30 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
             header: labels.committeeNumber || 'رقم اللجنة',
             weight: 0.68,
             dir: 'ltr',
-          }
+          },
+          ...(semester === 'second'
+            ? [
+                {
+                  key: 'absenceDays_sem1',
+                  header: 'عدد ايام الغياب ف 1',
+                  weight: 0.62,
+                  dir: 'ltr' as const,
+                },
+                {
+                  key: 'absenceDays_sem2',
+                  header: 'عدد ايام الغياب ف 2',
+                  weight: 0.62,
+                  dir: 'ltr' as const,
+                },
+              ]
+            : [
+                {
+                  key: 'absenceDays',
+                  header: 'عدد ايام الغياب',
+                  weight: 0.68,
+                  dir: 'ltr' as const,
+                },
+              ])
         );
       }
       if (isNonKgControlSheet) {
@@ -5369,7 +5408,6 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
     const measCanvas = document.createElement('canvas');
     const mCtx = measCanvas.getContext('2d');
     if (mCtx) {
-      const subjEvalFontSize = 11.5;
       const subjPctFontSize = 11.5;
       const subjActFontSize = 12.5;
       const overallEvalFontSize = 16;
@@ -5379,19 +5417,16 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
         return Math.max(m.width, (m.actualBoundingBoxLeft ?? 0) + (m.actualBoundingBoxRight ?? 0));
       };
 
-      mCtx.font = `bold ${subjEvalFontSize}px "Cairo", sans-serif`;
-      const evalLabels = ['دون المستوى', 'جيد جداً', 'لم يجتاز', 'غير جدير', 'مقبول', 'ممتاز', 'اجتاز', 'جدير', 'جيد'];
-      const maxEvalLabelW = Math.max(...evalLabels.map(measureExactTextW));
-      const reqEvalSubW = Math.ceil(maxEvalLabelW) + 14;
-
       mCtx.font = `bold ${subjPctFontSize}px "Cairo", sans-serif`;
       const reqPctSubW = Math.ceil(measureExactTextW('100.0 %')) + 8;
 
       mCtx.font = `bold ${subjActFontSize}px "Cairo", sans-serif`;
       const reqActSubW = Math.ceil(measureExactTextW('100')) + 8;
 
-      const reqSubjColW = reqActSubW + reqPctSubW + reqEvalSubW;
+      const reqEqualSubW = Math.max(reqPctSubW, reqActSubW, 28);
+      const reqSubjColW = reqEqualSubW * 3;
 
+      const evalLabels = ['دون المستوى', 'جيد جداً', 'لم يجتاز', 'غير جدير', 'مقبول', 'ممتاز', 'اجتاز', 'جدير', 'جيد'];
       mCtx.font = `bold ${overallEvalFontSize}px "Cairo", sans-serif`;
       const maxOverallEvalW = Math.max(...evalLabels.map(measureExactTextW));
       const reqOverallEvalW = Math.ceil(maxOverallEvalW) + 16;
@@ -5402,8 +5437,8 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
         if (k === 'nationalId') return 72;
         if (k === 'gender' || k === 'religion') return 32;
         if (k === 'enrollmentStatus' || k === 'exemptionStatus') return 42;
-        if (k.startsWith('seatNumber_') || k.startsWith('secretNumber_') || k.startsWith('committeeNumber_')) return 36;
-        if (k === 'seatNumber' || k === 'secretNumber' || k === 'committeeNumber') return 42;
+        if (k.startsWith('seatNumber_') || k.startsWith('secretNumber_') || k.startsWith('committeeNumber_') || k.startsWith('absenceDays_')) return 36;
+        if (k === 'seatNumber' || k === 'secretNumber' || k === 'committeeNumber' || k === 'absenceDays') return 42;
         if (k === 'addedTotal' || k === 'percentage' || k === 'studentRank' || k === 'finalResult') return 48;
         if (k === 'evaluation') return reqOverallEvalW;
         if (k.startsWith('subj_')) return reqSubjColW;
@@ -5465,14 +5500,670 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
       columns.forEach((col, idx) => {
         if (col.splitSubHeaders && col.splitSubHeaders.length === 3 && col.key.startsWith('subj_')) {
           const colW = colWidths[idx];
-          const w2 = Math.min(colW - 44, Math.max(reqEvalSubW, Math.round(colW * 0.48)));
-          const remW = colW - w2;
-          const w0 = Math.floor(remW * 0.42);
-          const w1 = remW - w0;
+          const w0 = Math.floor(colW / 3);
+          const w1 = Math.floor((colW - w0) / 2);
+          const w2 = colW - w0 - w1;
           col.splitSubWidths = [w0, w1, w2];
         }
       });
     }
+  }
+
+  const getKgEvalLabelFromPct = (pct: number): string => {
+    if (pct >= 85) return 'يفوق التوقعات دائماً';
+    if (pct >= 65) return 'يلبي التوقعات';
+    if (pct >= 50) return 'يلبي التوقعات أحياناً';
+    return 'أقل من المتوقع';
+  };
+
+  const getKgColorFromPct = (pct: number): string => {
+    if (pct >= 85) return '#0078d7';
+    if (pct >= 65) return '#16c60c';
+    if (pct >= 50) return '#ffff00';
+    return '#e81123';
+  };
+
+  const getKgEvalCellColor = (evalStr: string): { bg: string; fg?: string } | undefined => {
+    const s = (evalStr || '').trim();
+    if (!s || s === '-') return undefined;
+    if (s.includes('يفوق التوقعات')) return { bg: '#0078d7' };
+    if (s.includes('أحيان') || s.includes('احيان')) return { bg: '#ffff00' };
+    if (s.includes('يلبي التوقعات') || s.includes('يلبى التوقعات')) return { bg: '#16c60c' };
+    if (s.includes('أقل من المتوقع') || s.includes('اقل من المتوقع') || s.includes('دون')) return { bg: '#e81123' };
+    return undefined;
+  };
+
+  const computeStudentCellValues = (item: IndexedStudent, _rIdx: number) => {
+    const { student, globalIdx, committeeNumText } = item;
+    const summary = summariesById.get(student.id);
+    const rankText = studentRanksById.get(student.id) || '-';
+    const cellValues: Record<string, string> = {};
+    const failedControlSheetSubjKeys = new Set<string>();
+    const failedControlSheetWrittenKeys = new Set<string>();
+    const kgSubjectCellColors: Record<string, string> = {};
+
+    const rawGender = (student.gender || '').trim();
+    const gLower = rawGender.toLowerCase();
+    const nid = typeof student.nationalId === 'string' ? student.nationalId.trim() : '';
+    const nidGenderDigit = nid.length >= 13 ? parseInt(nid[12], 10) : NaN;
+    const isFemaleByNid = !isNaN(nidGenderDigit) && nidGenderDigit % 2 === 0;
+    const isFemale =
+      gLower === 'female' ||
+      rawGender === 'أنثى' ||
+      rawGender === 'انثى' ||
+      rawGender === 'بنت' ||
+      rawGender.includes('أنث') ||
+      rawGender.includes('انث') ||
+      rawGender.includes('بنت') ||
+      (!rawGender && isFemaleByNid);
+
+    const genderText =
+      gLower === 'male' ? labels.male :
+      gLower === 'female' ? labels.female :
+      rawGender;
+
+    const statusText = normalizeStatusForGrade(
+      student.enrollmentStatus,
+      isFirstGrade,
+      student.gender
+    );
+    const exRaw = (student.exemptionStatus || '').trim();
+    const exemptionText =
+      exRaw === 'كلي' ? 'كلى' : exRaw === 'تدريجي' ? 'تدريجى' : exRaw || '-';
+
+    const rawEnrType = (student.enrollmentType || '').trim();
+    const enrollmentTypeText =
+      rawEnrType === 'تحويل من مدرسة أخرى'
+        ? 'تحويلات'
+        : rawEnrType === 'قيد عادي'
+        ? 'قيد عادى'
+        : rawEnrType || 'قيد عادى';
+
+    const isMuslim =
+      student.religion === 'muslim' || (student.religion || '').includes('ل');
+    const isChristian =
+      student.religion === 'christian' || (student.religion || '').includes('ح');
+    const religionText = isMuslim
+      ? isFemale ? labels.muslimFemale : labels.muslim
+      : isChristian
+      ? isFemale ? labels.christianFemale : labels.christian
+      : student.religion || '';
+
+    const seatCur =
+      student.seatNumbers?.[semester] ||
+      (semester === 'first' ? student.seatNumber : '') ||
+      '';
+    const secretCur =
+      student.secretNumbers?.[semester] ||
+      (semester === 'first' ? student.secretNumber : '') ||
+      '';
+    const commCur = committeeNumText || getStudentCommitteeNum(student, globalIdx, semester);
+
+    const seatSem1 = student.seatNumbers?.['first'] || student.seatNumber || '';
+    const secretSem1 = student.secretNumbers?.['first'] || student.secretNumber || '';
+    const commSem1 = getStudentCommitteeNum(student, globalIdx, 'first');
+
+    const seatSem2 = student.seatNumbers?.['second'] || '';
+    const secretSem2 = student.secretNumbers?.['second'] || '';
+    const commSem2 = getStudentCommitteeNum(student, globalIdx, 'second');
+
+    const rawAbsenceObj = (student as any).absenceDays;
+    const absenceCur =
+      rawAbsenceObj && typeof rawAbsenceObj === 'object'
+        ? String(rawAbsenceObj[semester] ?? '')
+        : rawAbsenceObj !== undefined && rawAbsenceObj !== null
+        ? String(rawAbsenceObj)
+        : '';
+    const absenceSem1 =
+      rawAbsenceObj && typeof rawAbsenceObj === 'object' ? String(rawAbsenceObj['first'] ?? '') : '';
+    const absenceSem2 =
+      rawAbsenceObj && typeof rawAbsenceObj === 'object' ? String(rawAbsenceObj['second'] ?? '') : '';
+
+    cellValues.serial = String(globalIdx + 1);
+    cellValues.name = student.name || '';
+    cellValues.nationalId = student.nationalId || '';
+    cellValues.gender = genderText;
+    cellValues.enrollmentStatus = statusText;
+    cellValues.exemptionStatus = exemptionText;
+    cellValues.enrollmentType = enrollmentTypeText;
+    cellValues.religion = religionText;
+    cellValues.studentClass = student.studentClass || '-';
+    cellValues.seatNumber = seatCur;
+    cellValues.secretNumber = secretCur;
+    cellValues.secretNumber_repeat = secretCur;
+    cellValues.committeeNumber = commCur;
+    cellValues.absenceDays = absenceCur;
+    cellValues.seatNumber_sem1 = seatSem1;
+    cellValues.secretNumber_sem1 = secretSem1;
+    cellValues.secretNumber_sem1_repeat = secretSem1;
+    cellValues.committeeNumber_sem1 = commSem1;
+    cellValues.absenceDays_sem1 = absenceSem1;
+    cellValues.seatNumber_sem2 = seatSem2;
+    cellValues.secretNumber_sem2 = secretSem2;
+    cellValues.secretNumber_sem2_repeat = secretSem2;
+    cellValues.committeeNumber_sem2 = commSem2;
+    cellValues.absenceDays_sem2 = absenceSem2;
+    cellValues.notes = '';
+
+    cellValues.addedTotal =
+      summary && summary.addedTotal !== null && summary.addedTotal !== undefined
+        ? String(summary.addedTotal)
+        : '-';
+    cellValues.percentage = summary?.percentage || '-';
+    cellValues.evaluation = summary?.evaluation || '-';
+    cellValues.studentRank = rankText;
+    cellValues.finalResult = summary?.finalResult || '-';
+    cellValues.failedSubjects =
+      reportType === 'mercy_grades_students'
+        ? summary?.mercySubjects || '-'
+        : summary?.failedSubjects || '-';
+
+    if (isControlSheet && controlSheetSubjectsConfig) {
+      const assess1 =
+        student.assessments?.['first'] || student.assessments?.['الفصل الدراسي الأول'];
+      const assess2 =
+        student.assessments?.['second'] ||
+        student.assessments?.['الفصل الدراسي الثاني'] ||
+        (student.assessments as any)?.['الفصل الدراسي الثانى'];
+      const written1 =
+        student.writtenExams?.['first'] || student.writtenExams?.['الفصل الدراسي الأول'];
+      const written2 =
+        student.writtenExams?.['second'] ||
+        student.writtenExams?.['الفصل الدراسي الثاني'] ||
+        (student.writtenExams as any)?.['الفصل الدراسي الثانى'];
+
+      const parseGradeCell = (raw: any) => {
+        if (raw === undefined || raw === null) {
+          return { text: '-', isRecorded: false, isAbsent: false, num: 0 };
+        }
+        const trimmed = String(raw).trim();
+        if (trimmed === '') {
+          return { text: '-', isRecorded: false, isAbsent: false, num: 0 };
+        }
+        if (trimmed === 'غ' || trimmed.toLowerCase() === 'a') {
+          return { text: 'غ', isRecorded: true, isAbsent: true, num: 0 };
+        }
+        const parsed = parseFloat(trimmed.replace(',', '.'));
+        if (isNaN(parsed)) {
+          return { text: trimmed, isRecorded: true, isAbsent: false, num: 0 };
+        }
+        return {
+          text: String(roundToOneDecimal(parsed)),
+          isRecorded: true,
+          isAbsent: false,
+          num: parsed,
+        };
+      };
+
+      const isSec2ModernControl =
+        stage === 'secondary' &&
+        Boolean(
+          selectedGrade &&
+            (selectedGrade.includes('modern_') ||
+              selectedGrade.includes('medical') ||
+              selectedGrade.includes('engineering') ||
+              selectedGrade.includes('business') ||
+              selectedGrade.includes('arts') ||
+              selectedGrade.includes('الطب') ||
+              selectedGrade.includes('الهندسة') ||
+              selectedGrade.includes('الأعمال') ||
+              selectedGrade.includes('الآداب'))
+        );
+
+      const hasMercyStage =
+        stage === 'primary' || stage === 'middle' || stage === 'prep' || stage === 'secondary';
+      const mercyBoosts =
+        semester === 'second' && hasMercyStage
+          ? getPrimaryStudentMercyBoosts(
+              student,
+              stage || '',
+              controlSheetSubjectsConfig.customCols,
+              controlSheetSubjectsConfig.defaultSubjectsOverrides,
+              getGradingSettings(stage, selectedGrade),
+              selectedGrade
+            )
+          : {};
+
+      const allControlSubjects = [
+        ...controlSheetAddedSubjects,
+        ...controlSheetNonAddedSubjects,
+      ];
+
+      allControlSubjects.forEach((sub) => {
+        const effectiveHasWritten = isMiddleHomeschool ? false : sub.hasWritten;
+        const a1 = parseGradeCell(assess1 ? (assess1 as any)[sub.key] : undefined);
+        const a2 = parseGradeCell(assess2 ? (assess2 as any)[sub.key] : undefined);
+        const w1 = parseGradeCell(written1 ? (written1 as any)[sub.key] : undefined);
+        const w2 = parseGradeCell(written2 ? (written2 as any)[sub.key] : undefined);
+
+        if (isKindergartenStage) {
+          if (semester === 'first') {
+            cellValues[`subj_${sub.key}`] = a1.text;
+            if (a1.isAbsent) {
+              failedControlSheetSubjKeys.add(`subj_${sub.key}`);
+            } else if (a1.isRecorded && sub.maxVal > 0) {
+              const pct = (a1.num / sub.maxVal) * 100;
+              kgSubjectCellColors[`subj_${sub.key}`] = getKgColorFromPct(pct);
+              if (pct < sub.minTotalPass) {
+                failedControlSheetSubjKeys.add(`subj_${sub.key}`);
+              }
+            }
+          } else {
+            cellValues[`subj_sem1_${sub.key}`] = a1.text;
+            cellValues[`subj_sem2_${sub.key}`] = a2.text;
+            if (a1.isAbsent) {
+              failedControlSheetSubjKeys.add(`subj_sem1_${sub.key}`);
+            } else if (a1.isRecorded && sub.maxVal > 0) {
+              const pct1 = (a1.num / sub.maxVal) * 100;
+              kgSubjectCellColors[`subj_sem1_${sub.key}`] = getKgColorFromPct(pct1);
+              if (pct1 < sub.minTotalPass) {
+                failedControlSheetSubjKeys.add(`subj_sem1_${sub.key}`);
+              }
+            }
+            if (a2.isAbsent) {
+              failedControlSheetSubjKeys.add(`subj_sem2_${sub.key}`);
+            } else if (a2.isRecorded && sub.maxVal > 0) {
+              const pct2 = (a2.num / sub.maxVal) * 100;
+              kgSubjectCellColors[`subj_sem2_${sub.key}`] = getKgColorFromPct(pct2);
+              if (pct2 < sub.minTotalPass) {
+                failedControlSheetSubjKeys.add(`subj_sem2_${sub.key}`);
+              }
+            }
+          }
+          return;
+        }
+
+        if (semester === 'first') {
+          cellValues[`subj_assess_${sub.key}`] = a1.text;
+          cellValues[`subj_written_${sub.key}`] = w1.text;
+          if (effectiveHasWritten) {
+            if (w1.isAbsent) {
+              cellValues[`subj_${sub.key}`] = 'غ';
+              failedControlSheetWrittenKeys.add(`subj_written_${sub.key}`);
+              failedControlSheetSubjKeys.add(`subj_${sub.key}`);
+            } else if (a1.isRecorded && w1.isRecorded) {
+              const tot1 = roundToOneDecimal(a1.num + w1.num);
+              cellValues[`subj_${sub.key}`] = String(tot1);
+              const pct1 = sub.maxVal > 0 ? (tot1 / sub.maxVal) * 100 : 0;
+              const w1Pct = sub.maxWritten > 0 ? (w1.num / sub.maxWritten) * 100 : 100;
+              if (w1Pct < sub.minWrittenPass) {
+                failedControlSheetWrittenKeys.add(`subj_written_${sub.key}`);
+              }
+              if (pct1 < sub.minTotalPass || w1Pct < sub.minWrittenPass) {
+                failedControlSheetSubjKeys.add(`subj_${sub.key}`);
+              }
+            } else {
+              cellValues[`subj_${sub.key}`] = '-';
+            }
+          } else {
+            const g1 = isMiddleHomeschool ? w1 : a1;
+            cellValues[`subj_${sub.key}`] = g1.text;
+            if (g1.isAbsent) {
+              failedControlSheetSubjKeys.add(`subj_${sub.key}`);
+            } else if (g1.isRecorded && sub.maxVal > 0) {
+              const pct1 = (g1.num / sub.maxVal) * 100;
+              if (pct1 < sub.minTotalPass) {
+                failedControlSheetSubjKeys.add(`subj_${sub.key}`);
+              }
+            }
+          }
+        } else {
+          cellValues[`subj_sem1_assess_${sub.key}`] = a1.text;
+          cellValues[`subj_sem1_written_${sub.key}`] = w1.text;
+          cellValues[`subj_sem2_assess_${sub.key}`] = a2.text;
+          cellValues[`subj_sem2_written_${sub.key}`] = w2.text;
+          cellValues[`subj_sem1_${sub.key}`] = isMiddleHomeschool ? w1.text : a1.text;
+          cellValues[`subj_sem2_${sub.key}`] = isMiddleHomeschool ? w2.text : a2.text;
+
+          if (effectiveHasWritten) {
+            if (w1.isAbsent) {
+              cellValues[`subj_sem1_total_${sub.key}`] = 'غ';
+              failedControlSheetSubjKeys.add(`subj_sem1_total_${sub.key}`);
+              failedControlSheetWrittenKeys.add(`subj_sem1_written_${sub.key}`);
+            } else if (a1.isRecorded && w1.isRecorded) {
+              const s1Tot = roundToOneDecimal(a1.num + w1.num);
+              cellValues[`subj_sem1_total_${sub.key}`] = String(s1Tot);
+              const pct1 = sub.maxVal > 0 ? (s1Tot / sub.maxVal) * 100 : 0;
+              const w1Pct = sub.maxWritten > 0 ? (w1.num / sub.maxWritten) * 100 : 100;
+              if (w1Pct < sub.minWrittenPass) {
+                failedControlSheetWrittenKeys.add(`subj_sem1_written_${sub.key}`);
+              }
+              if (pct1 < sub.minTotalPass || w1Pct < sub.minWrittenPass) {
+                failedControlSheetSubjKeys.add(`subj_sem1_total_${sub.key}`);
+              }
+            } else {
+              cellValues[`subj_sem1_total_${sub.key}`] = '-';
+            }
+
+            if (w2.isAbsent) {
+              cellValues[`subj_sem2_total_${sub.key}`] = 'غ';
+              failedControlSheetSubjKeys.add(`subj_sem2_total_${sub.key}`);
+              failedControlSheetWrittenKeys.add(`subj_sem2_written_${sub.key}`);
+            } else if (a2.isRecorded && w2.isRecorded) {
+              const s2Tot = roundToOneDecimal(a2.num + w2.num);
+              cellValues[`subj_sem2_total_${sub.key}`] = String(s2Tot);
+              const pct2 = sub.maxVal > 0 ? (s2Tot / sub.maxVal) * 100 : 0;
+              const w2Pct = sub.maxWritten > 0 ? (w2.num / sub.maxWritten) * 100 : 100;
+              if (w2Pct < sub.minWrittenPass) {
+                failedControlSheetWrittenKeys.add(`subj_sem2_written_${sub.key}`);
+              }
+              if (pct2 < sub.minTotalPass || w2Pct < sub.minWrittenPass) {
+                failedControlSheetSubjKeys.add(`subj_sem2_total_${sub.key}`);
+              }
+            } else {
+              cellValues[`subj_sem2_total_${sub.key}`] = '-';
+            }
+          }
+
+          const g1Rec = isMiddleHomeschool
+            ? w1.isRecorded
+            : isSec2ModernControl && sub.isAdded
+            ? w1.isRecorded
+            : effectiveHasWritten
+            ? a1.isRecorded && w1.isRecorded
+            : a1.isRecorded;
+          const g2Rec = isMiddleHomeschool
+            ? w2.isRecorded
+            : isSec2ModernControl && sub.isAdded
+            ? w2.isRecorded
+            : effectiveHasWritten
+            ? a2.isRecorded && w2.isRecorded
+            : a2.isRecorded;
+
+          const sem1Abs = isMiddleHomeschool ? w1.isAbsent : effectiveHasWritten ? w1.isAbsent : a1.isAbsent;
+          const sem2Abs = isMiddleHomeschool ? w2.isAbsent : effectiveHasWritten ? w2.isAbsent : a2.isAbsent;
+          const boost = mercyBoosts[sub.key];
+
+          if (sem2Abs) {
+            cellValues[`subj_actual_${sub.key}`] = 'غ';
+            cellValues[`subj_pct_${sub.key}`] = '-';
+            cellValues[`subj_eval_${sub.key}`] = 'غ';
+            failedControlSheetSubjKeys.add(`subj_actual_${sub.key}`);
+            failedControlSheetSubjKeys.add(`subj_pct_${sub.key}`);
+            failedControlSheetSubjKeys.add(`subj_eval_${sub.key}`);
+          } else if (g1Rec && g2Rec) {
+            const sem1Sum = isMiddleHomeschool
+              ? w1.num
+              : isSec2ModernControl && sub.isAdded
+              ? w1.num
+              : a1.num + (effectiveHasWritten ? w1.num : 0);
+            const sem2Sum = isMiddleHomeschool
+              ? w2.num
+              : isSec2ModernControl && sub.isAdded
+              ? w2.num
+              : a2.num + (effectiveHasWritten ? w2.num : 0);
+            const rawSum = (sem1Sum + sem2Sum) / 2;
+            const actualMax = sub.actualMaxVal ?? sub.maxVal;
+            const actualScore = boost
+              ? boost.boostedActualGrade
+              : isSec2ModernControl && sub.isAdded
+              ? roundToOneDecimal(rawSum)
+              : stage === 'primary'
+              ? roundToOneDecimal(rawSum)
+              : roundToOneDecimal(((sem1Sum + sem2Sum) * actualMax) / (sub.maxVal * 2 || 200));
+
+            const subjPctVal = actualMax > 0 ? (actualScore / actualMax) * 100 : 0;
+            const subjPctRounded = roundToOneDecimal(subjPctVal);
+
+            let isSubjFail = false;
+            if (!boost) {
+              if (effectiveHasWritten) {
+                const w2Pct = sub.maxWritten > 0 ? (w2.num / sub.maxWritten) * 100 : 100;
+                isSubjFail = subjPctVal < sub.minTotalPass || w2Pct < sub.minWrittenPass;
+              } else if (isMiddleHomeschool) {
+                const w2Pct = sub.maxVal > 0 ? (w2.num / sub.maxVal) * 100 : 100;
+                isSubjFail = subjPctVal < sub.minTotalPass || w2Pct < sub.minWrittenPass;
+              } else {
+                isSubjFail = subjPctVal < sub.minTotalPass;
+              }
+            }
+
+            if (isSubjFail) {
+              failedControlSheetSubjKeys.add(`subj_actual_${sub.key}`);
+              failedControlSheetSubjKeys.add(`subj_pct_${sub.key}`);
+              failedControlSheetSubjKeys.add(`subj_eval_${sub.key}`);
+            }
+
+            const subjEvalStr = sub.isPassFailSubject
+              ? isSubjFail
+                ? isTechPdf
+                  ? 'غير جدير'
+                  : 'لم يجتاز'
+                : isTechPdf
+                ? 'جدير'
+                : 'اجتاز'
+              : subjPctVal >= 85
+              ? 'ممتاز'
+              : subjPctVal >= 75
+              ? 'جيد جداً'
+              : subjPctVal >= 65
+              ? 'جيد'
+              : subjPctVal >= 50
+              ? 'مقبول'
+              : 'دون المستوى';
+
+            cellValues[`subj_actual_${sub.key}`] = String(actualScore);
+            cellValues[`subj_pct_${sub.key}`] = `${subjPctRounded} %`;
+            cellValues[`subj_eval_${sub.key}`] = subjEvalStr;
+          } else if (sem1Abs && !g2Rec) {
+            cellValues[`subj_actual_${sub.key}`] = '-';
+            cellValues[`subj_pct_${sub.key}`] = '-';
+            cellValues[`subj_eval_${sub.key}`] = '-';
+          } else {
+            cellValues[`subj_actual_${sub.key}`] = '-';
+            cellValues[`subj_pct_${sub.key}`] = '-';
+            cellValues[`subj_eval_${sub.key}`] = '-';
+          }
+        }
+      });
+    }
+
+    return {
+      cellValues,
+      failedControlSheetSubjKeys,
+      failedControlSheetWrittenKeys,
+      kgSubjectCellColors,
+      summary,
+    };
+  };
+
+  if (isExcelAutomationControlSheet) {
+    const xlsxMod = await import('xlsx-js-style');
+    const XLSX = (xlsxMod as any).default || xlsxMod;
+    const excelColumns = columns.filter((col) => !isBlankSepKey(col.key));
+
+    type ExcelLeafSpec = {
+      dataKey: string;
+      header: string;
+      isTextCol: boolean;
+      isNumericCol: boolean;
+      maxLen: number;
+    };
+
+    const excelLeafSpecs: ExcelLeafSpec[] = [];
+    const headerRow0: (string | number)[] = [];
+    const headerRow1: (string | number)[] = [];
+    const headerRow2: (string | number)[] = [];
+    const merges: { s: { r: number; c: number }; e: { r: number; c: number } }[] = [];
+
+    const textOnlyKeys = new Set([
+      'name',
+      'nationalId',
+      'gender',
+      'enrollmentStatus',
+      'exemptionStatus',
+      'enrollmentType',
+      'religion',
+      'studentClass',
+      'seatNumber',
+      'secretNumber',
+      'secretNumber_repeat',
+      'committeeNumber',
+      'seatNumber_sem1',
+      'secretNumber_sem1',
+      'secretNumber_sem1_repeat',
+      'committeeNumber_sem1',
+      'seatNumber_sem2',
+      'secretNumber_sem2',
+      'secretNumber_sem2_repeat',
+      'committeeNumber_sem2',
+      'evaluation',
+      'studentRank',
+      'finalResult',
+      'notes',
+      'failedSubjects',
+    ]);
+
+    excelColumns.forEach((col) => {
+      if (col.splitKeys && col.splitKeys.length > 0 && col.splitSubHeaders) {
+        const startC = excelLeafSpecs.length;
+        const nSub = col.splitKeys.length;
+        for (let i = 0; i < nSub; i++) {
+          const sKey = col.splitKeys[i];
+          const sSubH = col.splitSubHeaders[i] || '';
+          const sMaxG = col.splitMaxGrades?.[i] ?? '';
+          headerRow0.push(i === 0 ? col.header : '');
+          headerRow1.push(sSubH);
+          headerRow2.push(sMaxG);
+          const isNumericCol = sKey.startsWith('subj_actual_') || sKey.startsWith('subj_sem');
+          excelLeafSpecs.push({
+            dataKey: sKey,
+            header: sSubH || col.header,
+            isTextCol: sKey.startsWith('subj_eval_') || sKey.startsWith('subj_pct_'),
+            isNumericCol,
+            maxLen: Math.max(col.header.length / nSub, sSubH.length, String(sMaxG).length, 6),
+          });
+          if (!sMaxG) {
+            merges.push({
+              s: { r: 1, c: startC + i },
+              e: { r: 2, c: startC + i },
+            });
+          }
+        }
+        if (nSub > 1) {
+          merges.push({
+            s: { r: 0, c: startC },
+            e: { r: 0, c: startC + nSub - 1 },
+          });
+        }
+      } else {
+        const cIdx = excelLeafSpecs.length;
+        const hasSubH = Boolean(col.subHeader && col.subHeader.trim() !== '');
+        headerRow0.push(col.header);
+        if (hasSubH) {
+          headerRow1.push('');
+          headerRow2.push(col.subHeader!);
+          merges.push({ s: { r: 0, c: cIdx }, e: { r: 1, c: cIdx } });
+        } else {
+          headerRow1.push('');
+          headerRow2.push('');
+          merges.push({ s: { r: 0, c: cIdx }, e: { r: 2, c: cIdx } });
+        }
+        const isNumericCol =
+          col.key === 'serial' ||
+          col.key === 'addedTotal' ||
+          col.key === 'absenceDays' ||
+          col.key.startsWith('absenceDays_');
+        excelLeafSpecs.push({
+          dataKey: col.key,
+          header: col.header,
+          isTextCol: textOnlyKeys.has(col.key),
+          isNumericCol,
+          maxLen: Math.max(col.header.length, String(col.subHeader || '').length, 6),
+        });
+      }
+    });
+
+    const aoa: (string | number)[][] = [headerRow0, headerRow1, headerRow2];
+    indexedStudents.forEach((item, idx) => {
+      const { cellValues } = computeStudentCellValues(item, idx);
+      const rowArr = excelLeafSpecs.map((spec) => {
+        const rawStr = cellValues[spec.dataKey] ?? '';
+        const trimmed = String(rawStr).trim();
+        if (trimmed.length > spec.maxLen) {
+          spec.maxLen = trimmed.length;
+        }
+        if (
+          spec.isNumericCol &&
+          !spec.isTextCol &&
+          trimmed !== '' &&
+          trimmed !== '-' &&
+          trimmed !== 'غ' &&
+          !trimmed.endsWith('%') &&
+          !isNaN(Number(trimmed))
+        ) {
+          return Number(trimmed);
+        }
+        return rawStr;
+      });
+      aoa.push(rowArr);
+    });
+
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws['!merges'] = merges;
+    ws['!views'] = [{ rightToLeft: true }];
+    ws['!rows'] = [{ hpt: 30 }, { hpt: 26 }, { hpt: 22 }];
+    ws['!cols'] = excelLeafSpecs.map((spec) => ({
+      wch: Math.min(42, Math.max(10, Math.ceil(spec.maxLen * 1.25) + 3)),
+    }));
+
+    const thinBorder = {
+      top: { style: 'thin', color: { rgb: 'CBD5E1' } },
+      bottom: { style: 'thin', color: { rgb: 'CBD5E1' } },
+      left: { style: 'thin', color: { rgb: 'CBD5E1' } },
+      right: { style: 'thin', color: { rgb: 'CBD5E1' } },
+    };
+
+    const headerCellStyle = {
+      font: { name: 'Calibri', sz: 11, bold: true, color: { rgb: '0F172A' } },
+      alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
+      border: thinBorder,
+    };
+
+    const dataCellStyle = {
+      font: { name: 'Calibri', sz: 11, bold: false, color: { rgb: '0F172A' } },
+      alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
+      border: thinBorder,
+    };
+
+    for (let r = 0; r < aoa.length; r++) {
+      const isHeaderRow = r < 3;
+      for (let c = 0; c < excelLeafSpecs.length; c++) {
+        const addr = XLSX.utils.encode_cell({ r, c });
+        if (!ws[addr]) {
+          ws[addr] = { t: 's', v: '' };
+        }
+        const cell = ws[addr];
+        if (!isHeaderRow && excelLeafSpecs[c].isTextCol) {
+          cell.t = 's';
+          cell.v = String(cell.v ?? '');
+          cell.z = '@';
+        }
+        cell.s = isHeaderRow ? headerCellStyle : dataCellStyle;
+      }
+    }
+
+    const wb = XLSX.utils.book_new();
+    wb.Workbook = { Views: [{ RTL: true }] };
+    XLSX.utils.book_append_sheet(wb, ws, 'شيت الكنترول');
+
+    const wbOut = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    const excelBlob = new Blob([wbOut], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const excelUrl = URL.createObjectURL(excelBlob);
+    const excelLink = document.createElement('a');
+    excelLink.href = excelUrl;
+    const cleanTitleForFile = (title || 'شيت_كنترول')
+      .trim()
+      .replace(/[\\/:*?"<>|]/g, '_')
+      .replace(/\s+/g, '_');
+    excelLink.download = `شيت_كنترول_EXCEL_لأعمال_الأتمته_${cleanTitleForFile}.xlsx`;
+    document.body.appendChild(excelLink);
+    excelLink.click();
+    document.body.removeChild(excelLink);
+    setTimeout(() => URL.revokeObjectURL(excelUrl), 5000);
+    return;
   }
 
   const qrImage =
@@ -8556,8 +9247,8 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
               };
             });
           } else if (isActualAndPctControlSheet && nSub === 3) {
-            const w0 = Math.floor(colW * 0.28);
-            const w1 = Math.floor(colW * 0.34);
+            const w0 = Math.floor(colW / 3);
+            const w1 = Math.floor((colW - w0) / 2);
             const w2 = colW - w0 - w1;
             const customWidths = [w0, w1, w2];
             let curSubRightX = cellX + colW;
@@ -9348,672 +10039,13 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
           return;
         }
 
-        const genderText =
-          student.gender === 'male'
-            ? labels.male
-            : student.gender === 'female'
-            ? labels.female
-            : '';
-
-        const statusText = isKindergartenStage
-          ? (student.studentStatus === 'دمج' ? 'دمج' : 'عادى')
-          : normalizeStatusForGrade(
-              student.enrollmentStatus,
-              isFirstGrade,
-              student.gender
-            );
-
-        const exemptionText =
-          student.exemptionStatus === 'كلي'
-            ? 'كلى'
-            : student.exemptionStatus === 'تدريجي'
-            ? 'تدريجى'
-            : student.exemptionStatus || '';
-
-        const enrollmentTypeText =
-          student.enrollmentType === 'تحويل من مدرسة أخرى'
-            ? 'تحويلات'
-            : student.enrollmentType === 'قيد عادي'
-            ? 'قيد عادى'
-            : student.enrollmentType || '';
-
-        const isMuslim =
-          student.religion === 'muslim' || (student.religion || '').includes('ل');
-        const isChristian =
-          student.religion === 'christian' || (student.religion || '').includes('ح');
-        const religionText = isMuslim
-          ? student.gender === 'female'
-            ? labels.muslimFemale
-            : labels.muslim
-          : isChristian
-          ? student.gender === 'female'
-            ? labels.christianFemale
-            : labels.christian
-          : '';
-
-        const seatNumText =
-          student.seatNumbers?.[semester] ||
-          (semester === 'first' ? student.seatNumber : '') ||
-          '';
-        const secretNumText =
-          student.secretNumbers?.[semester] ||
-          (semester === 'first' ? student.secretNumber : '') ||
-          '';
-
-        const seatNumSem1 =
-          student.seatNumbers?.['first'] ||
-          student.seatNumber ||
-          '';
-        const secretNumSem1 =
-          student.secretNumbers?.['first'] ||
-          student.secretNumber ||
-          '';
-        const commNumSem1 = getStudentCommitteeNum(student, globalIdx, 'first');
-
-        const seatNumSem2 =
-          student.seatNumbers?.['second'] ||
-          (semester === 'second' ? student.seatNumber : '') ||
-          '';
-        const secretNumSem2 =
-          student.secretNumbers?.['second'] ||
-          (semester === 'second' ? student.secretNumber : '') ||
-          '';
-        const commNumSem2 = getStudentCommitteeNum(student, globalIdx, 'second');
-
-        const summary = summariesById.get(student.id);
-        const rankStr = studentRanksById.get(student.id) || '-';
-
-        const getKgEvalLabelFromPct = (pct: number): string => {
-          if (pct >= 85) return 'يفوق التوقعات دائماً';
-          if (pct >= 65) return 'يلبي التوقعات';
-          if (pct >= 50) return 'يلبي التوقعات أحياناً';
-          return 'أقل من المتوقع';
-        };
-
-        const getKgColorFromPct = (pct: number): string => {
-          if (pct >= 85) return '#0078d7';
-          if (pct >= 65) return '#16c60c';
-          if (pct >= 50) return '#ffff00';
-          return '#e81123';
-        };
-
-        const getKgEvalCellColor = (evalText: string): { bg: string; text: string } | null => {
-          if (!evalText || evalText === '-' || evalText.trim() === '') return null;
-          if (
-            evalText.includes('يفوق') ||
-            evalText.includes('أزرق') ||
-            evalText.includes('ازرق') ||
-            evalText.includes('ممتاز')
-          ) {
-            return { bg: '#0078d7', text: '#ffffff' };
-          }
-          if (
-            evalText.includes('أحيانا') ||
-            evalText.includes('احيانا') ||
-            evalText.includes('أصفر') ||
-            evalText.includes('اصفر') ||
-            evalText.includes('مقبول')
-          ) {
-            return { bg: '#ffff00', text: '#0f172a' };
-          }
-          if (
-            evalText.includes('يلبي') ||
-            evalText.includes('يلبى') ||
-            evalText.includes('أخضر') ||
-            evalText.includes('اخضر') ||
-            evalText.includes('جيد')
-          ) {
-            return { bg: '#16c60c', text: '#ffffff' };
-          }
-          if (
-            evalText.includes('أقل') ||
-            evalText.includes('اقل') ||
-            evalText.includes('دون') ||
-            evalText.includes('علاج') ||
-            evalText.includes('أحمر') ||
-            evalText.includes('احمر') ||
-            evalText.includes('ضعيف') ||
-            evalText.includes('راسب')
-          ) {
-            return { bg: '#e81123', text: '#ffffff' };
-          }
-          return null;
-        };
-
-        const kgEvalText =
-          isKindergartenStage
-            ? (summary?.addedTotal !== null && summary?.addedTotal !== undefined && controlSheetAddedTotalMax > 0
-                ? getKgEvalLabelFromPct((summary.addedTotal / controlSheetAddedTotalMax) * 100)
-                : summary?.evaluation && summary.evaluation !== '-'
-                ? summary.evaluation
-                : '-')
-            : summary?.evaluation || '-';
-
-        const isBlankRow = !student.name;
-        const cellValues: Record<string, string> = {
-          serial: isBlankRow
-            ? ''
-            : reportType === 'calling_list' || reportType === 'secret_numbers'
-            ? String(rIdx + 1)
-            : String(globalIdx + 1),
-          name: student.name || '',
-          nationalId: student.nationalId || '',
-          gender: isBlankRow ? '' : genderText,
-          enrollmentStatus: isBlankRow ? '' : statusText,
-          exemptionStatus: isBlankRow ? '' : exemptionText,
-          enrollmentType: isBlankRow ? '' : enrollmentTypeText,
-          religion: isBlankRow ? '' : religionText,
-          studentClass: isBlankRow ? '' : (student.studentClass || '').trim(),
-          seatNumber: isBlankRow ? '' : seatNumText,
-          secretNumber: isBlankRow ? '' : secretNumText,
-          secretNumber_repeat: isBlankRow ? '' : secretNumText,
-          committeeNumber: isBlankRow || (isCustomControlSheet && !includeCommitteeNumbers) ? '' : committeeNumText,
-          seatNumber_sem1: isBlankRow ? '' : seatNumSem1,
-          secretNumber_sem1: isBlankRow ? '' : secretNumSem1,
-          secretNumber_sem1_repeat: isBlankRow ? '' : secretNumSem1,
-          committeeNumber_sem1: isBlankRow || (isCustomControlSheet && !includeCommitteeNumbers) ? '' : commNumSem1,
-          seatNumber_sem2: isBlankRow ? '' : seatNumSem2,
-          secretNumber_sem2: isBlankRow ? '' : secretNumSem2,
-          secretNumber_sem2_repeat: isBlankRow ? '' : secretNumSem2,
-          committeeNumber_sem2: isBlankRow || (isCustomControlSheet && !includeCommitteeNumbers) ? '' : commNumSem2,
-          addedTotal: isBlankRow || isCustomControlSheet
-            ? ''
-            : summary?.addedTotal !== null && summary?.addedTotal !== undefined
-            ? String(summary.addedTotal)
-            : '-',
-          finalResult: isBlankRow || isCustomControlSheet
-            ? ''
-            : isKindergartenStage && (summary?.finalResult === 'راسب' || summary?.finalResult === 'راسبة' || summary?.finalResult === 'ناجح حكما' || summary?.finalResult === 'ناجحة حكما' || summary?.finalResult === 'له برنامج علاجى' || summary?.finalResult === 'لها برنامج علاجى' || summary?.finalResult === 'برامج علاجية' || summary?.status === 'second_round' || summary?.status === 'fail')
-            ? (student.gender === 'female' || (student.gender as string) === 'أنثى' || (student.gender as string) === 'انثى' ? 'لها برنامج علاجى' : 'له برنامج علاجى')
-            : summary?.finalResult || '-',
-          evaluation: isBlankRow || isCustomControlSheet ? '' : kgEvalText,
-          percentage: isBlankRow || isCustomControlSheet ? '' : summary?.percentage || '-',
-          studentRank: isBlankRow || isCustomControlSheet ? '' : rankStr,
-          failedCount: isBlankRow
-            ? ''
-            : reportType === 'mercy_grades_students'
-            ? summary?.mercyCount || '-'
-            : summary?.failedCount || '-',
-          failedSubjects: isBlankRow
-            ? ''
-            : reportType === 'mercy_grades_students'
-            ? summary?.mercySubjects || '-'
-            : summary?.failedSubjects || '-',
-        };
-
-        const failedControlSheetSubjKeys = new Set<string>();
-        const failedControlSheetWrittenKeys = new Set<string>();
-        const kgSubjectCellColors: Record<string, string> = {};
-        if (!isBlankRow && isControlSheet && controlSheetSubjectsConfig) {
-          const isStudentRegular = Boolean(
-            isExplicitlyRegular ||
-            (student as any)?.systemType === 'regular' ||
-            (student as any)?.enrollmentType === 'منتظم' ||
-            (student as any)?.enrollmentStatus === 'منتظم' ||
-            student.studentStatus === 'منتظم' ||
-            student.studentStatus === 'نظامى'
-          );
-          const isMiddleStage = stage === 'middle' || stage === 'prep' || stage === 'secondary' || Boolean(options.title && (options.title.includes('المرحلة الإعدادية') || options.title.includes('المرحلة الثانوية') || options.title.includes('ثانوي') || options.title.includes('إعداد') || options.title.includes('اعداد')));
-          const isMiddleHomeschool = isMiddleStage && !isStudentRegular && Boolean(
-            options.isHomeschool ||
-            (options.title && (options.title.includes('منازل') || options.title.toLowerCase().includes('homeschool'))) ||
-            (typeof window !== 'undefined' && (
-              localStorage.getItem('current_system_type') === 'homeschool' ||
-              localStorage.getItem('systemType') === 'homeschool'
-            )) ||
-            (student as any)?.systemType === 'homeschool' ||
-            (student as any)?.enrollmentType === 'منازل' ||
-            student.studentStatus === 'منازل'
-          );
-          const csAssess1 =
-            student.assessments?.['first'] || student.assessments?.['الفصل الدراسي الأول'];
-          const csAssess2 =
-            student.assessments?.['second'] ||
-            student.assessments?.['الفصل الدراسي الثاني'] ||
-            (student.assessments as any)?.['الفصل الدراسي الثانى'];
-          const csWritten1 =
-            student.writtenExams?.['first'] || student.writtenExams?.['الفصل الدراسي الأول'];
-          const csWritten2 =
-            student.writtenExams?.['second'] ||
-            student.writtenExams?.['الفصل الدراسي الثاني'] ||
-            (student.writtenExams as any)?.['الفصل الدراسي الثانى'];
-
-          const csGradingSettings = getGradingSettings(stage, selectedGrade);
-          const csHasMercyStage =
-            stage === 'primary' || stage === 'middle' || stage === 'prep' || stage === 'secondary';
-          const csMercyBoosts =
-            semester === 'second' && csHasMercyStage
-              ? getPrimaryStudentMercyBoosts(
-                  student,
-                  stage || '',
-                  controlSheetSubjectsConfig.customCols,
-                  controlSheetSubjectsConfig.defaultSubjectsOverrides,
-                  csGradingSettings,
-                  selectedGrade
-                )
-              : {};
-
-          const allCsSubjects = [
-            ...controlSheetAddedSubjects,
-            ...controlSheetNonAddedSubjects,
-          ];
-
-          const getSubjectEvalLabel = (pct: number, isFail: boolean, isPassFail: boolean): string => {
-            if (isPassFail) {
-              return isFail ? (isTechPdf ? 'غير جدير' : 'لم يجتاز') : (isTechPdf ? 'جدير' : 'اجتاز');
-            }
-            if (pct >= 85) return 'ممتاز';
-            if (pct >= 75) return 'جيد جداً';
-            if (pct >= 65) return 'جيد';
-            if (pct >= 50) return 'مقبول';
-            return 'دون المستوى';
-          };
-
-          allCsSubjects.forEach((sub) => {
-            if (isNonKgControlSheet && semester === 'second' && !isMiddleHomeschool) {
-              const parseValOrDash = (rawVal: any) => {
-                if (rawVal === undefined || rawVal === null || String(rawVal).trim() === '') {
-                  return { text: '-', num: 0, has: false, isAbs: false };
-                }
-                const strVal = String(rawVal).trim();
-                const isAbs = strVal === 'غ' || strVal.toLowerCase() === 'a';
-                if (isAbs) {
-                  return { text: 'غ', num: 0, has: true, isAbs: true };
-                }
-                const num = parseFloat(strVal.replace(',', '.'));
-                if (isNaN(num)) {
-                  return { text: strVal, num: 0, has: false, isAbs: false };
-                }
-                const roundedNum = roundToOneDecimal(num);
-                return {
-                  text: formatToOneDecimal(roundedNum),
-                  num: roundedNum,
-                  has: true,
-                  isAbs: false,
-                };
-              };
-
-              const a1Val = parseValOrDash(csAssess1 ? (csAssess1 as any)[sub.key] : undefined);
-              const w1Val = parseValOrDash(csWritten1 ? (csWritten1 as any)[sub.key] : undefined);
-              const a2Val = parseValOrDash(csAssess2 ? (csAssess2 as any)[sub.key] : undefined);
-              const w2Val = parseValOrDash(csWritten2 ? (csWritten2 as any)[sub.key] : undefined);
-
-              cellValues[`subj_sem1_assess_${sub.key}`] = a1Val.text;
-              if (sub.hasWritten) {
-                cellValues[`subj_sem1_written_${sub.key}`] = w1Val.text;
-              }
-              cellValues[`subj_sem2_assess_${sub.key}`] = a2Val.text;
-              if (sub.hasWritten) {
-                cellValues[`subj_sem2_written_${sub.key}`] = w2Val.text;
-              }
-
-              const hasAnySem1 = a1Val.has || w1Val.has;
-              const hasAnySem2 = a2Val.has || w2Val.has;
-              const boost = csMercyBoosts[sub.key];
-
-              const sem1Sum = (a1Val.isAbs ? 0 : a1Val.num) + (w1Val.isAbs ? 0 : w1Val.num);
-              const sem2Sum = (a2Val.isAbs ? 0 : a2Val.num) + (w2Val.isAbs ? 0 : w2Val.num);
-
-              if (sub.hasWritten) {
-                cellValues[`subj_sem1_total_${sub.key}`] = hasAnySem1
-                  ? (a1Val.isAbs && w1Val.isAbs ? 'غ' : formatToOneDecimal(sem1Sum))
-                  : '-';
-                cellValues[`subj_sem2_total_${sub.key}`] = hasAnySem2
-                  ? (a2Val.isAbs && w2Val.isAbs ? 'غ' : formatToOneDecimal(sem2Sum))
-                  : '-';
-              }
-
-              if (!hasAnySem1 && !hasAnySem2) {
-                cellValues[`subj_actual_${sub.key}`] = '-';
-                cellValues[`subj_pct_${sub.key}`] = '-';
-                cellValues[`subj_eval_${sub.key}`] = '-';
-              } else {
-                const isPrimary = stage === 'primary';
-                const rawSum = roundToOneDecimal(
-                  (hasAnySem1 && hasAnySem2)
-                    ? (sem1Sum + sem2Sum) / 2
-                    : (hasAnySem2 ? sem2Sum : sem1Sum)
-                );
-                
-                // فى المرحلة الابتدائية فى ملف شيت كنترول الفصل الدراسي الثانى فى خلايا حقل الدرجة الفعلية = مجموع درجات الطالب فى الفصلين الدراسيين / 2
-                const actualScore = boost
-                  ? boost.boostedActualGrade
-                  : (isPrimary
-                      ? rawSum
-                      : roundToOneDecimal(((hasAnySem1 && hasAnySem2 ? (sem1Sum + sem2Sum) : (hasAnySem2 ? sem2Sum * 2 : sem1Sum * 2)) * sub.actualMaxVal) / 200));
-                cellValues[`subj_actual_${sub.key}`] = formatToOneDecimal(actualScore);
-
-                const actTargetMax = sub.actualMaxVal ?? sub.maxVal;
-                const minReqActual = roundToOneDecimal(
-                  sub.actualMaxVal * (sub.minTotalPass / 100)
-                );
-                const failedActualTotal = !boost && actualScore < minReqActual;
-                const isSubjFailed = failedActualTotal || (isPrimary ? actualScore < sub.actualMaxVal / 2 : rawSum < sub.maxVal / 2);
-
-                if (cellValues[`subj_actual_${sub.key}`] === 'غ') {
-                  cellValues[`subj_pct_${sub.key}`] = 'غ';
-                  cellValues[`subj_eval_${sub.key}`] = 'غ';
-                } else if (cellValues[`subj_actual_${sub.key}`] === '-') {
-                  cellValues[`subj_pct_${sub.key}`] = '-';
-                  cellValues[`subj_eval_${sub.key}`] = '-';
-                } else if (actTargetMax > 0 && typeof actualScore === 'number' && !isNaN(actualScore)) {
-                  const pct = roundToOneDecimal((actualScore / actTargetMax) * 100);
-                  cellValues[`subj_pct_${sub.key}`] = `${formatToOneDecimal(pct)} %`;
-                  cellValues[`subj_eval_${sub.key}`] = getSubjectEvalLabel(pct, isSubjFailed, sub.isPassFailSubject);
-                } else {
-                  cellValues[`subj_pct_${sub.key}`] = '-';
-                  cellValues[`subj_eval_${sub.key}`] = '-';
-                }
-
-                if (isSubjFailed) {
-                  failedControlSheetSubjKeys.add(`subj_actual_${sub.key}`);
-                  failedControlSheetSubjKeys.add(`subj_pct_${sub.key}`);
-                  failedControlSheetSubjKeys.add(`subj_eval_${sub.key}`);
-                  failedControlSheetSubjKeys.add(`subj_${sub.key}`);
-                }
-              }
-              return;
-            }
-
-            if (isMiddleHomeschool) {
-              const parseCsVal = (rawVal: any) => {
-                const hasVal =
-                  rawVal !== undefined &&
-                  rawVal !== null &&
-                  String(rawVal).trim() !== '';
-                if (!hasVal) {
-                  return { text: '-', num: 0, has: false, isAbs: false };
-                }
-                const strVal = String(rawVal).trim();
-                const isAbs = strVal === 'غ' || strVal.toLowerCase() === 'a';
-                if (isAbs) {
-                  return { text: 'غ', num: 0, has: true, isAbs: true };
-                }
-                const num = parseFloat(strVal.replace(',', '.'));
-                if (isNaN(num)) {
-                  return { text: strVal, num: 0, has: false, isAbs: false };
-                }
-                const roundedNum = roundToOneDecimal(num);
-                return {
-                  text: formatToOneDecimal(roundedNum),
-                  num: roundedNum,
-                  has: true,
-                  isAbs: false,
-                };
-              };
-
-              const combineCsSemVal = (wPart: ReturnType<typeof parseCsVal>, aPart: ReturnType<typeof parseCsVal>) => {
-                if (wPart.has && aPart.has) {
-                  if (wPart.isAbs && aPart.isAbs) {
-                    return { text: 'غ', num: 0, has: true, isAbs: true };
-                  }
-                  const sum = roundToOneDecimal((wPart.isAbs ? 0 : wPart.num) + (aPart.isAbs ? 0 : aPart.num));
-                  return { text: formatToOneDecimal(sum), num: sum, has: true, isAbs: false };
-                }
-                if (wPart.has) return wPart;
-                if (aPart.has) return aPart;
-                return { text: '-', num: 0, has: false, isAbs: false };
-              };
-
-              if (isNonKgControlSheet && semester === 'second') {
-                const w1Val = parseCsVal(csWritten1 ? (csWritten1 as any)[sub.key] : undefined);
-                const a1Val = parseCsVal(csAssess1 ? (csAssess1 as any)[sub.key] : undefined);
-                const w2Val = parseCsVal(csWritten2 ? (csWritten2 as any)[sub.key] : undefined);
-                const a2Val = parseCsVal(csAssess2 ? (csAssess2 as any)[sub.key] : undefined);
-
-                const s1Val = combineCsSemVal(w1Val, a1Val);
-                const s2Val = combineCsSemVal(w2Val, a2Val);
-
-                cellValues[`subj_sem1_${sub.key}`] = s1Val.text;
-                cellValues[`subj_sem2_${sub.key}`] = s2Val.text;
-
-                const hasSem1 = s1Val.has;
-                const isSem1Abs = s1Val.isAbs;
-                const sem1Num = s1Val.num;
-
-                const hasSem2 = s2Val.has;
-                const isSem2Abs = s2Val.isAbs;
-                const sem2Num = s2Val.num;
-
-                const hasAnyGrade = hasSem1 || hasSem2;
-                const boost = csMercyBoosts[sub.key];
-                if (!hasAnyGrade) {
-                  cellValues[`subj_${sub.key}`] = '-';
-                  cellValues[`subj_actual_${sub.key}`] = '-';
-                  cellValues[`subj_pct_${sub.key}`] = '-';
-                  cellValues[`subj_eval_${sub.key}`] = '-';
-                } else {
-                  const rawSum = roundToOneDecimal((hasSem1 ? sem1Num : 0) + (hasSem2 ? sem2Num : 0));
-                  cellValues[`subj_${sub.key}`] =
-                    isSem1Abs && isSem2Abs
-                      ? 'غ'
-                      : formatToOneDecimal(rawSum);
-
-                  const actualScore = boost
-                    ? boost.boostedActualGrade
-                    : roundToOneDecimal(
-                        (hasSem1 && hasSem2)
-                          ? (rawSum * sub.actualMaxVal) / 200
-                          : hasSem2
-                          ? (sem2Num * sub.actualMaxVal) / 100
-                          : (sem1Num * sub.actualMaxVal) / 100
-                      );
-                  cellValues[`subj_actual_${sub.key}`] = formatToOneDecimal(actualScore);
-
-                  const minReqActual = roundToOneDecimal(
-                    sub.actualMaxVal * (sub.minTotalPass / 100)
-                  );
-                  const failedActualTotal = !boost && actualScore < minReqActual;
-                  const isSubjFailed = failedActualTotal || (hasSem1 && hasSem2 && rawSum < sub.maxVal);
-
-                  if (isActualAndPctControlSheet) {
-                    const actTargetMax = sub.actualMaxVal ?? sub.maxVal;
-                    if (cellValues[`subj_actual_${sub.key}`] === 'غ') {
-                      cellValues[`subj_pct_${sub.key}`] = 'غ';
-                      cellValues[`subj_eval_${sub.key}`] = 'غ';
-                    } else if (cellValues[`subj_actual_${sub.key}`] === '-') {
-                      cellValues[`subj_pct_${sub.key}`] = '-';
-                      cellValues[`subj_eval_${sub.key}`] = '-';
-                    } else if (actTargetMax > 0 && typeof actualScore === 'number' && !isNaN(actualScore)) {
-                      const pct = roundToOneDecimal((actualScore / actTargetMax) * 100);
-                      cellValues[`subj_pct_${sub.key}`] = `${formatToOneDecimal(pct)} %`;
-                      cellValues[`subj_eval_${sub.key}`] = getSubjectEvalLabel(pct, isSubjFailed, sub.isPassFailSubject);
-                    } else {
-                      cellValues[`subj_pct_${sub.key}`] = '-';
-                      cellValues[`subj_eval_${sub.key}`] = '-';
-                    }
-                  }
-
-                  if (hasSem1 && (isSem1Abs || sem1Num < sub.maxVal / 2)) {
-                    failedControlSheetSubjKeys.add(`subj_sem1_${sub.key}`);
-                  }
-                  if (hasSem2 && (isSem2Abs || sem2Num < sub.maxVal / 2)) {
-                    failedControlSheetSubjKeys.add(`subj_sem2_${sub.key}`);
-                  }
-                  if (isSubjFailed) {
-                    failedControlSheetSubjKeys.add(`subj_actual_${sub.key}`);
-                    failedControlSheetSubjKeys.add(`subj_pct_${sub.key}`);
-                    failedControlSheetSubjKeys.add(`subj_eval_${sub.key}`);
-                    failedControlSheetSubjKeys.add(`subj_${sub.key}`);
-                  }
-                }
-                return;
-              } else {
-                const targetWritten = targetEvalSem === 'first' ? csWritten1 : csWritten2;
-                const targetAssess = targetEvalSem === 'first' ? csAssess1 : csAssess2;
-                const wPart = parseCsVal(targetWritten ? (targetWritten as any)[sub.key] : undefined);
-                const aPart = parseCsVal(targetAssess ? (targetAssess as any)[sub.key] : undefined);
-                const semVal = combineCsSemVal(wPart, aPart);
-
-                if (!semVal.has) {
-                  cellValues[`subj_${sub.key}`] = '-';
-                } else {
-                  cellValues[`subj_${sub.key}`] = semVal.text;
-                  if (!semVal.isAbs && sub.maxVal > 0 && semVal.num < sub.maxVal / 2) {
-                    failedControlSheetSubjKeys.add(`subj_${sub.key}`);
-                  }
-                }
-                return;
-              }
-            }
-
-            if (isKindergartenStage && semester === 'second') {
-              const applyKgSemGrade = (rawVal: any, cellKey: string) => {
-                const hasVal =
-                  rawVal !== undefined &&
-                  rawVal !== null &&
-                  String(rawVal).trim() !== '';
-                if (!hasVal) {
-                  cellValues[cellKey] = '-';
-                  return;
-                }
-                const strVal = String(rawVal).trim();
-                const isAbs = strVal === 'غ' || strVal.toLowerCase() === 'a';
-                if (isAbs) {
-                  cellValues[cellKey] = 'غ';
-                  kgSubjectCellColors[cellKey] = getKgColorFromPct(0);
-                } else {
-                  const num = parseFloat(strVal.replace(',', '.'));
-                  cellValues[cellKey] = isNaN(num) ? strVal : String(roundToOneDecimal(num));
-                  if (!isNaN(num) && sub.maxVal > 0) {
-                    const pct = (num / sub.maxVal) * 100;
-                    kgSubjectCellColors[cellKey] = getKgColorFromPct(pct);
-                  }
-                }
-              };
-              applyKgSemGrade(csAssess1 ? (csAssess1 as any)[sub.key] : undefined, `subj_sem1_${sub.key}`);
-              applyKgSemGrade(csAssess2 ? (csAssess2 as any)[sub.key] : undefined, `subj_sem2_${sub.key}`);
-              return;
-            }
-
-            const targetAssess = targetEvalSem === 'first' ? csAssess1 : csAssess2;
-            const targetWritten = targetEvalSem === 'first' ? csWritten1 : csWritten2;
-            const rawAssess = targetAssess ? (targetAssess as any)[sub.key] : undefined;
-            const hasAssess =
-              rawAssess !== undefined &&
-              rawAssess !== null &&
-              String(rawAssess).trim() !== '';
-
-            if (!sub.hasWritten) {
-              if (!hasAssess) {
-                cellValues[`subj_${sub.key}`] = '-';
-              } else {
-                const strVal = String(rawAssess).trim();
-                const isAbs = strVal === 'غ' || strVal.toLowerCase() === 'a';
-                if (isAbs) {
-                  cellValues[`subj_${sub.key}`] = 'غ';
-                  if (isKindergartenStage) {
-                    kgSubjectCellColors[`subj_${sub.key}`] = getKgColorFromPct(0);
-                  } else if (!isMiddleHomeschool) {
-                    failedControlSheetSubjKeys.add(`subj_${sub.key}`);
-                  }
-                } else {
-                  const num = parseFloat(strVal.replace(',', '.'));
-                  cellValues[`subj_${sub.key}`] = isNaN(num) ? strVal : String(roundToOneDecimal(num));
-                  if (!isNaN(num) && sub.maxVal > 0) {
-                    const pct = (num / sub.maxVal) * 100;
-                    if (isKindergartenStage) {
-                      kgSubjectCellColors[`subj_${sub.key}`] = getKgColorFromPct(pct);
-                    } else if (isNonKgControlSheet) {
-                      if (!isMiddleHomeschool && num < sub.maxVal / 2) {
-                        failedControlSheetSubjKeys.add(`subj_${sub.key}`);
-                      }
-                    } else {
-                      if (!isMiddleHomeschool && pct < sub.minTotalPass) {
-                        failedControlSheetSubjKeys.add(`subj_${sub.key}`);
-                      }
-                    }
-                  }
-                }
-              }
-            } else {
-              const rawW = targetWritten ? (targetWritten as any)[sub.key] : undefined;
-              const hasW =
-                rawW !== undefined && rawW !== null && String(rawW).trim() !== '';
-
-              if (!hasAssess) {
-                cellValues[`subj_assess_${sub.key}`] = '-';
-              } else {
-                const aStr = String(rawAssess).trim();
-                if (aStr === 'غ' || aStr.toLowerCase() === 'a') {
-                  cellValues[`subj_assess_${sub.key}`] = 'غ';
-                } else {
-                  const aParsed = parseFloat(aStr.replace(',', '.'));
-                  cellValues[`subj_assess_${sub.key}`] = isNaN(aParsed)
-                    ? aStr
-                    : String(roundToOneDecimal(aParsed));
-                }
-              }
-
-              if (!hasW) {
-                cellValues[`subj_written_${sub.key}`] = '-';
-              } else {
-                const wStr = String(rawW).trim();
-                if (wStr === 'غ' || wStr.toLowerCase() === 'a') {
-                  cellValues[`subj_written_${sub.key}`] = 'غ';
-                } else {
-                  const wParsed = parseFloat(wStr.replace(',', '.'));
-                  cellValues[`subj_written_${sub.key}`] = isNaN(wParsed)
-                    ? wStr
-                    : String(roundToOneDecimal(wParsed));
-                }
-              }
-
-              if (!hasAssess && !hasW) {
-                cellValues[`subj_${sub.key}`] = '-';
-              } else {
-                const aStr = hasAssess ? String(rawAssess).trim() : '0';
-                const wStr = hasW ? String(rawW).trim() : '0';
-                const isWrittenAbs = hasW && (wStr === 'غ' || wStr.toLowerCase() === 'a');
-                const aNum =
-                  aStr === 'غ' || aStr.toLowerCase() === 'a'
-                    ? 0
-                    : parseFloat(aStr.replace(',', '.')) || 0;
-                const wNum =
-                  wStr === 'غ' || wStr.toLowerCase() === 'a'
-                    ? 0
-                    : parseFloat(wStr.replace(',', '.')) || 0;
-                const totalSubjScore = roundToOneDecimal(aNum + wNum);
-                cellValues[`subj_${sub.key}`] = String(totalSubjScore);
-                
-                const a1Num = csAssess1 ? parseFloat(String((csAssess1 as any)[sub.key]).replace(',', '.')) || 0 : 0;
-                const w1Num = csWritten1 ? parseFloat(String((csWritten1 as any)[sub.key]).replace(',', '.')) || 0 : 0;
-                const a2Num = csAssess2 ? parseFloat(String((csAssess2 as any)[sub.key]).replace(',', '.')) || 0 : 0;
-                const w2Num = csWritten2 ? parseFloat(String((csWritten2 as any)[sub.key]).replace(',', '.')) || 0 : 0;
-                const actualScore = roundToOneDecimal(a1Num + w1Num + a2Num + w2Num);
-                cellValues[`subj_actual_${sub.key}`] = formatToOneDecimal(actualScore);
-
-                const isNonWrittenFail = sub.maxVal > 0 && totalSubjScore < sub.maxVal / 2;
-                if (isActualAndPctControlSheet) {
-                  const actTargetMax = sub.actualMaxVal ?? sub.maxVal;
-                  if (actTargetMax > 0 && typeof actualScore === 'number' && !isNaN(actualScore)) {
-                    const pct = roundToOneDecimal((actualScore / actTargetMax) * 100);
-                    cellValues[`subj_pct_${sub.key}`] = `${formatToOneDecimal(pct)} %`;
-                    cellValues[`subj_eval_${sub.key}`] = getSubjectEvalLabel(pct, isNonWrittenFail, sub.isPassFailSubject);
-                  } else {
-                    cellValues[`subj_pct_${sub.key}`] = '-';
-                    cellValues[`subj_eval_${sub.key}`] = '-';
-                  }
-                }
-                
-                if (isNonKgControlSheet) {
-                  if (isNonWrittenFail) {
-                    failedControlSheetSubjKeys.add(`subj_${sub.key}`);
-                    failedControlSheetSubjKeys.add(`subj_actual_${sub.key}`);
-                    failedControlSheetSubjKeys.add(`subj_pct_${sub.key}`);
-                    failedControlSheetSubjKeys.add(`subj_eval_${sub.key}`);
-                  }
-                } else {
-                  const totalPct = sub.maxVal > 0 ? (totalSubjScore / sub.maxVal) * 100 : 0;
-                  const writtenPct = sub.maxWritten > 0 ? (wNum / sub.maxWritten) * 100 : 100;
-                  if (isWrittenAbs || totalPct < sub.minTotalPass || writtenPct < sub.minWrittenPass) {
-                    failedControlSheetSubjKeys.add(`subj_${sub.key}`);
-                  }
-                }
-              }
-            }
-          });
-        }
+        const {
+          cellValues,
+          failedControlSheetSubjKeys,
+          failedControlSheetWrittenKeys,
+          kgSubjectCellColors,
+          summary,
+        } = computeStudentCellValues(item, rIdx);
 
         let cellRightX = marginX + contentW;
         columns.forEach((col, cIdx) => {
@@ -10083,8 +10115,8 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                 return { k, x, w };
               });
             } else if (isActualAndPctControlSheet && nSub === 3) {
-              const w0 = Math.floor(colW * 0.28);
-              const w1 = Math.floor(colW * 0.34);
+              const w0 = Math.floor(colW / 3);
+              const w1 = Math.floor((colW - w0) / 2);
               const w2 = colW - w0 - w1;
               const customWidths = [w0, w1, w2];
               let curSubRightX = cellX + colW;
@@ -10493,13 +10525,43 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                 ctx.stroke();
                 ctx.restore();
               }
-              ctx.fillStyle =
+              const cellTextColor =
                 isSingleFail && isNonKgControlSheet && semester === 'second'
                   ? '#000000'
                   : isDarkRow
                   ? (isSingleFail ? '#fca5a5' : '#ffffff')
                   : '#1e293b';
-              drawCenteredText(ctx, spVal, sp.x + sp.w / 2, rowY + dataRowH / 2, spMaxW);
+              if (sp.k.startsWith('subj_eval_') && spVal !== '-' && spVal !== 'غ') {
+                const cx = sp.x + sp.w / 2;
+                const cy = rowY + dataRowH / 2;
+                const availV = Math.max(12, dataRowH - 6);
+                const maxThickness = Math.max(8, sp.w - 6);
+                ctx.save();
+                ctx.translate(cx, cy);
+                ctx.rotate(-Math.PI / 2);
+                ctx.direction = 'rtl';
+                ctx.fillStyle = cellTextColor;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                let vFont = Math.min(13.5, maxThickness);
+                ctx.font = `bold ${vFont}px "Cairo", sans-serif`;
+                while (vFont > 6.5 && ctx.measureText(spVal).width > availV) {
+                  vFont -= 0.5;
+                  ctx.font = `bold ${vFont}px "Cairo", sans-serif`;
+                }
+                const metrics = ctx.measureText(spVal);
+                const asc = metrics.actualBoundingBoxAscent ?? 0;
+                const desc = metrics.actualBoundingBoxDescent ?? 0;
+                const yOff = asc || desc ? (asc - desc) / 2 : 0;
+                const left = metrics.actualBoundingBoxLeft ?? 0;
+                const right = metrics.actualBoundingBoxRight ?? 0;
+                const xOff = left || right ? (left - right) / 2 : 0;
+                ctx.fillText(spVal, xOff, yOff, availV);
+                ctx.restore();
+              } else {
+                ctx.fillStyle = cellTextColor;
+                drawCenteredText(ctx, spVal, sp.x + sp.w / 2, rowY + dataRowH / 2, spMaxW);
+              }
             });
             cellRightX -= colW;
             return;
@@ -10531,11 +10593,13 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
             col.key === 'serial' ||
             col.key === 'seatNumber' ||
             col.key === 'committeeNumber' ||
+            col.key === 'absenceDays' ||
             col.key === 'secretNumber' ||
             col.key === 'secretNumber_repeat' ||
             col.key.startsWith('seatNumber_') ||
             col.key.startsWith('secretNumber_') ||
             col.key.startsWith('committeeNumber_') ||
+            col.key.startsWith('absenceDays_') ||
             (isSubjOrTotalCol && !isArabicVal);
           const fontFamily = isMonoCol ? '"Cairo", monospace' : '"Cairo", sans-serif';
           const maxCellTextW = isControlSheet ? colW - 8 : colW - 18;
@@ -10641,9 +10705,11 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                 col.key === 'secretNumber' ||
                 col.key === 'secretNumber_repeat' ||
                 col.key === 'committeeNumber' ||
+                col.key === 'absenceDays' ||
                 col.key.startsWith('seatNumber_') ||
                 col.key.startsWith('secretNumber_') ||
                 col.key.startsWith('committeeNumber_') ||
+                col.key.startsWith('absenceDays_') ||
                 col.key === 'finalResult' ||
                 col.key.startsWith('subj_'));
             let fitFontSize = isNonKgControlSheet

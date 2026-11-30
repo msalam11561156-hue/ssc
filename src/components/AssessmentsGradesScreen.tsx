@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, Suspense, lazy } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { FAST_MODAL_FLIP, FAST_BACKDROP_FADE } from '../utils/flipAnimation';
-import { ArrowRight, ArrowLeft, Search, CheckCircle2, Check, Plus, X, Trash2, RotateCcw, Info, Printer, Edit, Menu, PenTool, Sliders, Calendar, PieChart, Palette, Languages, BarChart3, Award, FileDown, Undo2, Redo2, Pencil } from 'lucide-react';
+import { ArrowRight, ArrowLeft, Search, CheckCircle2, Check, Plus, X, Trash2, RotateCcw, Info, Printer, Edit, Menu, PenTool, Sliders, Calendar, PieChart, Palette, Languages, BarChart3, Award, FileDown, Undo2, Redo2, Pencil, FileSpreadsheet } from 'lucide-react';
 import { Language, StudentData, AssessmentGrades, EducationType } from '../types';
 import { formatNumberDigits, NumberLang, parseNumberDigits } from '../utils/numberLangHelper';
 import { translations, applyTechnicalAssessmentTerms, isTechnicalEducationSchool } from '../i18n';
@@ -1938,6 +1938,19 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
   const handlePrintOption = async (reportType: PdfReportType) => {
     setIsPrintMenuOpen(false);
     if (
+      reportType === 'control_sheet' ||
+      reportType === 'control_sheet_actual_and_percentage' ||
+      reportType === 'control_sheet_excel_automation' ||
+      reportType === 'blank_control_sheet' ||
+      reportType === 'custom_control_sheet'
+    ) {
+      const listToCheck = localData || data;
+      if (!validateAllStudentsComplete(listToCheck, semester)) {
+        setShowIncompleteDataAlert(true);
+        return;
+      }
+    }
+    if (
       reportType === 'top_ten_students_certificates' ||
       reportType === 'top_ten_damg_students_certificates'
     ) {
@@ -3290,6 +3303,18 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                               text="شيت كنترول الفصل الدراسي الثانى - بالدرجة الفعلية والنسبة المئوية والتقدير للطالب لكل مادة دراسية"
                               bgGradient="bg-[linear-gradient(to_right,#0284c7,#2563eb,#0284c7)]"
                             />
+                          </>
+                        )}
+                        {semester === 'second' && (
+                          <ActionMenuButton
+                            onClick={() => handlePrintOption('control_sheet_excel_automation')}
+                            icon={<FileSpreadsheet className="w-4 h-4" />}
+                            text="شيت كنترول EXCEL لأعمال الأتمته بالإدارة التعليمية"
+                            bgGradient="bg-[linear-gradient(to_right,#15803d,#0d9488,#15803d)]"
+                          />
+                        )}
+                        {semester === 'second' && stage !== 'kindergarten' && (
+                          <>
                             <ActionMenuButton
                               onClick={() => handlePrintOption('student_success_statement' as any)}
                               icon={<Award className="w-4 h-4" />}
