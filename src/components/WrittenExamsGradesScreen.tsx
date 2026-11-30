@@ -2,11 +2,11 @@ import React, { useState, useEffect, useMemo, Suspense, lazy } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { FAST_MODAL_FLIP, FAST_BACKDROP_FADE } from '../utils/flipAnimation';
-import { ArrowRight, ArrowLeft, Search, CheckCircle2, Check, Plus, X, Trash2, RotateCcw, Info, Printer, Edit, Menu, ClipboardList, Sliders, Calendar, PenTool, PieChart, Palette, Languages, BarChart3, Award, Smartphone, FileDown, Undo2, Redo2, Pencil, FileSpreadsheet } from 'lucide-react';
+import { ArrowRight, ArrowLeft, Search, CheckCircle2, Check, Plus, X, Trash2, RotateCcw, Info, Printer, Edit, Menu, ClipboardList, Sliders, Calendar, PenTool, PieChart, Palette, Languages, BarChart3, Award, Smartphone, FileDown, Undo2, Redo2, Pencil, FileSpreadsheet, GitFork } from 'lucide-react';
 import { Language, StudentData, AssessmentGrades, EducationType } from '../types';
 import { formatNumberDigits, NumberLang, parseNumberDigits } from '../utils/numberLangHelper';
 import { translations, applyTechnicalAssessmentTerms, isTechnicalEducationSchool } from '../i18n';
-import { getGradingSettings, GradingSettings, getPrimaryStudentMercyBoosts, roundToOneDecimal } from '../utils/gradingSettings';
+import { getGradingSettings, GradingSettings, getPrimaryStudentMercyBoosts, roundToOneDecimal, isStudentExemptFromSubject } from '../utils/gradingSettings';
 import { ActionMenuButton } from './ActionMenuButton';
 import { BrandHeader } from './BrandHeader';
 import { ScrollFadeMenuCard } from './ScrollFadeContainer';
@@ -235,7 +235,7 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
   }, [hoveredNotesTooltip]);
 
   
-  const [customCols, setCustomCols] = useState<{key: string, label: string, labelEn?: string, isAddedToTotal?: boolean, maxGrade?: number, actualMaxGrade?: number, maxAssessmentsGrade?: number, maxWrittenGrade?: number, hasWrittenExam?: boolean, minPassPercentage?: number, minTotalPassPercentage?: number, learningOutcomesType?: 'pass_fail' | 'grades'}[]>(() => {
+  const [customCols, setCustomCols] = useState<{key: string, label: string, labelEn?: string, isAddedToTotal?: boolean, maxGrade?: number, actualMaxGrade?: number, maxAssessmentsGrade?: number, maxWrittenGrade?: number, hasWrittenExam?: boolean, minPassPercentage?: number, minTotalPassPercentage?: number, learningOutcomesType?: 'pass_fail' | 'grades', learningDomain?: string, hasPracticalExam?: boolean, maxPracticalGrade?: number, isBranched?: boolean, branches?: string[]}[]>(() => {
     const isHomeschoolInit = systemType === 'homeschool' || Boolean(title && (title.includes('منازل') || title.toLowerCase().includes('homeschool')));
     const isMiddleOrSecStage = stage === 'middle' || stage === 'prep' || stage === 'secondary';
     const isMiddleHomeschoolInit = (isMiddleOrSecStage || Boolean(title && (title.includes('المرحلة الإعدادية') || title.includes('المرحلة الثانوية') || title.includes('ثانوي')))) && isHomeschoolInit;
@@ -759,7 +759,7 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
   }, [stage, selectedGrade]);
 
 
-  const [defaultSubjectsOverrides, setDefaultSubjectsOverrides] = useState<{ [key: string]: { label?: string, labelEn?: string, maxAssessmentsGrade?: number, maxWrittenGrade?: number, minPassPercentage?: number, minTotalPassPercentage?: number, maxGrade?: number, actualMaxGrade?: number, isAddedToTotal?: boolean, hasWrittenExam?: boolean, learningOutcomesType?: 'pass_fail' | 'grades' } }>(() => {
+  const [defaultSubjectsOverrides, setDefaultSubjectsOverrides] = useState<{ [key: string]: { label?: string, labelEn?: string, maxAssessmentsGrade?: number, maxWrittenGrade?: number, minPassPercentage?: number, minTotalPassPercentage?: number, maxGrade?: number, actualMaxGrade?: number, isAddedToTotal?: boolean, hasWrittenExam?: boolean, learningOutcomesType?: 'pass_fail' | 'grades', hasPracticalExam?: boolean, maxPracticalGrade?: number, isBranched?: boolean, branches?: string[] } }>(() => {
     const saved = localStorage.getItem(`${stage}_${selectedGrade}_assessments_default_overrides`);
     const parsedOvr = saved ? JSON.parse(saved) : {};
     const isP1Init = stage === 'primary' && (
@@ -1301,6 +1301,24 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
   const [newFieldActualMaxGrade, setNewFieldActualMaxGrade] = useState('100');
   const [newFieldLearningOutcomes, setNewFieldLearningOutcomes] = useState<'pass_fail' | 'grades'>('grades');
   const [newFieldKgDomain, setNewFieldKgDomain] = useState<string>(KG_LEARNING_DOMAINS[0]);
+  const [newFieldIsBranched, setNewFieldIsBranched] = useState(false);
+  const [newFieldBranches, setNewFieldBranches] = useState<string[]>([]);
+  const [newBranchInput, setNewBranchInput] = useState('');
+
+  const handleAddBranch = (branchName?: string) => {
+    const name = (branchName ?? newBranchInput).trim();
+    if (!name) return;
+    if (!newFieldBranches.includes(name)) {
+      setNewFieldBranches(prev => [...prev, name]);
+    }
+    if (!branchName) {
+      setNewBranchInput('');
+    }
+  };
+
+  const handleRemoveBranch = (index: number) => {
+    setNewFieldBranches(prev => prev.filter((_, i) => i !== index));
+  };
   const [isDeleteFieldModalOpen, setIsDeleteFieldModalOpen] = useState(false);
   const [isConfirmDeleteModalOpen, setIsConfirmDeleteModalOpen] = useState(false);
   const [isRestoreDefaultsModalOpen, setIsRestoreDefaultsModalOpen] = useState(false);
@@ -1360,12 +1378,34 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
   const [editFieldActualMaxGrade, setEditFieldActualMaxGrade] = useState('100');
   const [editFieldLearningOutcomes, setEditFieldLearningOutcomes] = useState<'pass_fail' | 'grades'>('grades');
   const [editFieldKgDomain, setEditFieldKgDomain] = useState<string>(KG_LEARNING_DOMAINS[0]);
+  const [editFieldIsBranched, setEditFieldIsBranched] = useState(false);
+  const [editFieldBranches, setEditFieldBranches] = useState<string[]>([]);
+  const [editBranchInput, setEditBranchInput] = useState('');
+
+  const handleAddEditBranch = (branchName?: string) => {
+    const name = (branchName ?? editBranchInput).trim();
+    if (!name) return;
+    if (!editFieldBranches.includes(name)) {
+      setEditFieldBranches(prev => [...prev, name]);
+    }
+    if (!branchName) {
+      setEditBranchInput('');
+    }
+  };
+
+  const handleRemoveEditBranch = (index: number) => {
+    setEditFieldBranches(prev => prev.filter((_, i) => i !== index));
+  };
 
   useEffect(() => {
     setLocalData(data);
   }, [data]);
 
   const handleGradeChange = (id: string, field: keyof AssessmentGrades, value: string) => {
+    const targetStudent = localData.find(s => s.id === id);
+    if (targetStudent && isStudentExemptFromSubject(targetStudent, String(field))) {
+      return;
+    }
     // Validate number between 0 and subjectMax, or allow absence marks based on language
     const trimmedValue = value.trim();
     const isAbsence = trimmedValue === 'غ' || trimmedValue.toLowerCase() === 'a';
@@ -1448,6 +1488,7 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
     let semTotal = 0;
     let hasValue = false;
     const targetSubjects = customCols.filter(c => {
+      if (isStudentExemptFromSubject(student, c.key)) return false;
       const override = defaultSubjectsOverrides?.[c.key];
       const isAdded = override?.isAddedToTotal !== undefined ? override.isAddedToTotal : (c.isAddedToTotal !== false);
       return forAdded ? isAdded : !isAdded;
@@ -1665,6 +1706,15 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
       if (filters.exemptionStatus && student.exemptionStatus !== filters.exemptionStatus) return false;
       if (filters.enrollmentType && student.enrollmentType !== filters.enrollmentType) return false;
       if (filters.committeeNumber && student.committeeNumber !== filters.committeeNumber) return false;
+
+      if (filters.branches) {
+        for (const [subjKey, branchVal] of Object.entries(filters.branches)) {
+          if (branchVal) {
+            const studentBranch = student.selectedBranches?.[subjKey];
+            if (studentBranch !== branchVal) return false;
+          }
+        }
+      }
 
       return true;
     }),
@@ -2061,15 +2111,45 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
   }, 0);
 
   const displayTotalMax = totalMax;
+
+  const getStudentTotalMax = (student: StudentData): number => {
+    if (isSec2Modern) {
+      const exemptAddedCount = customCols.filter(c => {
+        const ovr = defaultSubjectsOverrides?.[c.key];
+        const isAdded = ovr?.isAddedToTotal !== undefined ? ovr.isAddedToTotal : (c.isAddedToTotal !== false);
+        return isAdded && isStudentExemptFromSubject(student, c.key);
+      }).length;
+      return Math.max(0, 400 - exemptAddedCount * 100);
+    }
+    return customCols.reduce((sum, c) => {
+      const ovr = defaultSubjectsOverrides?.[c.key];
+      const isAdded = ovr?.isAddedToTotal !== undefined ? ovr.isAddedToTotal : (c.isAddedToTotal !== false);
+      if (!isAdded) return sum;
+      if (isStudentExemptFromSubject(student, c.key)) return sum;
+      if (isKindergarten) {
+        return sum + (ovr?.maxGrade !== undefined ? ovr.maxGrade : (c.maxGrade !== undefined ? c.maxGrade : 100));
+      }
+      if (stage === 'primary' && c.key === 'arabic') {
+        return sum + 100;
+      }
+      const maxAssess = isMiddleHomeschool
+        ? 0
+        : (ovr?.maxAssessmentsGrade !== undefined ? ovr.maxAssessmentsGrade : (c.maxAssessmentsGrade !== undefined ? c.maxAssessmentsGrade : (c.maxGrade !== undefined ? c.maxGrade : (isMax40 ? 40 : 70))));
+      const hasWritten = (ovr?.hasWrittenExam !== undefined ? ovr.hasWrittenExam : c.hasWrittenExam) !== false;
+      const maxWritten = hasWritten ? (isMiddleHomeschool ? (ovr?.maxWrittenGrade !== undefined ? ovr.maxWrittenGrade : 100) : (ovr?.maxWrittenGrade !== undefined ? ovr.maxWrittenGrade : (c.maxWrittenGrade !== undefined ? c.maxWrittenGrade : (isMax40 ? 60 : 30)))) : 0;
+      return sum + maxAssess + maxWritten;
+    }, 0);
+  };
   
   const getEvaluationData = (studentOrGrades: StudentData | AssessmentGrades | undefined) => {
     if (!studentOrGrades) return null;
+    const effectiveTotalMax = 'id' in studentOrGrades ? getStudentTotalMax(studentOrGrades as StudentData) : displayTotalMax;
     const totalStr = calculateTotal(studentOrGrades);
-    if (!totalStr || displayTotalMax <= 0) return null;
+    if (!totalStr || effectiveTotalMax <= 0) return null;
     const total = parseFloat(totalStr);
     if (isNaN(total)) return null;
 
-    const x = (total / displayTotalMax) * 100;
+    const x = (total / effectiveTotalMax) * 100;
     if (x >= 85) return { bg: 'bg-transparent', text: 'text-slate-900', label: (t as any).excellent, name: (t as any).excellent, action: 'أنشطة إثرائية' };
     if (x >= 75) return { bg: 'bg-transparent', text: 'text-slate-900', label: (t as any).veryGood, name: (t as any).veryGood, action: 'رعاية وتحفيز' };
     if (x >= 65) return { bg: 'bg-transparent', text: 'text-slate-900', label: (t as any).good, name: (t as any).good, action: 'رفع كفاءة' };
@@ -2205,9 +2285,13 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
         }
       }
 
+      const activeKgCols = 'id' in studentOrGrades
+        ? customCols.filter(c => !isStudentExemptFromSubject(studentOrGrades as StudentData, c.key))
+        : customCols;
+
       if (isFirstSemester) {
         // تقييمات الفصل الدراسي الأول: مستقلة تماماً عن تقييمات الفصل الدراسي الثاني
-        const isSem1Complete = customCols.every(c => isRecorded(assess1, c.key));
+        const isSem1Complete = activeKgCols.every(c => isRecorded(assess1, c.key));
         if (!isSem1Complete) {
           return { 
             label: 'يجب رصد درجات كافة المواد', 
@@ -2219,7 +2303,7 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
         }
 
         let anySubjectFailed = false;
-        customCols.forEach(c => {
+        activeKgCols.forEach(c => {
           const maxVal = c.maxAssessmentsGrade !== undefined ? c.maxAssessmentsGrade : (c.maxGrade !== undefined ? c.maxGrade : 100);
           const raw = assess1 ? (assess1 as any)[c.key] : undefined;
           const score = parseGrade(raw) ?? 0;
@@ -2238,8 +2322,8 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
         return { label: isFemale ? 'ناجحة' : 'ناجح', bg: 'bg-transparent', text: 'text-slate-900' };
       } else {
         // تقييمات الفصل الدراسي الثاني: مرتبطة بتمام رصد الفصل الدراسي الأول والفصل الدراسي الثاني معاً
-        const isSem1Complete = customCols.every(c => isRecorded(assess1, c.key));
-        const isSem2Complete = customCols.every(c => isRecorded(assess2, c.key));
+        const isSem1Complete = activeKgCols.every(c => isRecorded(assess1, c.key));
+        const isSem2Complete = activeKgCols.every(c => isRecorded(assess2, c.key));
         if (!isSem1Complete || !isSem2Complete) {
           return { 
             label: 'يجب رصد درجات كافة المواد', 
@@ -2251,7 +2335,7 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
         }
 
         let anySubjectFailed = false;
-        customCols.forEach(c => {
+        activeKgCols.forEach(c => {
           const maxVal = c.maxAssessmentsGrade !== undefined ? c.maxAssessmentsGrade : (c.maxGrade !== undefined ? c.maxGrade : 100);
           const raw1 = assess1 ? (assess1 as any)[c.key] : undefined;
           const raw2 = assess2 ? (assess2 as any)[c.key] : undefined;
@@ -2311,13 +2395,16 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
       return true;
     };
 
-    const writtenCols = customCols.filter(c => c.hasWrittenExam !== false);
+    const activeCustomCols = 'id' in studentOrGrades
+      ? customCols.filter(c => !isStudentExemptFromSubject(studentOrGrades as StudentData, c.key))
+      : customCols;
+    const writtenCols = activeCustomCols.filter(c => c.hasWrittenExam !== false);
     const hasAnyWrittenCols = writtenCols.length > 0;
 
     // 1. تقييمات الفصل الدراسي الأول (كافة المواد)
-    const isAssess1Complete = isMiddleHomeschool || (customCols.length > 0 && customCols.every(c => isRecorded(assess1, c.key)));
+    const isAssess1Complete = isMiddleHomeschool || (activeCustomCols.length > 0 && activeCustomCols.every(c => isRecorded(assess1, c.key)));
     // 2. تقييمات الفصل الدراسي الثاني (كافة المواد)
-    const isAssess2Complete = isMiddleHomeschool || (customCols.length > 0 && customCols.every(c => isRecorded(assess2, c.key)));
+    const isAssess2Complete = isMiddleHomeschool || (activeCustomCols.length > 0 && activeCustomCols.every(c => isRecorded(assess2, c.key)));
     // 3. امتحانات الفصل الدراسي الأول (كافة المواد التي لها امتحان تحريري)
     const isWritten1Complete = !hasAnyWrittenCols || writtenCols.every(c => isRecorded(written1, c.key));
     // 4. امتحانات الفصل الدراسي الثاني (كافة المواد التي لها امتحان تحريري)
@@ -2362,7 +2449,7 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
       ? getPrimaryStudentMercyBoosts(studentOrGrades as StudentData, stage, customCols, defaultSubjectsOverrides, gradingSettings, selectedGrade)
       : {};
 
-    customCols.forEach(c => {
+    activeCustomCols.forEach(c => {
       const ovr = defaultSubjectsOverrides?.[c.key];
       const isReligion = c.key === 'religion' || (c.label && c.label.includes('دين'));
       const hasWritten = (ovr?.hasWrittenExam !== undefined ? ovr.hasWrittenExam : c.hasWrittenExam) !== false;
@@ -2861,6 +2948,10 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
               numberLang={numberLang}
               educationType={educationType}
               className="shrink-0"
+              customCols={customCols}
+              defaultSubjectsOverrides={defaultSubjectsOverrides}
+              stage={stage}
+              selectedGrade={selectedGrade}
             />
             <button
               type="button"
@@ -3805,6 +3896,7 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                       
                       const isMissingData = !student.name || cols.some(col => {
                         if ((col as any).isReadonly) return false;
+                        if (isStudentExemptFromSubject(student, col.key)) return false;
                         const val = (grades as any)[col.key];
                         return val === undefined || val === null || val === '';
                       });
@@ -3902,10 +3994,11 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                       {cols.map(col => {
                         const colWidth = getSubjectColWidth(col);
                         const evalData = getEvaluationData(student);
+                        const studentTotalMax = getStudentTotalMax(student);
                         if (col.key === 'total') {
                           const totalVal = calculateTotal(student);
                           const totalNum = parseFloat(totalVal);
-                          const isTotalFail = isKindergarten && !isNaN(totalNum) && displayTotalMax > 0 && ((totalNum / displayTotalMax) * 100 < 50);
+                          const isTotalFail = isKindergarten && !isNaN(totalNum) && studentTotalMax > 0 && ((totalNum / studentTotalMax) * 100 < 50);
                           if ((isMiddle || isSecondary2Scientific || isSecondary2Literary) && isSecondSemester) {
                             const assess1 = student.assessments?.['first'] || student.assessments?.['الفصل الدراسي الأول'];
                             const assess2 = student.assessments?.['second'] || student.assessments?.['الفصل الدراسي الثاني'];
@@ -3947,6 +4040,7 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                             let hasAnyActual = false;
 
                             addedCols.forEach(c => {
+                              if (isStudentExemptFromSubject(student, c.key)) return;
                               const twoSemMax = isMiddleHomeschool
                                 ? 200
                                 : (((c as any).maxAssessmentsGrade ?? 70) + ((c as any).maxWrittenGrade ?? 30)) * 2;
@@ -4025,9 +4119,9 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                         if (col.key === 'percentage') {
                           const totalVal = calculateTotal(student);
                           const totalNum = parseFloat(totalVal);
-                          const hasTotal = totalVal !== '' && !isNaN(totalNum) && displayTotalMax > 0;
-                          const pctVal = hasTotal ? `${roundToOneDecimal((totalNum / displayTotalMax) * 100)} %` : '';
-                          const isBelowLevel = isKindergarten && hasTotal && ((totalNum / displayTotalMax) * 100 < 50);
+                          const hasTotal = totalVal !== '' && !isNaN(totalNum) && studentTotalMax > 0;
+                          const pctVal = hasTotal ? `${roundToOneDecimal((totalNum / studentTotalMax) * 100)} %` : '';
+                          const isBelowLevel = isKindergarten && hasTotal && ((totalNum / studentTotalMax) * 100 < 50);
                           return (
                             <td 
                               key={col.key} 
@@ -4292,6 +4386,32 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                                   {displayText}
                                 </div>
                               </div>
+                            </td>
+                          );
+                        }
+
+                        const isExemptSubject = isStudentExemptFromSubject(student, col.key);
+
+                        if (isExemptSubject) {
+                          return (
+                            <td
+                              key={col.key}
+                              style={{ minWidth: `${colWidth}px`, width: `${colWidth}px` }}
+                              className="p-0 border-2 border-slate-900 bg-slate-200/70 relative group/cell"
+                              title="الطالب معفى من دراسة هذه المادة"
+                            >
+                              <input
+                                id={`grade-cell-${index}-${col.key}`}
+                                type="text"
+                                readOnly
+                                value="معفى"
+                                onKeyDown={(e) => handleKeyDown(e, index, col.key)}
+                                onFocus={(e) => {
+                                  ensureCellVisible(e.target);
+                                }}
+                                className="w-full h-full bg-transparent border-none px-1 py-3 text-center text-lg font-black text-slate-600 focus:outline-none focus:bg-slate-200 cursor-not-allowed select-none"
+                                dir="rtl"
+                              />
                             </td>
                           );
                         }
@@ -4799,6 +4919,126 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                           </div>
                         </>
                       )}
+
+                      {/* إعداد تفرع / تشعيب المادة إلى مواد دراسية فرعية */}
+                      <div className="mt-4 p-4 rounded-2xl bg-white/70 border-2 border-black shadow-sm transition-all">
+                        <div className="flex items-center justify-between">
+                          <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                            <input
+                              type="checkbox"
+                              checked={newFieldIsBranched}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                setNewFieldIsBranched(checked);
+                                if (checked && newFieldBranches.length === 0) {
+                                  const lower = newFieldName.trim();
+                                  if (lower.includes('أجنبية ثانية') || lower.includes('لغة ثانية') || lower.includes('اجنبية ثانية') || lower.includes('أجنبية')) {
+                                    setNewFieldBranches(['اللغة الفرنسية', 'اللغة الألمانية', 'اللغة الإيطالية']);
+                                  }
+                                }
+                              }}
+                              className="w-5 h-5 rounded border-indigo-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                            />
+                            <div className="flex items-center gap-2">
+                              <GitFork className="w-5 h-5 text-indigo-700 transform rotate-180" />
+                              <span className="font-bold text-indigo-950 text-base">
+                                المادة متشعبة الى مواد أخرى اختيارية للطلاب
+                              </span>
+                            </div>
+                          </label>
+                          {newFieldIsBranched && (
+                            <span className="min-h-[34px] inline-flex items-center text-xs font-bold px-3.5 py-1.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-300">
+                              {newFieldBranches.length} {newFieldBranches.length === 1 ? 'مادة فرعية' : 'مواد فرعية'}
+                            </span>
+                          )}
+                        </div>
+
+                        <p className="text-xs text-indigo-900/70 mt-1.5 font-medium leading-relaxed pr-7">
+                          اختر هذا الخيار في حال تشعب المادة إلى مقررات بديلة يدرس كل طالب مادة معينة منها مثال : اللغة الأجنبية الثانية ( الفرنسية - الألمانية - الأسبانية - الإيطالية )
+                        </p>
+
+                        {newFieldIsBranched && (
+                          <motion.div
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: 'auto' }}
+                            exit={{ opacity: 0, height: 0 }}
+                            className="mt-3 pt-3 border-t border-indigo-100 flex flex-col gap-3"
+                          >
+                            <div className="flex flex-col sm:flex-row gap-2">
+                              <input
+                                type="text"
+                                value={newBranchInput}
+                                onChange={(e) => setNewBranchInput(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    handleAddBranch();
+                                  }
+                                }}
+                                placeholder="اكتب هنا اسم المادة الفرعية واضغط على زر إضافة"
+                                className="flex-1 bg-white border border-indigo-300 rounded-xl px-3.5 py-2 text-indigo-950 text-sm font-bold focus:outline-none focus:border-indigo-600 shadow-inner"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleAddBranch()}
+                                className="px-4 py-2 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white rounded-xl text-sm font-bold flex items-center justify-center gap-1.5 shadow-sm transition-transform active:scale-95 cursor-pointer"
+                              >
+                                <Plus className="w-4 h-4" />
+                                <span>إضافة مادة فرعية</span>
+                              </button>
+                            </div>
+
+                            {/* الاقتراحات السريعة */}
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-xs font-semibold text-indigo-900/50">اقتراحات سريعة :</span>
+                              {['اللغة الفرنسية', 'اللغة الألمانية', 'اللغة الإيطالية', 'اللغة الإسبانية', 'اللغة الصينية'].map((sug) => (
+                                <button
+                                  key={sug}
+                                  type="button"
+                                  onClick={() => handleAddBranch(sug)}
+                                  disabled={newFieldBranches.includes(sug)}
+                                  className={`min-h-[32px] inline-flex items-center text-xs px-3 py-1.5 rounded-lg border font-semibold transition-all ${
+                                    newFieldBranches.includes(sug)
+                                      ? 'bg-slate-50/50 text-slate-400/70 border-slate-200/60 cursor-not-allowed'
+                                      : 'bg-indigo-50/40 hover:bg-indigo-50 text-indigo-900/50 hover:text-indigo-700 border-indigo-200/70 hover:scale-105 active:scale-95 cursor-pointer'
+                                  }`}
+                                >
+                                  + {sug}
+                                </button>
+                              ))}
+                            </div>
+
+                            {/* قائمة المواد الفرعية المضافة */}
+                            {newFieldBranches.length > 0 ? (
+                              <div className="flex flex-wrap gap-2 pt-1">
+                                {newFieldBranches.map((branch, bIdx) => (
+                                  <span
+                                    key={branch}
+                                    className="inline-flex items-center gap-1.5 bg-gradient-to-r from-indigo-50 to-purple-50 border border-indigo-300 text-indigo-950 font-bold text-xs px-3 py-1.5 rounded-xl shadow-xs"
+                                  >
+                                    <span className="w-5 h-5 rounded-full bg-indigo-200/70 text-indigo-900 flex items-center justify-center text-[10px] font-black">
+                                      {bIdx + 1}
+                                    </span>
+                                    <span>{branch}</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemoveBranch(bIdx)}
+                                      className="w-4 h-4 rounded-full hover:bg-red-200 text-red-600 flex items-center justify-center transition-colors cursor-pointer"
+                                      title="حذف المادة الفرعية"
+                                    >
+                                      <X className="w-3 h-3" />
+                                    </button>
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="text-xs text-amber-700 font-bold bg-amber-50 border border-amber-200 rounded-lg p-2 text-center">
+                                لم يتم إضافة فروع للمادة بعد. يرجى كتابة اسم المادة الفرعية والضغط على زر الإضافة أو اختيار من المقترحات.
+                              </p>
+                            )}
+                          </motion.div>
+                        )}
+                      </div>
                     </div>
                     <div className="h-1 w-full bg-[linear-gradient(90deg,#6366f1,#c7d2fe,#ffffff,#c7d2fe,#6366f1)] bg-[length:200%_100%] animate-shine shadow-[0_0_8px_rgba(99,102,241,0.6)] rounded-full mb-4 mt-4" style={{ animationDuration: "5s" }}></div>
                     <div className="flex w-full gap-4 mt-2">
@@ -4807,6 +5047,9 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                         <button onClick={() => {
                           setIsAddFieldModalOpen(false);
                           setNewFieldActualMaxGrade('100');
+                          setNewFieldIsBranched(false);
+                          setNewFieldBranches([]);
+                          setNewBranchInput('');
                           if (isKindergarten) {
                             setNewFieldMaxGrade('100');
                           } else {
@@ -4844,7 +5087,9 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                                 actualMaxGrade: newFieldActualMaxGrade.trim() && !isNaN(parseFloat(newFieldActualMaxGrade)) ? parseFloat(newFieldActualMaxGrade) : 100,
                                 minPassPercentage: newFieldMinPassPercentage.trim() && !isNaN(parseFloat(newFieldMinPassPercentage)) ? parseFloat(newFieldMinPassPercentage) : undefined,
                                 learningOutcomesType: 'grades',
-                                learningDomain: newFieldKgDomain
+                                learningDomain: newFieldKgDomain,
+                                isBranched: newFieldIsBranched,
+                                branches: newFieldIsBranched ? newFieldBranches : []
                               }]);
                               setNewFieldName('');
                               setNewFieldNameEn('');
@@ -4854,6 +5099,9 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                               setNewFieldKgDomain(KG_LEARNING_DOMAINS[0]);
                               setNewFieldLearningOutcomes('grades');
                               setNewFieldIsAddedToTotal(true);
+                              setNewFieldIsBranched(false);
+                              setNewFieldBranches([]);
+                              setNewBranchInput('');
                               setIsAddFieldModalOpen(false);
                             }
                           } else {
@@ -4878,7 +5126,9 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                                   actualMaxGrade: newFieldActualMaxGrade.trim() && !isNaN(parseFloat(newFieldActualMaxGrade)) ? parseFloat(newFieldActualMaxGrade) : 100,
                                   minPassPercentage: newFieldHasWrittenExam && newFieldMinPassPercentage.trim() && !isNaN(parseFloat(newFieldMinPassPercentage)) ? parseFloat(newFieldMinPassPercentage) : undefined,
                                   minTotalPassPercentage: newFieldMinTotalPassPercentage.trim() && !isNaN(parseFloat(newFieldMinTotalPassPercentage)) ? parseFloat(newFieldMinTotalPassPercentage) : (newFieldName.includes('دين') ? 70 : 50),
-                                  learningOutcomesType: newFieldLearningOutcomes
+                                  learningOutcomesType: newFieldLearningOutcomes,
+                                  isBranched: newFieldIsBranched,
+                                  branches: newFieldIsBranched ? newFieldBranches : []
                                 }]);
                                 setNewFieldName('');
                                 setNewFieldNameEn('');
@@ -4892,6 +5142,9 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                                 setNewFieldMinTotalPassPercentage('50');
                                 setNewFieldLearningOutcomes('grades');
                                 setNewFieldIsAddedToTotal(true);
+                                setNewFieldIsBranched(false);
+                                setNewFieldBranches([]);
+                                setNewBranchInput('');
                                 setIsAddFieldModalOpen(false);
                             }
                           }
@@ -4929,15 +5182,16 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                       <p className="text-center text-amber-400 py-4 font-bold">لا توجد مواد قابلة للتعديل</p>
                     ) : (
                       editableCols.map(c => {
+                        const targetCol = customCols.find(col => col.key === c.key) || c;
                         const override = defaultSubjectsOverrides?.[c.key];
                         const subjectLabel = override?.label || c.label;
+                        const isSubjectBranched = Boolean((targetCol as any)?.isBranched ?? (override as any)?.isBranched);
                         return (
                           <div key={c.key} className="relative p-[2px] rounded-xl overflow-hidden group shadow-sm shrink-0">
                             <div className="absolute inset-[-100%] animate-[spin_4s_linear_infinite] bg-[conic-gradient(from_0deg,transparent_0_50%,rgba(217,119,6,0.35)_100%)] pointer-events-none" />
                             <button 
                               onClick={() => {
-                                const targetCol = customCols.find(col => col.key === c.key) || c;
-                                const ovr = defaultSubjectsOverrides?.[c.key];
+                                const ovr = override;
 
                                 const label = ovr?.label || targetCol?.label || c.label || '';
                                 const isAdded = ovr?.isAddedToTotal !== undefined ? ovr.isAddedToTotal : (targetCol?.isAddedToTotal !== undefined ? targetCol.isAddedToTotal : true);
@@ -5002,6 +5256,15 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                                 setEditFieldMaxGrade(maxG);
                                 setEditFieldActualMaxGrade(actualG);
                                 setEditFieldLearningOutcomes(outcomes);
+                                const isBranchedVal = Boolean((targetCol as any)?.isBranched ?? (ovr as any)?.isBranched);
+                                const branchesVal = Array.isArray((targetCol as any)?.branches) 
+                                  ? (targetCol as any).branches 
+                                  : Array.isArray((ovr as any)?.branches)
+                                  ? (ovr as any).branches
+                                  : [];
+                                setEditFieldIsBranched(isBranchedVal);
+                                setEditFieldBranches([...branchesVal]);
+                                setEditBranchInput('');
                                 const matchedKgDomain = (targetCol as any)?.learningDomain ||
                                   (KG_LEARNING_DOMAINS as readonly string[]).find(d => label.includes(d) || d.includes(label)) ||
                                   (c.key === 'arabic' ? KG_LEARNING_DOMAINS[0] :
@@ -5012,9 +5275,15 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                                 setIsSelectEditFieldModalOpen(false);
                                 setIsEditFieldFormOpen(true);
                               }}
-                              className="relative w-full min-h-[46px] flex items-center justify-center text-center px-4 py-2.5 bg-white/95 hover:bg-white rounded-[10px] font-bold text-amber-950 hover:text-amber-700 transition-all shadow-sm"
+                              className="relative w-full min-h-[46px] flex items-center justify-center gap-2 text-center px-4 py-2.5 bg-white/95 hover:bg-white rounded-[10px] font-bold text-amber-950 hover:text-amber-700 transition-all shadow-sm"
                             >
                               <span className="text-base font-bold text-amber-950 leading-relaxed truncate px-1">{subjectLabel}</span>
+                              {isSubjectBranched && (
+                                <span className="min-h-[30px] inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 shrink-0">
+                                  <GitFork className="w-3 h-3 transform rotate-180 text-amber-800" />
+                                  <span>متشعبة</span>
+                                </span>
+                              )}
                             </button>
                           </div>
                         );
@@ -5350,6 +5619,126 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                           </div>
                         </>
                       )}
+
+                      {/* إعداد تفرع / تشعيب المادة إلى مواد دراسية فرعية */}
+                      <div className="mt-4 p-4 rounded-2xl bg-white/70 border-2 border-black shadow-sm transition-all">
+                        <div className="flex items-center justify-between">
+                          <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                            <input
+                              type="checkbox"
+                              checked={editFieldIsBranched}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                setEditFieldIsBranched(checked);
+                                if (checked && editFieldBranches.length === 0) {
+                                  const lower = editFieldName.trim();
+                                  if (lower.includes('أجنبية ثانية') || lower.includes('لغة ثانية') || lower.includes('اجنبية ثانية') || lower.includes('أجنبية')) {
+                                    setEditFieldBranches(['اللغة الفرنسية', 'اللغة الألمانية', 'اللغة الإيطالية']);
+                                  }
+                                }
+                              }}
+                              className="w-5 h-5 rounded border-amber-300 text-amber-600 focus:ring-amber-500 cursor-pointer"
+                            />
+                            <div className="flex items-center gap-2">
+                              <GitFork className="w-5 h-5 text-amber-800 transform rotate-180" />
+                              <span className="font-bold text-amber-950 text-base">
+                                المادة متشعبة الى مواد أخرى اختيارية للطلاب
+                              </span>
+                            </div>
+                          </label>
+                          {editFieldIsBranched && (
+                            <span className="min-h-[34px] inline-flex items-center text-xs font-bold px-3.5 py-1.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+                              {editFieldBranches.length} {editFieldBranches.length === 1 ? 'مادة فرعية' : 'مواد فرعية'}
+                            </span>
+                          )}
+                        </div>
+
+                        <p className="text-xs text-amber-900/70 mt-1.5 font-medium leading-relaxed pr-7">
+                          اختر هذا الخيار في حال تشعب المادة إلى مقررات بديلة يدرس كل طالب مادة معينة منها مثال : اللغة الأجنبية الثانية ( الفرنسية - الألمانية - الأسبانية - الإيطالية )
+                        </p>
+
+                        {editFieldIsBranched && (
+                          <motion.div
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: 'auto' }}
+                            exit={{ opacity: 0, height: 0 }}
+                            className="mt-3 pt-3 border-t border-amber-100 flex flex-col gap-3"
+                          >
+                            <div className="flex flex-col sm:flex-row gap-2">
+                              <input
+                                type="text"
+                                value={editBranchInput}
+                                onChange={(e) => setEditBranchInput(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    handleAddEditBranch();
+                                  }
+                                }}
+                                placeholder="اكتب هنا اسم المادة الفرعية واضغط على زر إضافة"
+                                className="flex-1 bg-white border border-amber-300 rounded-xl px-3.5 py-2 text-amber-950 text-sm font-bold focus:outline-none focus:border-amber-600 shadow-inner"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleAddEditBranch()}
+                                className="px-4 py-2 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 text-white rounded-xl text-sm font-bold flex items-center justify-center gap-1.5 shadow-sm transition-transform active:scale-95 cursor-pointer"
+                              >
+                                <Plus className="w-4 h-4" />
+                                <span>إضافة مادة فرعية</span>
+                              </button>
+                            </div>
+
+                            {/* الاقتراحات السريعة */}
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-xs font-semibold text-amber-900/50">اقتراحات سريعة :</span>
+                              {['اللغة الفرنسية', 'اللغة الألمانية', 'اللغة الإيطالية', 'اللغة الإسبانية', 'اللغة الصينية'].map((sug) => (
+                                <button
+                                  key={sug}
+                                  type="button"
+                                  onClick={() => handleAddEditBranch(sug)}
+                                  disabled={editFieldBranches.includes(sug)}
+                                  className={`min-h-[32px] inline-flex items-center text-xs px-3 py-1.5 rounded-lg border font-semibold transition-all ${
+                                    editFieldBranches.includes(sug)
+                                      ? 'bg-slate-50/50 text-slate-400/70 border-slate-200/60 cursor-not-allowed'
+                                      : 'bg-amber-50/40 hover:bg-amber-50 text-amber-900/50 hover:text-amber-800 border-amber-200/70 hover:scale-105 active:scale-95 cursor-pointer'
+                                  }`}
+                                >
+                                  + {sug}
+                                </button>
+                              ))}
+                            </div>
+
+                            {/* قائمة المواد الفرعية المضافة */}
+                            {editFieldBranches.length > 0 ? (
+                              <div className="flex flex-wrap gap-2 pt-1">
+                                {editFieldBranches.map((branch, bIdx) => (
+                                  <span
+                                    key={branch}
+                                    className="inline-flex items-center gap-1.5 bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300 text-amber-950 font-bold text-xs px-3 py-1.5 rounded-xl shadow-xs"
+                                  >
+                                    <span className="w-5 h-5 rounded-full bg-amber-200/70 text-amber-900 flex items-center justify-center text-[10px] font-black">
+                                      {bIdx + 1}
+                                    </span>
+                                    <span>{branch}</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemoveEditBranch(bIdx)}
+                                      className="w-4 h-4 rounded-full hover:bg-red-200 text-red-600 flex items-center justify-center transition-colors cursor-pointer"
+                                      title="حذف المادة الفرعية"
+                                    >
+                                      <X className="w-3 h-3" />
+                                    </button>
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="text-xs text-amber-800 font-bold bg-amber-100/60 border border-amber-200 rounded-lg p-2 text-center">
+                                لم يتم إضافة فروع للمادة بعد. يرجى كتابة اسم المادة الفرعية والضغط على زر الإضافة أو اختيار من المقترحات.
+                              </p>
+                            )}
+                          </motion.div>
+                        )}
+                      </div>
                     </div>
                     <div className="h-1 w-full bg-[linear-gradient(90deg,#d97706,#fde68a,#ffffff,#fde68a,#d97706)] bg-[length:200%_100%] animate-shine shadow-[0_0_8px_rgba(217,119,6,0.6)] rounded-full mb-4 mt-4" style={{ animationDuration: "5s" }}></div>
                     <div className="flex w-full gap-4 mt-2">
@@ -5387,7 +5776,9 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                                 hasWrittenExam: false,
                                 actualMaxGrade: editFieldActualMaxGrade.trim() && !isNaN(parseFloat(editFieldActualMaxGrade)) ? parseFloat(editFieldActualMaxGrade) : (col.actualMaxGrade !== undefined ? col.actualMaxGrade : 100),
                                 minPassPercentage: minP,
-                                learningOutcomesType: editFieldLearningOutcomes
+                                learningOutcomesType: editFieldLearningOutcomes,
+                                isBranched: editFieldIsBranched,
+                                branches: editFieldIsBranched ? editFieldBranches : []
                               } : col);
                               localStorage.setItem(`${stage}_${selectedGrade}_assessments_custom_cols`, JSON.stringify(updated));
                               return updated;
@@ -5407,7 +5798,9 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                                     hasWrittenExam: false,
                                     actualMaxGrade: editFieldActualMaxGrade.trim() && !isNaN(parseFloat(editFieldActualMaxGrade)) ? parseFloat(editFieldActualMaxGrade) : 100,
                                     minPassPercentage: minP,
-                                    learningOutcomesType: editFieldLearningOutcomes
+                                    learningOutcomesType: editFieldLearningOutcomes,
+                                    isBranched: editFieldIsBranched,
+                                    branches: editFieldIsBranched ? editFieldBranches : []
                                   }
                                 };
                                 localStorage.setItem(`${stage}_${selectedGrade}_assessments_default_overrides`, JSON.stringify(nextOvr));
@@ -5453,7 +5846,9 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                                   minPassPercentage: minP,
                                   minTotalPassPercentage: minTotalP,
                                   maxGrade: maxTotal,
-                                  learningOutcomesType: editFieldLearningOutcomes
+                                  learningOutcomesType: editFieldLearningOutcomes,
+                                  isBranched: editFieldIsBranched,
+                                  branches: editFieldIsBranched ? editFieldBranches : []
                                 } : col);
                                 localStorage.setItem(`${stage}_${selectedGrade}_assessments_custom_cols`, JSON.stringify(updated));
                                 return updated;
@@ -5477,7 +5872,9 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                                       minPassPercentage: minP,
                                       minTotalPassPercentage: minTotalP,
                                       maxGrade: maxTotal,
-                                      learningOutcomesType: editFieldLearningOutcomes
+                                      learningOutcomesType: editFieldLearningOutcomes,
+                                      isBranched: editFieldIsBranched,
+                                      branches: editFieldIsBranched ? editFieldBranches : []
                                     }
                                   };
                                   localStorage.setItem(`${stage}_${selectedGrade}_assessments_default_overrides`, JSON.stringify(nextOvr));
@@ -6400,6 +6797,8 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
         availableClasses={availableClasses}
         numberLang={numberLang}
         lang={lang}
+        customCols={customCols}
+        defaultSubjectsOverrides={defaultSubjectsOverrides}
       />
     </div>
   );

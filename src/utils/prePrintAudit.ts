@@ -1,4 +1,5 @@
 import { DetailedAssessmentItem, StudentData } from '../types';
+import { isStudentExemptFromSubject } from './gradingSettings';
 
 export type AuditScreenMode =
   | 'students_data'
@@ -359,6 +360,9 @@ export function runPrePrintAudit(params: PrePrintAuditParams): PrePrintAuditResu
       let hasAnyRecordedGrade = false;
 
       editableColumns.forEach((col) => {
+        if (isStudentExemptFromSubject(student, col.key)) {
+          return;
+        }
         const rawVal = (gradesMap as Record<string, unknown>)[col.key];
         const strVal = rawVal === undefined || rawVal === null ? '' : String(rawVal).trim();
 
@@ -469,7 +473,7 @@ export function runPrePrintAudit(params: PrePrintAuditParams): PrePrintAuditResu
     }
 
     // فحص التقييمات التفصيلية للمادة المحددة
-    if (mode === 'detailed_assessments' && detailedContext) {
+    if (mode === 'detailed_assessments' && detailedContext && !isStudentExemptFromSubject(student, detailedContext.subjectKey)) {
       const { subjectKey, subjectLabel, stage, isPESubject, isNoWrittenExceptPe, isSecondary2Modern } =
         detailedContext;
       const isMiddle = stage === 'middle' || stage === 'prep';

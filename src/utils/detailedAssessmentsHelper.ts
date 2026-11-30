@@ -1,6 +1,6 @@
 import { DetailedAssessmentItem, StudentData } from '../types';
 import { buildPdfFromJpegPages, base64ToUint8Array, getReportRowBgColors, RowBgTheme, getSubjectsConfigForStageGrade, getMiddleActualMaxGrade, setActivePdfNumberLang } from './exportPdf';
-import { getGradingSettings, getPrimaryStudentMercyBoosts, roundToOneDecimal } from './gradingSettings';
+import { getGradingSettings, getPrimaryStudentMercyBoosts, roundToOneDecimal, isStudentExemptFromSubject } from './gradingSettings';
 import { getStoredSubjectEn } from './subjectLanguage';
 import { getDeletedSubjectKeys, filterDeletedSubjects } from './deletedSubjects';
 import qrCodeUrl from '../assets/images/asd11.jpg';
@@ -3685,6 +3685,9 @@ export async function exportStudentSemesterGradesCertificatePdf(
     const failedSubjectNames: string[] = [];
 
     for (const subj of addedSubjects) {
+      if (isStudentExemptFromSubject(studentData, subj.key)) {
+        continue;
+      }
       const subjMax = isMiddleStage && isSecondSem
         ? getMiddleActualMax(subj)
         : (isSec2 && isSecondSem
@@ -3856,6 +3859,9 @@ export async function exportStudentSemesterGradesCertificatePdf(
 
     if (isSecondSem) {
       for (const subj of nonAddedSubjects) {
+        if (isStudentExemptFromSubject(studentData, subj.key)) {
+          continue;
+        }
         const item1 = studentData.detailedAssessments?.['first']?.[subj.key] || (studentData.detailedAssessments as any)?.['الفصل الدراسي الأول']?.[subj.key];
         const w1Val = studentData.writtenExams?.['first']?.[subj.key] ?? (studentData.writtenExams as any)?.['الفصل الدراسي الأول']?.[subj.key] ?? '';
         const item2 = studentData.detailedAssessments?.['second']?.[subj.key] || (studentData.detailedAssessments as any)?.['الفصل الدراسي الثانى']?.[subj.key];
@@ -3894,6 +3900,9 @@ export async function exportStudentSemesterGradesCertificatePdf(
       }
     } else {
       for (const subj of nonAddedSubjects) {
+        if (isStudentExemptFromSubject(studentData, subj.key)) {
+          continue;
+        }
         const item1 = studentData.detailedAssessments?.['first']?.[subj.key] || (studentData.detailedAssessments as any)?.['الفصل الدراسي الأول']?.[subj.key];
         const w1Val = studentData.writtenExams?.['first']?.[subj.key] ?? (studentData.writtenExams as any)?.['الفصل الدراسي الأول']?.[subj.key] ?? '';
         let s = 0;
@@ -5290,17 +5299,19 @@ export async function exportStudentSemesterGradesCertificatePdf(
         subjectName = rawLabel.length > 25 ? rawLabel.slice(0, 25) : rawLabel;
       }
 
+      const isExemptSubj = isStudentExemptFromSubject(student, subj.key);
+
       // احتساب الشروط للدائرة الحمراء وفق توجيهات المستخدم:
       // 1. فى الفصل الدراسي الاول: حقل المجموع المواد الاقل من 50 %
       const parsedTotalSem1 = parseNumOrZero(totalSem1Str);
-      const isSem1TotalFail = (
+      const isSem1TotalFail = !isExemptSubj && (
         (parsedTotalSem1.hasVal && !parsedTotalSem1.isAbsent && subjMax > 0 && ((parsedTotalSem1.num / subjMax) * 100 < 50 || (isReligion && (parsedTotalSem1.num / subjMax) * 100 < 70))) ||
         parsedTotalSem1.isAbsent
       );
 
       // 2. فى الفصل الدراسي الثانى: حقل الدرجة الفعلية المواد الاقل من 50 %
       const parsedActual = parseNumOrZero(actualGradeStr);
-      const isActualFail = (
+      const isActualFail = !isExemptSubj && (
         (parsedActual.hasVal && !parsedActual.isAbsent && effectiveActualMax > 0 && ((parsedActual.num / effectiveActualMax) * 100 < 50 || (isReligion && (parsedActual.num / effectiveActualMax) * 100 < 70))) ||
         parsedActual.isAbsent
       );
@@ -5315,10 +5326,20 @@ export async function exportStudentSemesterGradesCertificatePdf(
         : rawMinW;
 
       const parsedWritten2 = parseNumOrZero(writtenSem2);
-      const isWritten2Fail = !noWritten && (
+      const isWritten2Fail = !isExemptSubj && !noWritten && (
         (parsedWritten2.hasVal && !parsedWritten2.isAbsent && maxWrittenVal > 0 && (parsedWritten2.num / maxWrittenVal) * 100 < minWrittenPass) ||
         parsedWritten2.isAbsent
       );
+
+      const dCell = (val: any, fallbackNoWritten = false) =>
+        isExemptSubj ? 'معفى' : fallbackNoWritten ? '-' : formatCellNum(val);
+      const dSem1Raw = (val: any, fallbackNoWritten = false) =>
+        isExemptSubj ? 'معفى' : fallbackNoWritten ? '-' : String(val || '');
+      const dTotal1 = isExemptSubj ? 'معفى' : totalSem1Str;
+      const dTotal2 = isExemptSubj ? 'معفى' : totalSem2Str;
+      const dActual = isExemptSubj ? 'معفى' : actualGradeStr;
+      const dPct = isExemptSubj ? '-' : pctStr ? `${pctStr}%` : '';
+      const dEval = isExemptSubj ? 'معفى' : evalLabel;
 
       if (isSecondSemNonKg) {
         if (isSecondary2Modern) {
@@ -5327,31 +5348,31 @@ export async function exportStudentSemesterGradesCertificatePdf(
             // عمود فارغ بعد حقل اسم المواد بعرض 0.2 سم (12 px)
             { text: '', width: spacer1Width, isSpacer: true, bg: '#ffffff' },
             // التقييم الأسبوعي
-            { text: noWritten ? '-' : formatCellNum(weeklySem1), width: 72, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
-            { text: noWritten ? '-' : formatCellNum(weeklySem2), width: 72, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+            { text: dCell(weeklySem1, noWritten), width: 72, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+            { text: dCell(weeklySem2, noWritten), width: 72, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
             // المشروع البحثي
-            { text: noWritten ? '-' : formatCellNum(researchSem1), width: 72, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
-            { text: noWritten ? '-' : formatCellNum(researchSem2), width: 72, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+            { text: dCell(researchSem1, noWritten), width: 72, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+            { text: dCell(researchSem2, noWritten), width: 72, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
             // الحصة والواجبات
-            { text: noWritten ? '-' : formatCellNum(homeworkSem1), width: 78, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
-            { text: noWritten ? '-' : formatCellNum(homeworkSem2), width: 78, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+            { text: dCell(homeworkSem1, noWritten), width: 78, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+            { text: dCell(homeworkSem2, noWritten), width: 78, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
             // السلوك والمواظبة
-            { text: noWritten ? '-' : formatCellNum(behaviorSem1), width: 68, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
-            { text: noWritten ? '-' : formatCellNum(behaviorSem2), width: 68, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+            { text: dCell(behaviorSem1, noWritten), width: 68, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+            { text: dCell(behaviorSem2, noWritten), width: 68, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
             // الاختبار الاول
-            { text: (noWritten || noTests) ? '-' : formatCellNum(exam1Sem1), width: 72, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
-            { text: (noWritten || noTests) ? '-' : formatCellNum(exam1Sem2), width: 72, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+            { text: dCell(exam1Sem1, noWritten || noTests), width: 72, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+            { text: dCell(exam1Sem2, noWritten || noTests), width: 72, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
             // الاختبار الثانى
-            { text: (noWritten || noTests) ? '-' : formatCellNum(exam2Sem1), width: 72, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
-            { text: (noWritten || noTests) ? '-' : formatCellNum(exam2Sem2), width: 72, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+            { text: dCell(exam2Sem1, noWritten || noTests), width: 72, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+            { text: dCell(exam2Sem2, noWritten || noTests), width: 72, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
             // عمود فارغ قبل حقل المجموع بعرض 0.2 سم (12 px)
             { text: '', width: spacer2Width, isSpacer: true, bg: '#ffffff' },
             // المجموع
-            { text: totalSem1Str, width: 78, fontSize: 17, isBold: true, bg: cellBg, textColor: cellTextColor },
-            { text: totalSem2Str, width: 78, fontSize: 17, isBold: true, bg: cellBg, textColor: cellTextColor },
+            { text: dTotal1, width: 78, fontSize: 17, isBold: true, bg: cellBg, textColor: cellTextColor },
+            { text: dTotal2, width: 78, fontSize: 17, isBold: true, bg: cellBg, textColor: cellTextColor },
             // درجة الطالب
             {
-              text: actualGradeStr,
+              text: dActual,
               width: 124,
               fontSize: 17,
               isBold: true,
@@ -5360,9 +5381,9 @@ export async function exportStudentSemesterGradesCertificatePdf(
               hasRedCircle: isActualFail,
             },
             // النسبة المئوية (%) (عرض 76 px)
-            { text: pctStr ? `${pctStr}%` : '', width: 76, fontSize: 16.5, isBold: true, bg: cellBg, textColor: cellTextColor },
+            { text: dPct, width: 76, fontSize: 16.5, isBold: true, bg: cellBg, textColor: cellTextColor },
             // التقدير (عرض 130 px)
-            { text: evalLabel, width: 130, fontSize: 17, isBold: true, bg: cellBg, textColor: cellTextColor },
+            { text: dEval, width: 130, fontSize: 17, isBold: true, bg: cellBg, textColor: cellTextColor },
           ];
         }
 
@@ -5373,34 +5394,34 @@ export async function exportStudentSemesterGradesCertificatePdf(
             // عمود فارغ بعد حقل اسم المواد بعرض 0.2 سم (12 px)
             { text: '', width: spacer1Width, isSpacer: true, bg: '#ffffff' },
             // كراسة الواجب
-            { text: (noWritten || isMiddleOrSecHomeschool) ? '-' : formatCellNum(homeworkSem1), width: 68, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
-            { text: (noWritten || isMiddleOrSecHomeschool) ? '-' : formatCellNum(homeworkSem2), width: 68, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+            { text: dCell(homeworkSem1, noWritten || isMiddleOrSecHomeschool), width: 68, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+            { text: dCell(homeworkSem2, noWritten || isMiddleOrSecHomeschool), width: 68, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
             // التقييم الأسبوعى
-            { text: (noWritten || isMiddleOrSecHomeschool) ? '-' : formatCellNum(weeklySem1), width: 78, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
-            { text: (noWritten || isMiddleOrSecHomeschool) ? '-' : formatCellNum(weeklySem2), width: 78, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+            { text: dCell(weeklySem1, noWritten || isMiddleOrSecHomeschool), width: 78, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+            { text: dCell(weeklySem2, noWritten || isMiddleOrSecHomeschool), width: 78, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
             // السلوك والمواظبة (موسع)
-            { text: (noWritten || isMiddleOrSecHomeschool) ? '-' : formatCellNum(behaviorSem1), width: 82, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
-            { text: (noWritten || isMiddleOrSecHomeschool) ? '-' : formatCellNum(behaviorSem2), width: 82, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+            { text: dCell(behaviorSem1, noWritten || isMiddleOrSecHomeschool), width: 82, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+            { text: dCell(behaviorSem2, noWritten || isMiddleOrSecHomeschool), width: 82, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
             // الاختبار الاول
-            { text: (noWritten || noTests || isMiddleOrSecHomeschool) ? '-' : formatCellNum(exam1Sem1), width: 70, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
-            { text: (noWritten || noTests || isMiddleOrSecHomeschool) ? '-' : formatCellNum(exam1Sem2), width: 70, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+            { text: dCell(exam1Sem1, noWritten || noTests || isMiddleOrSecHomeschool), width: 70, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+            { text: dCell(exam1Sem2, noWritten || noTests || isMiddleOrSecHomeschool), width: 70, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
             // الاختبار الثانى
-            { text: (noWritten || noTests || isMiddleOrSecHomeschool) ? '-' : formatCellNum(exam2Sem1), width: 70, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
-            { text: (noWritten || noTests || isMiddleOrSecHomeschool) ? '-' : formatCellNum(exam2Sem2), width: 70, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+            { text: dCell(exam2Sem1, noWritten || noTests || isMiddleOrSecHomeschool), width: 70, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+            { text: dCell(exam2Sem2, noWritten || noTests || isMiddleOrSecHomeschool), width: 70, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
             // الامتحان التحريرى
-            { text: noWritten ? '-' : formatCellNum(writtenSem1), width: 74, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
-            { text: noWritten ? '-' : formatCellNum(writtenSem2), width: 74, fontSize: 16.5, bg: cellBg, textColor: cellTextColor, hasRedCircle: isWritten2Fail },
+            { text: dCell(writtenSem1, noWritten), width: 74, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+            { text: dCell(writtenSem2, noWritten), width: 74, fontSize: 16.5, bg: cellBg, textColor: cellTextColor, hasRedCircle: isWritten2Fail },
             // عمود فارغ قبل حقل المجموع بعرض 0.2 سم (12 px)
             { text: '', width: spacer2Width, isSpacer: true, bg: '#ffffff' },
             // المجموع
-            { text: totalSem1Str, width: 75, fontSize: 17, isBold: true, bg: cellBg, textColor: cellTextColor },
-            { text: totalSem2Str, width: 75, fontSize: 17, isBold: true, bg: cellBg, textColor: cellTextColor },
+            { text: dTotal1, width: 75, fontSize: 17, isBold: true, bg: cellBg, textColor: cellTextColor },
+            { text: dTotal2, width: 75, fontSize: 17, isBold: true, bg: cellBg, textColor: cellTextColor },
             // درجة الطالب / الدرجة الفعلية (فى المرحلة الإعدادية والثانوية الصف الثاني: قسمة خلايا الحقل إلى خليتين: الأولى درجة الطالب، والثانية الدرجة الفعلية للمادة)
             ...(isMiddleStage || isSec2
               ? [
                   // الخلية الأولى: درجة الطالب (مثال 73.6)
                   {
-                    text: actualGradeStr,
+                    text: dActual,
                     width: 60,
                     fontSize: 17,
                     isBold: true,
@@ -5420,7 +5441,7 @@ export async function exportStudentSemesterGradesCertificatePdf(
                 ]
               : [
                   {
-                    text: actualGradeStr,
+                    text: dActual,
                     width: 120,
                     fontSize: 18,
                     isBold: true,
@@ -5430,9 +5451,9 @@ export async function exportStudentSemesterGradesCertificatePdf(
                   },
                 ]),
             // النسبة المئوية (%) (عرض 68 px مع دمج العنوان)
-            { text: pctStr ? `${pctStr}%` : '', width: 68, fontSize: 16.5, isBold: true, bg: cellBg, textColor: cellTextColor },
+            { text: dPct, width: 68, fontSize: 16.5, isBold: true, bg: cellBg, textColor: cellTextColor },
             // التقدير (عرض 120 px مع دمج الهيدر)
-            { text: evalLabel, width: 120, fontSize: 17, isBold: true, bg: cellBg, textColor: cellTextColor },
+            { text: dEval, width: 120, fontSize: 17, isBold: true, bg: cellBg, textColor: cellTextColor },
           ];
         }
 
@@ -5442,37 +5463,37 @@ export async function exportStudentSemesterGradesCertificatePdf(
           // عمود فارغ بعد حقل اسم المواد بعرض 0.2 سم (12 px)
           { text: '', width: spacer1Width, isSpacer: true, bg: '#ffffff' },
           // كراسة الحصة
-          { text: noWritten ? '-' : formatCellNum(notebookSem1), width: 58, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
-          { text: noWritten ? '-' : formatCellNum(notebookSem2), width: 58, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+          { text: dCell(notebookSem1, noWritten), width: 58, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+          { text: dCell(notebookSem2, noWritten), width: 58, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
           // كراسة الواجب
-          { text: noWritten ? '-' : formatCellNum(homeworkSem1), width: 58, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
-          { text: noWritten ? '-' : formatCellNum(homeworkSem2), width: 58, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+          { text: dCell(homeworkSem1, noWritten), width: 58, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+          { text: dCell(homeworkSem2, noWritten), width: 58, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
           // التقييم الأسبوعى
-          { text: noWritten ? '-' : formatCellNum(weeklySem1), width: 68, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
-          { text: noWritten ? '-' : formatCellNum(weeklySem2), width: 68, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+          { text: dCell(weeklySem1, noWritten), width: 68, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+          { text: dCell(weeklySem2, noWritten), width: 68, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
           // السلوك والمواظبة (موسع)
-          { text: noWritten ? '-' : formatCellNum(behaviorSem1), width: 75, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
-          { text: noWritten ? '-' : formatCellNum(behaviorSem2), width: 75, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+          { text: dCell(behaviorSem1, noWritten), width: 75, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+          { text: dCell(behaviorSem2, noWritten), width: 75, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
           // الاختبار الاول
-          { text: (noWritten || noTests) ? '-' : formatCellNum(exam1Sem1), width: 64, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
-          { text: (noWritten || noTests) ? '-' : formatCellNum(exam1Sem2), width: 64, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+          { text: dCell(exam1Sem1, noWritten || noTests), width: 64, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+          { text: dCell(exam1Sem2, noWritten || noTests), width: 64, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
           // الاختبار الثانى
-          { text: (noWritten || noTests) ? '-' : formatCellNum(exam2Sem1), width: 64, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
-          { text: (noWritten || noTests) ? '-' : formatCellNum(exam2Sem2), width: 64, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+          { text: dCell(exam2Sem1, noWritten || noTests), width: 64, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+          { text: dCell(exam2Sem2, noWritten || noTests), width: 64, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
           // الامتحان التحريرى
-          { text: noWritten ? '-' : formatCellNum(writtenSem1), width: 68, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
-          { text: noWritten ? '-' : formatCellNum(writtenSem2), width: 68, fontSize: 16.5, bg: cellBg, textColor: cellTextColor, hasRedCircle: isWritten2Fail },
+          { text: dCell(writtenSem1, noWritten), width: 68, fontSize: 16.5, bg: cellBg, textColor: cellTextColor },
+          { text: dCell(writtenSem2, noWritten), width: 68, fontSize: 16.5, bg: cellBg, textColor: cellTextColor, hasRedCircle: isWritten2Fail },
           // عمود فارغ قبل حقل المجموع بعرض 0.2 سم (12 px)
           { text: '', width: spacer2Width, isSpacer: true, bg: '#ffffff' },
           // المجموع
-          { text: totalSem1Str, width: 72, fontSize: 17, isBold: true, bg: cellBg, textColor: cellTextColor },
-          { text: totalSem2Str, width: 72, fontSize: 17, isBold: true, bg: cellBg, textColor: cellTextColor },
+          { text: dTotal1, width: 72, fontSize: 17, isBold: true, bg: cellBg, textColor: cellTextColor },
+          { text: dTotal2, width: 72, fontSize: 17, isBold: true, bg: cellBg, textColor: cellTextColor },
           // الدرجة الفعلية
-          { text: actualGradeStr, width: 120, fontSize: 18, isBold: true, bg: cellBg, textColor: cellTextColor, hasRedCircle: isActualFail },
+          { text: dActual, width: 120, fontSize: 18, isBold: true, bg: cellBg, textColor: cellTextColor, hasRedCircle: isActualFail },
           // النسبة المئوية (%) (عرض 68 px مع دمج العنوان)
-          { text: pctStr ? `${pctStr}%` : '', width: 68, fontSize: 16.5, isBold: true, bg: cellBg, textColor: cellTextColor },
+          { text: dPct, width: 68, fontSize: 16.5, isBold: true, bg: cellBg, textColor: cellTextColor },
           // التقدير (عرض 120 px مع دمج الهيدر)
-          { text: evalLabel, width: 120, fontSize: 17, isBold: true, bg: cellBg, textColor: cellTextColor },
+          { text: dEval, width: 120, fontSize: 17, isBold: true, bg: cellBg, textColor: cellTextColor },
         ];
       }
 
@@ -5482,16 +5503,16 @@ export async function exportStudentSemesterGradesCertificatePdf(
           { text: subjectName, width: 266, fontSize: 18, bg: cellBg, textColor: cellTextColor },
           // عمود فارغ بعد حقل اسم المواد بعرض 0.2 سم (12 px)
           { text: '', width: spacer1Width, isSpacer: true, bg: '#ffffff' },
-          { text: noWritten ? '-' : (String(weeklySem1) || ''), width: 150, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
-          { text: noWritten ? '-' : (String(researchSem1) || ''), width: 150, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
-          { text: noWritten ? '-' : (String(homeworkSem1) || ''), width: 175, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
-          { text: noWritten ? '-' : (String(behaviorSem1) || ''), width: 140, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
-          { text: (noWritten || noTests) ? '-' : (String(exam1Sem1) || ''), width: 150, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
-          { text: (noWritten || noTests) ? '-' : (String(exam2Sem1) || ''), width: 150, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
+          { text: dSem1Raw(weeklySem1, noWritten), width: 150, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
+          { text: dSem1Raw(researchSem1, noWritten), width: 150, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
+          { text: dSem1Raw(homeworkSem1, noWritten), width: 175, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
+          { text: dSem1Raw(behaviorSem1, noWritten), width: 140, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
+          { text: dSem1Raw(exam1Sem1, noWritten || noTests), width: 150, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
+          { text: dSem1Raw(exam2Sem1, noWritten || noTests), width: 150, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
           // عمود فارغ قبل حقل المجموع بعرض 0.2 سم (12 px)
           { text: '', width: spacer2Width, isSpacer: true, bg: '#ffffff' },
-          { text: totalSem1Str, width: 175, fontSize: 20, isBold: true, bg: cellBg, textColor: cellTextColor, hasRedCircle: isSem1TotalFail },
-          { text: evalLabel, width: 178, fontSize: 18, isBold: true, bg: cellBg, textColor: cellTextColor },
+          { text: dTotal1, width: 175, fontSize: 20, isBold: true, bg: cellBg, textColor: cellTextColor, hasRedCircle: isSem1TotalFail },
+          { text: dEval, width: 178, fontSize: 18, isBold: true, bg: cellBg, textColor: cellTextColor },
         ];
       }
 
@@ -5500,16 +5521,16 @@ export async function exportStudentSemesterGradesCertificatePdf(
           { text: subjectName, width: 266, fontSize: 18, bg: cellBg, textColor: cellTextColor },
           // عمود فارغ بعد حقل اسم المواد بعرض 0.2 سم (12 px)
           { text: '', width: spacer1Width, isSpacer: true, bg: '#ffffff' },
-          { text: (noWritten || isMiddleOrSecHomeschool) ? '-' : (String(homeworkSem1) || (isMiddleOrSecHomeschool ? '-' : '')), width: 165, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
-          { text: (noWritten || isMiddleOrSecHomeschool) ? '-' : (String(weeklySem1) || (isMiddleOrSecHomeschool ? '-' : '')), width: 175, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
-          { text: (noWritten || isMiddleOrSecHomeschool) ? '-' : (String(behaviorSem1) || (isMiddleOrSecHomeschool ? '-' : '')), width: 165, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
-          { text: (noWritten || noTests || isMiddleOrSecHomeschool) ? '-' : (String(exam1Sem1) || (isMiddleOrSecHomeschool ? '-' : '')), width: 175, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
-          { text: (noWritten || noTests || isMiddleOrSecHomeschool) ? '-' : (String(exam2Sem1) || (isMiddleOrSecHomeschool ? '-' : '')), width: 169, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
-          { text: noWritten ? '-' : String(writtenSem1), width: 179, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
+          { text: dSem1Raw(homeworkSem1, noWritten || isMiddleOrSecHomeschool), width: 165, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
+          { text: dSem1Raw(weeklySem1, noWritten || isMiddleOrSecHomeschool), width: 175, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
+          { text: dSem1Raw(behaviorSem1, noWritten || isMiddleOrSecHomeschool), width: 165, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
+          { text: dSem1Raw(exam1Sem1, noWritten || noTests || isMiddleOrSecHomeschool), width: 175, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
+          { text: dSem1Raw(exam2Sem1, noWritten || noTests || isMiddleOrSecHomeschool), width: 169, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
+          { text: dSem1Raw(writtenSem1, noWritten), width: 179, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
           // عمود فارغ قبل حقل المجموع بعرض 0.2 سم (12 px)
           { text: '', width: spacer2Width, isSpacer: true, bg: '#ffffff' },
-          { text: totalSem1Str, width: 170, fontSize: 20, isBold: true, bg: cellBg, textColor: cellTextColor, hasRedCircle: isSem1TotalFail },
-          { text: evalLabel, width: 170, fontSize: 18, isBold: true, bg: cellBg, textColor: cellTextColor },
+          { text: dTotal1, width: 170, fontSize: 20, isBold: true, bg: cellBg, textColor: cellTextColor, hasRedCircle: isSem1TotalFail },
+          { text: dEval, width: 170, fontSize: 18, isBold: true, bg: cellBg, textColor: cellTextColor },
         ];
       }
 
@@ -5517,17 +5538,17 @@ export async function exportStudentSemesterGradesCertificatePdf(
         { text: subjectName, width: 226, fontSize: 18, bg: cellBg, textColor: cellTextColor },
         // عمود فارغ بعد حقل اسم المواد بعرض 0.2 سم (12 px)
         { text: '', width: spacer1Width, isSpacer: true, bg: '#ffffff' },
-        { text: noWritten ? '-' : String(notebookSem1), width: 135, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
-        { text: noWritten ? '-' : String(homeworkSem1), width: 135, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
-        { text: noWritten ? '-' : String(weeklySem1), width: 165, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
-        { text: noWritten ? '-' : String(behaviorSem1), width: 159, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
-        { text: (noWritten || noTests) ? '-' : String(exam1Sem1), width: 160, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
-        { text: (noWritten || noTests) ? '-' : String(exam2Sem1), width: 160, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
-        { text: noWritten ? '-' : String(writtenSem1), width: 164, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
+        { text: dSem1Raw(notebookSem1, noWritten), width: 135, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
+        { text: dSem1Raw(homeworkSem1, noWritten), width: 135, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
+        { text: dSem1Raw(weeklySem1, noWritten), width: 165, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
+        { text: dSem1Raw(behaviorSem1, noWritten), width: 159, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
+        { text: dSem1Raw(exam1Sem1, noWritten || noTests), width: 160, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
+        { text: dSem1Raw(exam2Sem1, noWritten || noTests), width: 160, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
+        { text: dSem1Raw(writtenSem1, noWritten), width: 164, fontSize: 18.5, bg: cellBg, textColor: cellTextColor },
         // عمود فارغ قبل حقل المجموع بعرض 0.2 سم (12 px)
         { text: '', width: spacer2Width, isSpacer: true, bg: '#ffffff' },
-        { text: totalSem1Str, width: 160, fontSize: 20, isBold: true, bg: cellBg, textColor: cellTextColor, hasRedCircle: isSem1TotalFail },
-        { text: evalLabel, width: 170, fontSize: 18, isBold: true, bg: cellBg, textColor: cellTextColor },
+        { text: dTotal1, width: 160, fontSize: 20, isBold: true, bg: cellBg, textColor: cellTextColor, hasRedCircle: isSem1TotalFail },
+        { text: dEval, width: 170, fontSize: 18, isBold: true, bg: cellBg, textColor: cellTextColor },
       ];
     };
 
@@ -7050,6 +7071,9 @@ export async function exportStudentSuccessStatementPdf(
     };
 
     const computeSubjectGradeString = (col: any): string => {
+      if (isStudentExemptFromSubject(student, col.key)) {
+        return 'معفى';
+      }
       const boost = mercyBoosts[col.key];
       if (boost) {
         return formatStatementNum(boost.boostedActualGrade);
@@ -7121,7 +7145,7 @@ export async function exportStudentSuccessStatementPdf(
       if (isTotalCol) return;
 
       const gradeVal = getStudentGradeVal(col);
-      if (gradeVal === '' || gradeVal === '-') return;
+      if (gradeVal === '' || gradeVal === '-' || gradeVal === 'معفى') return;
       hasAnyRecordedSubjectGrade = true;
 
       if (mercyBoosts[col.key]) return;
@@ -7214,11 +7238,24 @@ export async function exportStudentSuccessStatementPdf(
       ctx.fillStyle = '#000000';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const maxVal = col.maxScore ?? col.max ?? '80';
+      const exemptAddedDeduction = isTotalCol
+        ? cols.reduce((acc, c) => {
+            if (!c.isTotal && c.key !== 'total' && c.isAdded !== false && isStudentExemptFromSubject(student, c.key)) {
+              return acc + Number(c.maxScore ?? c.max ?? 0);
+            }
+            return acc;
+          }, 0)
+        : 0;
+      const rawMaxVal = col.maxScore ?? col.max ?? '80';
+      const maxVal = isTotalCol && exemptAddedDeduction > 0
+        ? Math.max(0, Number(rawMaxVal) - exemptAddedDeduction)
+        : rawMaxVal;
       ctx.fillText(String(maxVal), cCenter, r2Y + subHeaderH1 / 2);
 
       // Row 3: النهاية الصغرى
-      const minVal = col.minScore ?? Math.round(Number(maxVal) / 2);
+      const minVal = isTotalCol && exemptAddedDeduction > 0
+        ? Math.round(Number(maxVal) / 2)
+        : (col.minScore ?? Math.round(Number(maxVal) / 2));
       ctx.fillText(String(minVal), cCenter, r3Y + subHeaderH2 / 2);
 
       // Row 4: درجة الطالب / الطالبة

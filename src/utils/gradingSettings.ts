@@ -181,6 +181,14 @@ export function formatToOneDecimal(val: number | string | undefined | null): str
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
 }
 
+export const isStudentExemptFromSubject = (
+  student: StudentData | undefined,
+  subjectKey: string
+): boolean => {
+  if (!student || !subjectKey) return false;
+  return student.selectedBranches?.[subjectKey]?.trim() === 'معفى';
+};
+
 export const getPrimaryStudentMercyBoosts = (
   student: StudentData | undefined,
   stage: string,
@@ -236,14 +244,15 @@ export const getPrimaryStudentMercyBoosts = (
     return isNaN(num) ? 0 : num;
   };
 
-  const writtenCols = customCols.filter((c) => {
+  const activeCols = customCols.filter((c) => !isStudentExemptFromSubject(student, c.key));
+  const writtenCols = activeCols.filter((c) => {
     const ovr = defaultSubjectsOverrides?.[c.key];
     return (ovr?.hasWrittenExam !== undefined ? ovr.hasWrittenExam : c.hasWrittenExam) !== false;
   });
   const hasAnyWrittenCols = writtenCols.length > 0;
 
-  const isAssess1Complete = isMiddleHomeschool || (customCols.length > 0 && customCols.every((c) => isRecorded(assess1, c.key)));
-  const isAssess2Complete = isMiddleHomeschool || (customCols.length > 0 && customCols.every((c) => isRecorded(assess2, c.key)));
+  const isAssess1Complete = isMiddleHomeschool || (activeCols.length > 0 && activeCols.every((c) => isRecorded(assess1, c.key)));
+  const isAssess2Complete = isMiddleHomeschool || (activeCols.length > 0 && activeCols.every((c) => isRecorded(assess2, c.key)));
   const isWritten1Complete = !hasAnyWrittenCols || writtenCols.every((c) => isRecorded(written1, c.key));
   const isWritten2Complete = !hasAnyWrittenCols || writtenCols.every((c) => isRecorded(written2, c.key));
 
@@ -271,7 +280,7 @@ export const getPrimaryStudentMercyBoosts = (
   let totalFailedSubjects = 0;
   const candidates: SubjectMercyBoost[] = [];
 
-  customCols.forEach((c) => {
+  activeCols.forEach((c) => {
     const ovr = defaultSubjectsOverrides?.[c.key];
     const isReligion = c.key === 'religion' || Boolean(c.label && c.label.includes('دين'));
     const hasWritten = (ovr?.hasWrittenExam !== undefined ? ovr.hasWrittenExam : c.hasWrittenExam) !== false;

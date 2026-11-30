@@ -1,6 +1,6 @@
 import { StudentData, ExamScheduleItem } from '../types';
 import { applyEntityTerms, isInternationalSchool, isTechnicalEducationSchool } from '../i18n';
-import { getGradingSettings, getPrimaryStudentMercyBoosts, roundToOneDecimal, formatToOneDecimal } from './gradingSettings';
+import { getGradingSettings, getPrimaryStudentMercyBoosts, roundToOneDecimal, formatToOneDecimal, isStudentExemptFromSubject } from './gradingSettings';
 import { getStoredSubjectEn } from './subjectLanguage';
 import { sortStudents, SortCriterion } from './studentSorting';
 import { getActiveFooterTagline } from './adFilter';
@@ -2048,15 +2048,10 @@ export function getSubjectsConfigForStageGrade(stage?: string, selectedGrade?: s
   } catch {}
 
   customCols = customCols.map((c: any) => {
-    if (c.key.includes('elective') || c.label?.includes('اختيارية') || c.label?.includes('الإختيارية')) {
+    if (c.key === 'elective_physics_math' && !c.label) {
       return { ...c, label: 'المادة الإختيارية' };
     }
     return c;
-  });
-  Object.keys(defaultSubjectsOverrides).forEach((k) => {
-    if (k.includes('elective') || defaultSubjectsOverrides[k].label?.includes('اختيارية') || defaultSubjectsOverrides[k].label?.includes('الإختيارية')) {
-      defaultSubjectsOverrides[k] = { ...defaultSubjectsOverrides[k], label: 'المادة الإختيارية' };
-    }
   });
 
   customCols = filterDeletedSubjects(customCols, stage, selectedGrade);
@@ -2224,7 +2219,21 @@ export function evaluateStudentSemesterSummary(
       }
     : {};
 
-  const totalMax = isSec2Modern ? 400 : customCols.reduce((sum, c) => {
+  const activeCols = customCols.filter((c) => !isStudentExemptFromSubject(student, c.key));
+
+  const totalMax = isSec2Modern
+    ? Math.max(
+        0,
+        400 -
+          customCols.reduce((subSum, c) => {
+            if (!isStudentExemptFromSubject(student, c.key)) return subSum;
+            const ovr = defaultSubjectsOverrides?.[c.key];
+            const isAdded =
+              ovr?.isAddedToTotal !== undefined ? ovr.isAddedToTotal : c.isAddedToTotal !== false;
+            return isAdded ? subSum + 100 : subSum;
+          }, 0)
+      )
+    : activeCols.reduce((sum, c) => {
     const ovr = defaultSubjectsOverrides?.[c.key];
     const isAdded =
       ovr?.isAddedToTotal !== undefined ? ovr.isAddedToTotal : c.isAddedToTotal !== false;
@@ -2351,7 +2360,7 @@ export function evaluateStudentSemesterSummary(
 
     let semTotal = 0;
     let hasValue = false;
-    const targetSubjects = customCols.filter((c) => {
+    const targetSubjects = activeCols.filter((c) => {
       const ovr = defaultSubjectsOverrides?.[c.key];
       const isAdded =
         ovr?.isAddedToTotal !== undefined ? ovr.isAddedToTotal : c.isAddedToTotal !== false;
@@ -2410,7 +2419,7 @@ export function evaluateStudentSemesterSummary(
       if (!assess1 && student.assessments) assess1 = student.assessments['الفصل الدراسي الأول'];
       if (!written1 && student.writtenExams) written1 = student.writtenExams['الفصل الدراسي الأول'];
 
-      customCols.forEach((c) => {
+      activeCols.forEach((c) => {
         const ovr = defaultSubjectsOverrides?.[c.key];
         const isAdded =
           ovr?.isAddedToTotal !== undefined ? ovr.isAddedToTotal : c.isAddedToTotal !== false;
@@ -2534,7 +2543,7 @@ export function evaluateStudentSemesterSummary(
 
   if (isKindergarten) {
     if (targetSem === 'first') {
-      const isSem1Complete = customCols.every((c) => isRecorded(assess1, c.key));
+      const isSem1Complete = activeCols.every((c) => isRecorded(assess1, c.key));
       if (!isSem1Complete) {
         return {
           status: 'incomplete',
@@ -2547,7 +2556,7 @@ export function evaluateStudentSemesterSummary(
           failedSubjects: '-',
         };
       }
-      customCols.forEach((c) => {
+      activeCols.forEach((c) => {
         const ovr = defaultSubjectsOverrides?.[c.key];
         const label = ovr?.label || c.label;
         const maxVal =
@@ -2584,8 +2593,8 @@ export function evaluateStudentSemesterSummary(
         failedSubjects: isFail ? failedSubjectNames.join(' - ') : '-',
       };
     } else {
-      const isSem1Complete = customCols.every((c) => isRecorded(assess1, c.key));
-      const isSem2Complete = customCols.every((c) => isRecorded(assess2, c.key));
+      const isSem1Complete = activeCols.every((c) => isRecorded(assess1, c.key));
+      const isSem2Complete = activeCols.every((c) => isRecorded(assess2, c.key));
       if (!isSem1Complete || !isSem2Complete) {
         return {
           status: 'incomplete',
@@ -2598,7 +2607,7 @@ export function evaluateStudentSemesterSummary(
           failedSubjects: '-',
         };
       }
-      customCols.forEach((c) => {
+      activeCols.forEach((c) => {
         const ovr = defaultSubjectsOverrides?.[c.key];
         const label = ovr?.label || c.label;
         const maxVal =
@@ -2641,14 +2650,14 @@ export function evaluateStudentSemesterSummary(
     }
   }
 
-  const writtenCols = customCols.filter((c) => {
+  const writtenCols = activeCols.filter((c) => {
     const ovr = defaultSubjectsOverrides?.[c.key];
     return (ovr?.hasWrittenExam !== undefined ? ovr.hasWrittenExam : c.hasWrittenExam) !== false;
   });
   const hasAnyWrittenCols = writtenCols.length > 0;
 
   if (targetSem === 'first') {
-    const isAssess1Complete = isMiddleHomeschool || customCols.every((c) => isRecorded(assess1, c.key));
+    const isAssess1Complete = isMiddleHomeschool || activeCols.every((c) => isRecorded(assess1, c.key));
     const isWritten1Complete =
       !hasAnyWrittenCols || writtenCols.every((c) => isRecorded(written1, c.key));
     if (!isAssess1Complete || !isWritten1Complete) {
@@ -2664,7 +2673,7 @@ export function evaluateStudentSemesterSummary(
       };
     }
 
-    customCols.forEach((c) => {
+    activeCols.forEach((c) => {
       const ovr = defaultSubjectsOverrides?.[c.key];
       const label = ovr?.label || c.label;
       const isReligion = c.key === 'religion' || Boolean(label && label.includes('دين'));
@@ -2750,8 +2759,8 @@ export function evaluateStudentSemesterSummary(
       failedSubjects: isFail ? failedSubjectNames.join(' - ') : '-',
     };
   } else {
-    const isAssess1Complete = isMiddleHomeschool || customCols.every((c) => isRecorded(assess1, c.key));
-    const isAssess2Complete = isMiddleHomeschool || customCols.every((c) => isRecorded(assess2, c.key));
+    const isAssess1Complete = isMiddleHomeschool || activeCols.every((c) => isRecorded(assess1, c.key));
+    const isAssess2Complete = isMiddleHomeschool || activeCols.every((c) => isRecorded(assess2, c.key));
     const isWritten1Complete =
       !hasAnyWrittenCols || writtenCols.every((c) => isRecorded(written1, c.key));
     const isWritten2Complete =
@@ -2769,7 +2778,7 @@ export function evaluateStudentSemesterSummary(
       };
     }
 
-    customCols.forEach((c) => {
+    activeCols.forEach((c) => {
       if (mercyBoosts[c.key]) return;
       const ovr = defaultSubjectsOverrides?.[c.key];
       const label = ovr?.label || c.label;
@@ -2962,6 +2971,19 @@ function evaluateStudentSingleSubjectSummary(
       addedTotal: null,
       nonAddedTotal: 0,
       failedCount: '-',
+      failedSubjects: '-',
+    };
+  }
+
+  if (isStudentExemptFromSubject(student, targetCol.key)) {
+    return {
+      status: 'incomplete',
+      finalResult: 'معفى',
+      evaluation: 'معفى',
+      percentage: '-',
+      addedTotal: null,
+      nonAddedTotal: 0,
+      failedCount: '0',
       failedSubjects: '-',
     };
   }
@@ -3276,6 +3298,7 @@ function evaluateStudentSingleSubjectSummary(
     // Subject not passed in Semester 2: determine if student is 'second_round' or 'fail'
     let totalFailedRecordedSubjects = 0;
     customCols.forEach((c) => {
+      if (isStudentExemptFromSubject(student, c.key)) return;
       if (mercyBoosts[c.key]) return;
       const cOvr = defaultSubjectsOverrides?.[c.key];
       const cLabel = cOvr?.label || c.label;
@@ -4576,20 +4599,133 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
     });
   }
 
+  const callingListBranchedSubjects: Array<{ key: string; label: string; branches: string[] }> = [];
   if (reportType === 'calling_list') {
+    const deletedKeysForCalling = getDeletedSubjectKeys(stage, selectedGrade);
+    const cfg = getSubjectsConfigForStageGrade(stage, selectedGrade, isHomeschoolResolved);
+    const colsSource =
+      options.customCols && Array.isArray(options.customCols) && options.customCols.length > 0
+        ? options.customCols
+        : cfg.customCols;
+    const ovrSource = options.defaultSubjectsOverrides || cfg.defaultSubjectsOverrides || {};
+
+    const cleanBranchNames = (arr: any): string[] => {
+      if (!Array.isArray(arr)) return [];
+      const seen = new Set<string>();
+      const res: string[] = [];
+      arr.forEach((raw) => {
+        const b = typeof raw === 'string' ? raw.trim() : '';
+        if (b && b !== 'معفى' && !seen.has(b)) {
+          seen.add(b);
+          res.push(b);
+        }
+      });
+      return res;
+    };
+
+    colsSource.forEach((c: any) => {
+      if (deletedKeysForCalling.includes(c.key)) return;
+      const ovr = ovrSource[c.key];
+      const isBranched = Boolean(ovr?.isBranched ?? c.isBranched);
+      const branches = cleanBranchNames(
+        Array.isArray(ovr?.branches) ? ovr.branches : c.branches
+      );
+      if (isBranched && branches.length > 0) {
+        callingListBranchedSubjects.push({
+          key: c.key,
+          label: ovr?.label || c.label || c.key,
+          branches,
+        });
+      }
+    });
+
+    Object.entries(ovrSource).forEach(([key, ovr]: [string, any]) => {
+      if (deletedKeysForCalling.includes(key)) return;
+      if (ovr?.isBranched && Array.isArray(ovr.branches)) {
+        const cleaned = cleanBranchNames(ovr.branches);
+        if (cleaned.length > 0) {
+          const existing = callingListBranchedSubjects.find((b) => b.key === key);
+          if (!existing) {
+            const matchedCol = colsSource.find((c: any) => c.key === key);
+            callingListBranchedSubjects.push({
+              key,
+              label: ovr.label || matchedCol?.label || key,
+              branches: cleaned,
+            });
+          } else {
+            cleaned.forEach((b) => {
+              if (!existing.branches.includes(b)) existing.branches.push(b);
+            });
+          }
+        }
+      }
+    });
+
+    rawStudents.forEach((st) => {
+      if (st.selectedBranches) {
+        Object.keys(st.selectedBranches).forEach((subjKey) => {
+          if (deletedKeysForCalling.includes(subjKey)) return;
+          const val = (st.selectedBranches?.[subjKey] || '').trim();
+          if (!val) return;
+          const existing = callingListBranchedSubjects.find((b) => b.key === subjKey);
+          if (!existing) {
+            const matchedCol = colsSource.find((c: any) => c.key === subjKey);
+            const label = ovrSource?.[subjKey]?.label || matchedCol?.label || subjKey;
+            callingListBranchedSubjects.push({
+              key: subjKey,
+              label,
+              branches: val !== 'معفى' ? [val] : [],
+            });
+          } else if (val !== 'معفى' && !existing.branches.includes(val)) {
+            existing.branches.push(val);
+          }
+        });
+      }
+    });
+  }
+
+  if (reportType === 'calling_list') {
+    const hasBranchedCallingCols = callingListBranchedSubjects.length > 0;
     columns = [
       { key: 'serial', header: effectiveLabels.serial, weight: 0.6, dir: 'ltr' },
-      { key: 'name', header: effectiveLabels.studentName, weight: showExemptionStatus ? 3.0 : 3.2, dir: 'rtl' },
-      { key: 'seatNumber', header: effectiveLabels.seatNumber || 'رقم الجلوس', weight: 1.2, dir: 'ltr' },
+      {
+        key: 'name',
+        header: effectiveLabels.studentName,
+        weight: hasBranchedCallingCols
+          ? showExemptionStatus
+            ? 2.55
+            : 2.75
+          : showExemptionStatus
+          ? 3.0
+          : 3.2,
+        dir: 'rtl',
+      },
+      { key: 'seatNumber', header: effectiveLabels.seatNumber || 'رقم الجلوس', weight: 1.15, dir: 'ltr' },
       ...(!isKindergartenStage
-        ? [{ key: 'committeeNumber', header: effectiveLabels.committeeNumber || 'رقم اللجنة', weight: 1.2, dir: 'ltr' as const }]
+        ? [{ key: 'committeeNumber', header: effectiveLabels.committeeNumber || 'رقم اللجنة', weight: 1.15, dir: 'ltr' as const }]
         : []),
-      { key: 'enrollmentStatus', header: effectiveLabels.enrollmentStatus, weight: showExemptionStatus ? 1.25 : 1.4, dir: 'rtl' },
+      {
+        key: 'enrollmentStatus',
+        header: effectiveLabels.enrollmentStatus,
+        weight: hasBranchedCallingCols ? 1.15 : showExemptionStatus ? 1.25 : 1.4,
+        dir: 'rtl',
+      },
       ...(showExemptionStatus
-        ? [{ key: 'exemptionStatus', header: effectiveLabels.exemptionStatus, weight: 1.15, dir: 'rtl' as const }]
+        ? [{ key: 'exemptionStatus', header: effectiveLabels.exemptionStatus, weight: 1.1, dir: 'rtl' as const }]
         : []),
-      { key: 'religion', header: effectiveLabels.religion, weight: 1.1, dir: 'rtl' },
-      { key: 'studentClass', header: 'الفصل', weight: showExemptionStatus ? 1.75 : 2.0, dir: 'rtl' },
+      { key: 'religion', header: effectiveLabels.religion, weight: 1.0, dir: 'rtl' },
+      {
+        key: 'studentClass',
+        header: 'الفصل',
+        weight: hasBranchedCallingCols ? 1.35 : showExemptionStatus ? 1.75 : 2.0,
+        dir: 'rtl',
+      },
+      ...callingListBranchedSubjects.map((bSubj) => ({
+        key: `branched_${bSubj.key}`,
+        header: bSubj.label,
+        weight: 1.45,
+        dir: 'rtl' as const,
+      })),
     ];
   } else if (reportType === 'secret_numbers') {
     columns = [
@@ -5628,6 +5764,9 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
     cellValues.enrollmentType = enrollmentTypeText;
     cellValues.religion = religionText;
     cellValues.studentClass = student.studentClass || '-';
+    callingListBranchedSubjects.forEach((bSubj) => {
+      cellValues[`branched_${bSubj.key}`] = student.selectedBranches?.[bSubj.key]?.trim() || '-';
+    });
     cellValues.seatNumber = seatCur;
     cellValues.secretNumber = secretCur;
     cellValues.secretNumber_repeat = secretCur;
@@ -5730,6 +5869,33 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
       ];
 
       allControlSubjects.forEach((sub) => {
+        if (isStudentExemptFromSubject(student, sub.key)) {
+          if (isKindergartenStage) {
+            if (semester === 'first') {
+              cellValues[`subj_${sub.key}`] = 'معفى';
+            } else {
+              cellValues[`subj_sem1_${sub.key}`] = 'معفى';
+              cellValues[`subj_sem2_${sub.key}`] = 'معفى';
+            }
+          } else if (semester === 'first') {
+            cellValues[`subj_assess_${sub.key}`] = 'معفى';
+            cellValues[`subj_written_${sub.key}`] = 'معفى';
+            cellValues[`subj_${sub.key}`] = 'معفى';
+          } else {
+            cellValues[`subj_sem1_assess_${sub.key}`] = 'معفى';
+            cellValues[`subj_sem1_written_${sub.key}`] = 'معفى';
+            cellValues[`subj_sem2_assess_${sub.key}`] = 'معفى';
+            cellValues[`subj_sem2_written_${sub.key}`] = 'معفى';
+            cellValues[`subj_sem1_${sub.key}`] = 'معفى';
+            cellValues[`subj_sem2_${sub.key}`] = 'معفى';
+            cellValues[`subj_sem1_total_${sub.key}`] = 'معفى';
+            cellValues[`subj_sem2_total_${sub.key}`] = 'معفى';
+            cellValues[`subj_actual_${sub.key}`] = 'معفى';
+            cellValues[`subj_pct_${sub.key}`] = '-';
+            cellValues[`subj_eval_${sub.key}`] = 'معفى';
+          }
+          return;
+        }
         const effectiveHasWritten = isMiddleHomeschool ? false : sub.hasWritten;
         const a1 = parseGradeCell(assess1 ? (assess1 as any)[sub.key] : undefined);
         const a2 = parseGradeCell(assess2 ? (assess2 as any)[sub.key] : undefined);
@@ -8810,11 +8976,21 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
       reportType === 'calling_list' ||
       reportType === 'secret_numbers' ||
       (isPassFailReport && !isControlSheet && isLastPage);
-    const statsTitleRowH = isSubjectReport ? 65 : 63;
-    const statsHeaderRowH = isSubjectReport ? 44 : 66;
-    const statsValRowH = isSubjectReport ? 46 : 69;
+    const hasCallingListBranchedStats =
+      isCallingListReport && callingListBranchedSubjects.length > 0;
+    const statsTitleRowH = isSubjectReport ? 65 : hasCallingListBranchedStats ? 48 : 63;
+    const statsHeaderRowH = isSubjectReport ? 44 : hasCallingListBranchedStats ? 48 : 66;
+    const statsValRowH = isSubjectReport ? 46 : hasCallingListBranchedStats ? 52 : 69;
     const statsTableH = statsTitleRowH + statsHeaderRowH + statsValRowH;
-    const statsGap = isSubjectReport ? 12 : 27;
+    const statsGap = isSubjectReport ? 12 : hasCallingListBranchedStats ? 14 : 27;
+    const branchedStatsGap = 10;
+    const branchedTitleH = statsTitleRowH;
+    const branchedMainSubjH = statsHeaderRowH;
+    const branchedStatusH = statsHeaderRowH;
+    const branchedSubBranchH = statsHeaderRowH;
+    const branchedValH = statsValRowH;
+    const branchedStatsTableH =
+      branchedTitleH + branchedMainSubjH + branchedStatusH + branchedSubBranchH + branchedValH;
     const subjectSecondRowGap = 12;
     const controlSheetSignBarH = 36;
     const controlSheetSignGap = 15;
@@ -8825,6 +9001,8 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
         ? 0
         : isSubjectReport
         ? statsTableH * 2 + subjectSecondRowGap + statsGap
+        : hasCallingListBranchedStats
+        ? statsTableH + statsGap + branchedStatsGap + branchedStatsTableH
         : statsTableH + statsGap;
     const footerTopReserve = isPortrait ? 130 : 102;
     const bottomTableMargin = isSubjectReport ? 6 : isControlSheet ? 8 : 14;
@@ -9818,6 +9996,8 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
         } else {
           ctx.direction = 'rtl';
           ctx.fillStyle = '#0f172a';
+          const isCallingListBranchedCol =
+            isCallingListReport && col.key.startsWith('branched_');
           const isCompactControlCol =
             isControlSheet &&
             (col.key === 'nationalId' ||
@@ -9825,7 +10005,9 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
               col.key === 'enrollmentStatus' ||
               col.key === 'exemptionStatus' ||
               col.key === 'religion');
-          const hFontScale = isCompactControlCol
+          const hFontScale = isCallingListBranchedCol
+            ? 0.6
+            : isCompactControlCol
             ? 0.6 * 1.25 * 1.2
             : isControlSheet
             ? 0.8 * 1.25 * 1.2
@@ -9837,7 +10019,9 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
               : 16 * nameSerialScale
             : (isKindergartenStage && isSubjectReport ? 25 : 21) * hFontScale * kgSem2TableFontScale;
           const minHFont =
-            (isNonKgControlSheet
+            (isCallingListBranchedCol
+              ? 7.5
+              : isNonKgControlSheet
               ? 10 * nameSerialScale
               : isCompactControlCol
               ? 11 * 1.2
@@ -9850,7 +10034,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
           } else {
             while (
               hFontSize > minHFont &&
-              ctx.measureText(col.header).width > colW - (isCompactControlCol ? 6 : 10)
+              ctx.measureText(col.header).width > colW - (isCompactControlCol || isCallingListBranchedCol ? 6 : 10)
             ) {
               hFontSize -= 0.5;
               ctx.font = `bold ${hFontSize}px "Cairo", sans-serif`;
@@ -9861,7 +10045,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
             col.header,
             cellX + colW / 2,
             tableTopY + headerRowH / 2,
-            colW - (isCompactControlCol ? 4 : 8)
+            colW - (isCompactControlCol || isCallingListBranchedCol ? 4 : 8)
           );
         }
       }
@@ -10677,6 +10861,8 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
               drawCenteredText(ctx, line2, textCenterX, rowY + dataRowH / 2 + lineOffset, availTextW);
             }
           } else {
+            const isCallingListBranchedCol =
+              isCallingListReport && col.key.startsWith('branched_');
             const isDemographicCol =
               isControlSheet &&
               (col.key === 'gender' ||
@@ -10687,7 +10873,9 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
               isControlSheet &&
               (col.key === 'nationalId' || isDemographicCol);
             const isKgCompactControlCol = isCompactControlCol && isKindergartenStage;
-            const cellFontScale = isKgCompactControlCol
+            const cellFontScale = isCallingListBranchedCol
+              ? 0.6
+              : isKgCompactControlCol
               ? 0.6 * 1.25 * 0.9
               : isCompactControlCol
               ? 0.6 * 1.25
@@ -10722,7 +10910,9 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                 : 13.5
               : rowFontSize * cellFontScale * kgSem2TableFontScale;
             const minCellFont =
-              (isNonKgControlSheet
+              (isCallingListBranchedCol
+                ? 7.5
+                : isNonKgControlSheet
                 ? isCompactControlCol
                   ? 8
                   : 9.5
@@ -10731,7 +10921,9 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                 : isControlSheet
                 ? 11.5
                 : 11) * kgSem2TableFontScale;
-            const cellMaxW = isCompactControlCol
+            const cellMaxW = isCallingListBranchedCol
+              ? colW - 8
+              : isCompactControlCol
               ? colW - (isNonKgControlSheet ? 8 : (col.key === 'enrollmentStatus' || col.key === 'exemptionStatus') ? 14 : 8)
               : maxCellTextW;
             ctx.font = `bold ${fitFontSize}px ${fontFamily}`;
@@ -11107,6 +11299,216 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
       ctx.strokeStyle = '#000000';
       ctx.lineWidth = 3;
       ctx.stroke();
+
+      // 3b-bis. Per-committee Branched Subjects Statistics Table for calling_list
+      if (hasCallingListBranchedStats) {
+        const branchedStatsTopY = statsTopY + statsTableH + branchedStatsGap;
+
+        type BranchedLeaf = {
+          subjKey: string;
+          label: string;
+          isExempt: boolean;
+          weight: number;
+          count: number;
+        };
+        type BranchedGroup = {
+          key: string;
+          label: string;
+          leaves: BranchedLeaf[];
+        };
+
+        const branchedGroups: BranchedGroup[] = callingListBranchedSubjects.map((bSubj) => {
+          const leaves: BranchedLeaf[] = bSubj.branches.map((branch) => ({
+            subjKey: bSubj.key,
+            label: branch,
+            isExempt: false,
+            weight: 1.0,
+            count: pageItems.filter(
+              (item) => (item.student.selectedBranches?.[bSubj.key] || '').trim() === branch
+            ).length,
+          }));
+          leaves.push({
+            subjKey: bSubj.key,
+            label: 'معفى',
+            isExempt: true,
+            weight: bSubj.branches.length > 0 ? 0.72 : 1.0,
+            count: pageItems.filter(
+              (item) => (item.student.selectedBranches?.[bSubj.key] || '').trim() === 'معفى'
+            ).length,
+          });
+          return { key: bSubj.key, label: bSubj.label, leaves };
+        });
+
+        const flatLeaves = branchedGroups.flatMap((g) => g.leaves);
+        const totalLeafWeight = flatLeaves.reduce((acc, lf) => acc + lf.weight, 0) || 1;
+        const leafWidths: number[] = flatLeaves.map((lf) =>
+          Math.floor((lf.weight / totalLeafWeight) * contentW)
+        );
+        const leafWidthSum = leafWidths.reduce((acc, w) => acc + w, 0);
+        if (leafWidths.length > 0) {
+          leafWidths[leafWidths.length - 1] += contentW - leafWidthSum;
+        }
+
+        const drawShrinkCenteredRtlText = (
+          text: string,
+          cx: number,
+          cy: number,
+          availW: number,
+          startFont: number,
+          minFont = 8.5,
+          color = '#0f172a'
+        ) => {
+          ctx.direction = 'rtl';
+          ctx.fillStyle = color;
+          let f = startFont;
+          ctx.font = `bold ${f}px "Cairo", sans-serif`;
+          while (f > minFont && ctx.measureText(text).width > availW) {
+            f -= 0.5;
+            ctx.font = `bold ${f}px "Cairo", sans-serif`;
+          }
+          drawCenteredText(ctx, text, cx, cy, availW);
+        };
+
+        ctx.save();
+        drawRoundedRect(ctx, marginX, branchedStatsTopY, contentW, branchedStatsTableH, 14);
+        ctx.clip();
+
+        // Title bar: احصائيات المواد المتشعبة
+        const bTitleGrad = ctx.createLinearGradient(
+          marginX,
+          branchedStatsTopY,
+          marginX + contentW,
+          branchedStatsTopY
+        );
+        bTitleGrad.addColorStop(0, '#5eead4');
+        bTitleGrad.addColorStop(0.5, '#ccfbf1');
+        bTitleGrad.addColorStop(1, '#5eead4');
+        ctx.fillStyle = bTitleGrad;
+        ctx.fillRect(marginX, branchedStatsTopY, contentW, branchedTitleH);
+        drawShrinkCenteredRtlText(
+          'إحصائيات المواد المتشعبة',
+          marginX + contentW / 2,
+          branchedStatsTopY + branchedTitleH / 2,
+          contentW - 24,
+          23,
+          12,
+          '#000000'
+        );
+
+        const mainSubjY = branchedStatsTopY + branchedTitleH;
+        const statusY = mainSubjY + branchedMainSubjH;
+        const subBranchY = statusY + branchedStatusH;
+        const valY = subBranchY + branchedSubBranchH;
+
+        ctx.fillStyle = headerGrad;
+        ctx.fillRect(
+          marginX,
+          mainSubjY,
+          contentW,
+          branchedMainSubjH + branchedStatusH + branchedSubBranchH
+        );
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(marginX, valY, contentW, branchedValH);
+
+        let bRightX = marginX + contentW;
+        let leafCursor = 0;
+        branchedGroups.forEach((grp) => {
+          const grpLeafWidths = leafWidths.slice(leafCursor, leafCursor + grp.leaves.length);
+          const grpW = grpLeafWidths.reduce((acc, w) => acc + w, 0);
+          const grpX = bRightX - grpW;
+
+          // Row 2: Main subject header
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(grpX, mainSubjY, grpW, branchedMainSubjH);
+          drawShrinkCenteredRtlText(
+            grp.label,
+            grpX + grpW / 2,
+            mainSubjY + branchedMainSubjH / 2,
+            grpW - 8,
+            19,
+            8.5
+          );
+
+          const nonExemptLeaves = grp.leaves.filter((lf) => !lf.isExempt);
+
+          if (nonExemptLeaves.length > 0) {
+            const maklafW = grpLeafWidths
+              .slice(0, nonExemptLeaves.length)
+              .reduce((acc, w) => acc + w, 0);
+            const maklafX = bRightX - maklafW;
+
+            // Row 3 (right side): مكلف spanning all sub-branches of this subject
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(maklafX, statusY, maklafW, branchedStatusH);
+            drawShrinkCenteredRtlText(
+              'مكلف',
+              maklafX + maklafW / 2,
+              statusY + branchedStatusH / 2,
+              maklafW - 8,
+              18,
+              8.5
+            );
+          }
+
+          let leafRightX = bRightX;
+          grp.leaves.forEach((lf, lIdx) => {
+            const lw = grpLeafWidths[lIdx];
+            const lx = leafRightX - lw;
+
+            if (lf.isExempt) {
+              // Row 3 + Row 4 merged: معفى
+              ctx.strokeStyle = '#0f172a';
+              ctx.lineWidth = 2;
+              ctx.strokeRect(lx, statusY, lw, branchedStatusH + branchedSubBranchH);
+              drawShrinkCenteredRtlText(
+                'معفى',
+                lx + lw / 2,
+                statusY + (branchedStatusH + branchedSubBranchH) / 2,
+                lw - 6,
+                18,
+                8.5
+              );
+            } else {
+              // Row 4: Sub-branch name
+              ctx.strokeStyle = '#0f172a';
+              ctx.lineWidth = 2;
+              ctx.strokeRect(lx, subBranchY, lw, branchedSubBranchH);
+              drawShrinkCenteredRtlText(
+                lf.label,
+                lx + lw / 2,
+                subBranchY + branchedSubBranchH / 2,
+                lw - 6,
+                18,
+                8.5
+              );
+            }
+
+            // Row 5: Count value
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(lx, valY, lw, branchedValH);
+            ctx.direction = 'ltr';
+            ctx.fillStyle = '#0f172a';
+            ctx.font = 'bold 24px "Cairo", monospace';
+            drawCenteredText(ctx, String(lf.count), lx + lw / 2, valY + branchedValH / 2, lw - 6);
+
+            leafRightX -= lw;
+          });
+
+          leafCursor += grp.leaves.length;
+          bRightX -= grpW;
+        });
+
+        ctx.restore();
+
+        drawRoundedRect(ctx, marginX, branchedStatsTopY, contentW, branchedStatsTableH, 14);
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
 
       // 3c. Second Row of Statistics for Subject Reports:
       // Right Box: نسب الطلاب فى الصف الدراسي (ناجحين، راسبين، لهم دور ثان)

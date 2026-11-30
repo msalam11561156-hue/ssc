@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { formatNumberDigits } from '../utils/numberLangHelper';
 import { FAST_MODAL_FLIP, FAST_BACKDROP_FADE } from '../utils/flipAnimation';
+import { isStudentExemptFromSubject } from '../utils/gradingSettings';
 
 interface AdvancedStatsModalProps {
   isOpen: boolean;
@@ -53,6 +54,7 @@ export const AdvancedStatsModal: React.FC<AdvancedStatsModalProps> = ({
     let failedSubjectsCount = 0;
 
     Object.entries(exams).forEach(([key, val]) => {
+      if (isStudentExemptFromSubject(student, key)) return;
       if (typeof val === 'string' && val.trim() !== '' && val !== '-' && val !== 'غ') {
         const num = parseFloat(val);
         if (!isNaN(num)) {

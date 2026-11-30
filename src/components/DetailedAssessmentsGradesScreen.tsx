@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { NumberLang, formatNumberDigits } from '../utils/numberLangHelper';
 import { getDeletedSubjectKeys, filterDeletedSubjects } from '../utils/deletedSubjects';
+import { isStudentExemptFromSubject } from '../utils/gradingSettings';
 import { ActionMenuButton } from './ActionMenuButton';
 import { BrandHeader } from './BrandHeader';
 import { ScrollFadeMenuCard } from './ScrollFadeContainer';
@@ -1074,6 +1075,10 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
     field: keyof DetailedAssessmentItem, 
     rawVal: string
   ) => {
+    const targetStudent = localData.find(s => s.id === studentId);
+    if (targetStudent && isStudentExemptFromSubject(targetStudent, selectedSubjectKey)) {
+      return;
+    }
     let val = rawVal.trim();
     if (val === '') {
       // allow empty
@@ -1208,6 +1213,16 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
         if (filters.exemptionStatus && s.exemptionStatus !== filters.exemptionStatus) return false;
         if (filters.enrollmentType && s.enrollmentType !== filters.enrollmentType) return false;
         if (filters.committeeNumber && s.committeeNumber !== filters.committeeNumber) return false;
+
+        if (filters.branches) {
+          for (const [subjKey, branchVal] of Object.entries(filters.branches)) {
+            if (branchVal) {
+              const studentBranch = s.selectedBranches?.[subjKey];
+              if (studentBranch !== branchVal) return false;
+            }
+          }
+        }
+
         return true;
       });
     }
@@ -1421,6 +1436,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
       if (targetIndex >= filteredData.length) return;
 
       const studentToUpdate = filteredData[targetIndex];
+      if (isStudentExemptFromSubject(studentToUpdate, selectedSubjectKey)) return;
       const studentIdxInAll = updated.findIndex(s => s.id === studentToUpdate.id);
       if (studentIdxInAll === -1) return;
 
@@ -1835,6 +1851,10 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                 numberLang={numberLang}
                 educationType={educationType}
                 className="shrink-0"
+                customCols={getSubjectsConfigForStageGrade(stage, selectedGrade).customCols}
+                defaultSubjectsOverrides={getSubjectsConfigForStageGrade(stage, selectedGrade).defaultSubjectsOverrides}
+                stage={stage}
+                selectedGrade={selectedGrade}
               />
               <button
                 type="button"
@@ -2198,6 +2218,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                     const secretNum = student.secretNumbers?.[semester] || student.secretNumber || '';
                     const totalVal = getFieldValue(student, 'total');
                     const isAuditHighlighted = highlightedStudentId === student.id;
+                    const isExemptFromSelectedSubject = isStudentExemptFromSubject(student, selectedSubjectKey);
 
                     return (
                       <tr 
@@ -2293,8 +2314,36 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                           </select>
                         </td>
 
-                        {/* الصف الثاني الثانوي - بكالوريا - النظام الحديث (لكل المواد) */}
-                        {isSecondary2Modern ? (
+                        {/* الطالب معفى من دراسة هذه المادة */}
+                        {isExemptFromSelectedSubject ? (
+                          <>
+                            {fieldKeys.map((fieldKey, fieldIdx) => (
+                              <td key={fieldKey} className="p-0 border-2 border-slate-900 bg-slate-200/70" title="الطالب معفى من دراسة هذه المادة">
+                                <input
+                                  id={`detailed-cell-${rowIndex}-${fieldIdx}`}
+                                  type="text"
+                                  readOnly
+                                  value="معفى"
+                                  onKeyDown={e => handleKeyDown(e, rowIndex, fieldIdx)}
+                                  onFocus={e => centerActiveCellInView(e.target)}
+                                  className="w-full h-full bg-transparent border-none py-2 text-center text-base sm:text-lg font-black text-slate-600 cursor-not-allowed select-none focus:outline-none"
+                                  dir="rtl"
+                                />
+                              </td>
+                            ))}
+                            <td className="p-0 border-2 border-slate-900 bg-[linear-gradient(45deg,#c0c0c0,rgba(192,192,192,0.5),#c0c0c0)] bg-[length:200%_200%] animate-shine">
+                              <input
+                                type="text"
+                                readOnly
+                                disabled
+                                tabIndex={-1}
+                                value="معفى"
+                                className="w-full h-full bg-transparent border-none py-2 text-center text-lg sm:text-xl font-black text-slate-700 cursor-default select-none focus:outline-none"
+                                dir="rtl"
+                              />
+                            </td>
+                          </>
+                        ) : isSecondary2Modern ? (
                           <>
                             {/* 1. التقييم الأسبوعي (عظمى 20) */}
                             <td className="p-0 border-2 border-slate-900 bg-inherit focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600">
@@ -3813,6 +3862,8 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
         availableClasses={availableClasses}
         numberLang={numberLang}
         lang={lang}
+        customCols={getSubjectsConfigForStageGrade(stage, selectedGrade).customCols}
+        defaultSubjectsOverrides={getSubjectsConfigForStageGrade(stage, selectedGrade).defaultSubjectsOverrides}
       />
     </div>
   );

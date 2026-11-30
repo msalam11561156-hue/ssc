@@ -91,6 +91,7 @@ export interface StudentData {
   writtenExams?: Record<string, AssessmentGrades>;
   detailedAssessments?: Record<string, Record<string, DetailedAssessmentItem>>;
   studentClass?: string;
+  selectedBranches?: Record<string, string>;
 }
 
 export interface ExamScheduleItem {

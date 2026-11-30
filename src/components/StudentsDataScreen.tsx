@@ -2337,6 +2337,15 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
     if (filters.enrollmentType && s.enrollmentType !== filters.enrollmentType) return false;
     if (filters.committeeNumber && s.committeeNumber !== filters.committeeNumber) return false;
 
+    if (filters.branches) {
+      for (const [subjKey, branchVal] of Object.entries(filters.branches)) {
+        if (branchVal) {
+          const studentBranch = s.selectedBranches?.[subjKey];
+          if (studentBranch !== branchVal) return false;
+        }
+      }
+    }
+
     return true;
   }).sort((a, b) => {
     for (const criteria of sortBy) {
@@ -2743,6 +2752,10 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
               isInternational={isInternational}
               educationType={educationType}
               className="shrink-0"
+              customCols={getSubjectsConfigForStageGrade(stage, selectedGrade).customCols}
+              defaultSubjectsOverrides={getSubjectsConfigForStageGrade(stage, selectedGrade).defaultSubjectsOverrides}
+              stage={stage}
+              selectedGrade={selectedGrade}
             />
             <button
               type="button"
@@ -7332,6 +7345,8 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
         availableClasses={availableClasses}
         numberLang={numberLang}
         lang={lang}
+        customCols={getSubjectsConfigForStageGrade(stage, selectedGrade).customCols}
+        defaultSubjectsOverrides={getSubjectsConfigForStageGrade(stage, selectedGrade).defaultSubjectsOverrides}
       />
     </div>
   );
