@@ -1349,19 +1349,21 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
     }), isDiscreteField);
   };
 
-  const handleSemesterFieldChange = (id: string, field: 'seatNumbers' | 'secretNumbers' | 'committeeNumbers', value: string) => {
+  const handleSemesterFieldChange = (id: string, field: 'seatNumbers' | 'secretNumbers' | 'committeeNumbers' | 'absenceDays', value: string) => {
     if (field === 'seatNumbers' || field === 'secretNumbers') {
       userEditedExamNumbersRef.current = true;
     }
     onChange(data.map(s => {
       if (s.id === id) {
+        const existingField = s[field];
+        const newFieldVal = {
+          ...(typeof existingField === 'object' && existingField !== null ? existingField : {}),
+          [semester]: value
+        };
         return {
           ...s,
           ...(field === 'committeeNumbers' ? { committeeNumber: value } : {}),
-          [field]: {
-            ...s[field],
-            [semester]: value
-          }
+          [field]: newFieldVal
         };
       }
       return s;
@@ -2584,7 +2586,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
     }
   };
 
-  const handlePaste = (e: React.ClipboardEvent<HTMLInputElement | HTMLSelectElement>, id: string, field: keyof StudentData | 'seatNumbers' | 'secretNumbers' | 'committeeNumbers', rowIndex: number, colIndex: number) => {
+  const handlePaste = (e: React.ClipboardEvent<HTMLInputElement | HTMLSelectElement>, id: string, field: keyof StudentData | 'seatNumbers' | 'secretNumbers' | 'committeeNumbers' | 'absenceDays', rowIndex: number, colIndex: number) => {
     const pasteData = e.clipboardData.getData('text');
     if (!pasteData) return;
     
@@ -2605,7 +2607,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
         const val = lines[i];
         const student = { ...updatedData[dataIndex] };
         
-        if (field === 'seatNumbers' || field === 'secretNumbers' || field === 'committeeNumbers') {
+        if (field === 'seatNumbers' || field === 'secretNumbers' || field === 'committeeNumbers' || field === 'absenceDays') {
            student[field] = { ...student[field], [semester]: val };
            if (field === 'committeeNumbers') {
              student.committeeNumber = val;
@@ -4500,7 +4502,10 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                   </>
                 )}
                 {!isKindergarten && (
-                  <th className="py-[18px] px-3 w-32 border-2 border-slate-900 bg-transparent">{(t as any).committeeNumber || 'رقم اللجنة'}</th>
+                  <>
+                    <th className="py-[18px] px-3 w-32 border-2 border-slate-900 bg-transparent">{(t as any).committeeNumber || 'رقم اللجنة'}</th>
+                    <th className="py-[18px] px-3 w-[140px] min-w-[140px] border-2 border-slate-900 bg-transparent text-center" title={semester === 'first' ? 'عدد ايام غياب الطالب فى الفصل الدراسي الأول' : 'عدد ايام غياب الطالب فى الفصل الدراسي الثانى'}>غ</th>
+                  </>
                 )}
                 <th className="py-[18px] px-3 w-16 border-2 border-slate-900 bg-transparent"></th>
               </tr>
@@ -4790,22 +4795,45 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                     </>
                   )}
                   {!isKindergarten && (
-                    <td className="p-0 border-2 border-slate-900 focus-within:ring-2 focus-within:ring-inset focus-within:ring-blue-600 focus-within:z-20 focus-within:bg-blue-50/60">
-                      <input
-                        id={`cell-${idx}-${(showExamFields ? 9 : 7) + colOffset}`}
-                        type="text"
-                        value={formatNumberDigits(student.committeeNumbers?.[semester] || student.committeeNumber || '', numberLang)}
-                        onChange={(e) => handleSemesterFieldChange(student.id, 'committeeNumbers', formatNumberDigits(e.target.value, 'en'))}
-                        onKeyDown={(e) => handleKeyDown(e, idx, (showExamFields ? 9 : 7) + colOffset)}
-                        onFocus={(e) => {
-                          e.target.select();
-                          ensureCellVisible(e.target);
-                        }}
-                        onPaste={(e) => handlePaste(e, student.id, "committeeNumbers", idx, (showExamFields ? 9 : 7) + colOffset)}
-                        className="w-full h-full bg-transparent border-none px-3 py-3 text-center text-slate-800 focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-blue-500 font-mono"
-                        dir="ltr"
-                      />
-                    </td>
+                    <>
+                      <td className="p-0 border-2 border-slate-900 focus-within:ring-2 focus-within:ring-inset focus-within:ring-blue-600 focus-within:z-20 focus-within:bg-blue-50/60">
+                        <input
+                          id={`cell-${idx}-${(showExamFields ? 9 : 7) + colOffset}`}
+                          type="text"
+                          value={formatNumberDigits(student.committeeNumbers?.[semester] || student.committeeNumber || '', numberLang)}
+                          onChange={(e) => handleSemesterFieldChange(student.id, 'committeeNumbers', formatNumberDigits(e.target.value, 'en'))}
+                          onKeyDown={(e) => handleKeyDown(e, idx, (showExamFields ? 9 : 7) + colOffset)}
+                          onFocus={(e) => {
+                            e.target.select();
+                            ensureCellVisible(e.target);
+                          }}
+                          onPaste={(e) => handlePaste(e, student.id, "committeeNumbers", idx, (showExamFields ? 9 : 7) + colOffset)}
+                          className="w-full h-full bg-transparent border-none px-3 py-3 text-center text-slate-800 focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-blue-500 font-mono"
+                          dir="ltr"
+                        />
+                      </td>
+                      <td className="p-0 w-[140px] min-w-[140px] border-2 border-slate-900 focus-within:ring-2 focus-within:ring-inset focus-within:ring-blue-600 focus-within:z-20 focus-within:bg-blue-50/60" title={semester === 'first' ? 'عدد ايام غياب الطالب فى الفصل الدراسي الأول' : 'عدد ايام غياب الطالب فى الفصل الدراسي الثانى'}>
+                        <input
+                          id={`cell-${idx}-${(showExamFields ? 10 : 8) + colOffset}`}
+                          type="text"
+                          value={formatNumberDigits(
+                            (typeof student.absenceDays === 'object' && student.absenceDays !== null
+                              ? student.absenceDays[semester]
+                              : student.absenceDays) || '',
+                            numberLang
+                          )}
+                          onChange={(e) => handleSemesterFieldChange(student.id, 'absenceDays', formatNumberDigits(e.target.value, 'en'))}
+                          onKeyDown={(e) => handleKeyDown(e, idx, (showExamFields ? 10 : 8) + colOffset)}
+                          onFocus={(e) => {
+                            e.target.select();
+                            ensureCellVisible(e.target);
+                          }}
+                          onPaste={(e) => handlePaste(e, student.id, "absenceDays", idx, (showExamFields ? 10 : 8) + colOffset)}
+                          className="w-full h-full bg-transparent border-none px-2 py-3 text-center text-slate-800 focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-blue-500 font-mono"
+                          dir="ltr"
+                        />
+                      </td>
+                    </>
                   )}
                   <td className="p-0 border-2 border-slate-900 bg-[#fef2f2]">
                     <button 
