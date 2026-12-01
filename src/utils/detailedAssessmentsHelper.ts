@@ -2010,8 +2010,13 @@ export async function exportDetailedAssessmentsCertificatesPdf(
         // Background
         const isCellFailed = Boolean(cell.hasRedCircle && cell.text !== '-' && cell.text.trim() !== '');
         if (isCellFailed) {
-          // خلفية باللون الأحمر القاتم للخلايا غير المجتازة
-          ctx.fillStyle = '#b91c1c';
+          // خلفية باللون الأحمر المتدرج من اليمين إلى اليسار حتى يصل إلى الأبيض للخلايا غير المجتازة
+          const failedGrad = ctx.createLinearGradient(cX + cell.width, curY, cX, curY);
+          failedGrad.addColorStop(0, '#b91c1c');
+          failedGrad.addColorStop(0.125, '#dc2626');
+          failedGrad.addColorStop(0.35, '#fca5a5');
+          failedGrad.addColorStop(1, '#ffffff');
+          ctx.fillStyle = failedGrad;
           ctx.fillRect(cX, curY, cell.width, rowHeight);
         } else if (!rowBg && cell.bg) {
           ctx.fillStyle = cell.bg;
@@ -2030,8 +2035,8 @@ export async function exportDetailedAssessmentsCertificatesPdf(
           ctx.lineTo(cX + cell.width, curY + rowHeight);
           ctx.stroke();
 
-          // الحد العلوي والسفلي باللون الأبيض للخلية ذات اللون الأحمر القاتم
-          ctx.strokeStyle = '#ffffff';
+          // الحد العلوي والسفلي باللون الأسود للخلية ذات الخلفية المتدرجة
+          ctx.strokeStyle = '#000000';
           ctx.lineWidth = 1.5;
           ctx.beginPath();
           ctx.moveTo(cX, curY);
@@ -2050,7 +2055,7 @@ export async function exportDetailedAssessmentsCertificatesPdf(
         // Text
         if (cell.text) {
           // النص باللون الأبيض إذا كانت الخلية باللون الأحمر القاتم
-          ctx.fillStyle = isCellFailed ? '#ffffff' : (cell.textColor || '#0f172a');
+          ctx.fillStyle = isCellFailed ? '#000000' : (cell.textColor || '#0f172a');
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           let targetFontSize = cell.fontSize || 18;
@@ -2816,6 +2821,7 @@ export interface ExportStudentSemesterGradesCertificatePdfOptions {
   defaultSubjectsOverrides?: Record<string, any>;
   showTotalScoreCircle?: boolean;
   isEnglishCertificate?: boolean;
+  isSummaryCertificate?: boolean;
   isHomeschool?: boolean;
   isMiddleHomeschool?: boolean;
   systemType?: 'regular' | 'homeschool' | string;
@@ -3983,6 +3989,1599 @@ export async function exportStudentSemesterGradesCertificatePdf(
     };
   };
 
+  if (options.isSummaryCertificate) {
+    const pWidthPx = 1240;
+    const pHeightPx = 1754;
+    const pMarginX = 46;
+    const pContentW = pWidthPx - pMarginX * 2; // 1148 px
+    const pSpacer1W = 10;
+    const pSpacer2W = 10;
+    const cardH = 851;
+    const totalPages = Math.ceil(studentList.length / 2);
+
+    const parseNumSummary = (val: any): { num: number; hasVal: boolean; isAbsent: boolean } => {
+      if (val === undefined || val === null || String(val).trim() === '') {
+        return { num: 0, hasVal: false, isAbsent: false };
+      }
+      const s = String(val).trim();
+      if (s === 'غ') return { num: 0, hasVal: true, isAbsent: true };
+      const n = parseFloat(s.replace(',', '.'));
+      if (!isNaN(n)) return { num: n, hasVal: true, isAbsent: false };
+      return { num: 0, hasVal: false, isAbsent: false };
+    };
+
+    const pSem2GroupColumns: MainGroupColDef[] = [
+      {
+        key: 'subject',
+        title: isEn ? 'Subject' : 'المواد الدراسية',
+        isSplit: false,
+        totalWidth: 338,
+        maxSingle: isEn ? 'Max' : 'العظمى',
+        subCols: [{ key: 'subject', label: '', width: 338, max: isEn ? 'Max' : 'العظمى' }],
+      },
+      {
+        key: 'spacer1',
+        title: '',
+        isSplit: false,
+        totalWidth: pSpacer1W,
+        subCols: [{ key: 'spacer1', label: '', width: pSpacer1W, max: '' }],
+      },
+      {
+        key: 'total',
+        title: isEn ? 'Score' : 'الدرجة',
+        isSplit: true,
+        totalWidth: 290,
+        subCols: [
+          { key: 'total_sem1', label: isEn ? 'S.1' : 'ف 1', width: 145, max: '100' },
+          { key: 'total_sem2', label: isEn ? 'S.2' : 'ف 2', width: 145, max: '100' },
+        ],
+      },
+      {
+        key: 'spacer2',
+        title: '',
+        isSplit: false,
+        totalWidth: pSpacer2W,
+        subCols: [{ key: 'spacer2', label: '', width: pSpacer2W, max: '' }],
+      },
+      {
+        key: 'actual',
+        title: (isMiddleStage || isSec2)
+          ? (isEn ? 'Student Score' : 'درجة الطالب')
+          : (isEn ? 'Actual Score' : 'الدرجة الفعلية'),
+        isSplit: false,
+        totalWidth: 180,
+        maxSingle: (isMiddleStage || isSec2) ? '' : '100',
+        subCols: [{ key: 'actual', label: '', width: 180, max: (isMiddleStage || isSec2) ? '' : '100' }],
+      },
+      {
+        key: 'percentage',
+        title: '%',
+        isSplit: false,
+        totalWidth: 120,
+        subCols: [{ key: 'percentage', label: '', width: 120, max: '' }],
+      },
+      {
+        key: 'eval',
+        title: isEn ? 'Eval.' : 'التقدير',
+        isSplit: false,
+        totalWidth: 200,
+        subCols: [{ key: 'eval', label: '', width: 200, max: '' }],
+      },
+    ];
+
+    const pSem1TableColumns = [
+      { key: 'subject', title: isEn ? 'Subject' : 'المواد الدراسية', width: 398, max: isEn ? 'Max' : 'العظمى' },
+      { key: 'spacer1', title: '', width: pSpacer1W, max: '' },
+      { key: 'total', title: isEn ? 'Score' : 'الدرجة', width: 300, max: '100' },
+      { key: 'spacer2', title: '', width: pSpacer2W, max: '' },
+      { key: 'percentage', title: '%', width: 160, max: '' },
+      { key: 'eval', title: isEn ? 'Eval.' : 'التقدير', width: 270, max: '' },
+    ];
+
+    const isKgStage = stage === 'kindergarten';
+    const isTechSemCert = isTechnicalEducationSchool(educationType, stage);
+
+    const drawSummaryCertificateCard = (
+      ctx: CanvasRenderingContext2D,
+      student: StudentData,
+      pageNumber: number,
+      cardTopY: number
+    ) => {
+      const cardBottomY = cardTopY + cardH;
+
+      const isFemale =
+        student.gender === 'female' ||
+        student.gender === 'أنثى' ||
+        student.gender === 'بنت' ||
+        (Boolean(student.nationalId) && student.nationalId!.length === 14 && parseInt(student.nationalId![12], 10) % 2 === 0);
+
+      const isStudentRegular = Boolean(
+        (student as any).systemType === 'regular' ||
+        (student as any).enrollmentType === 'منتظم' ||
+        (student as any).enrollmentType === 'نظامى' ||
+        (student as any).enrollmentStatus === 'منتظم' ||
+        (student as any).enrollmentStatus === 'نظامى' ||
+        student.studentStatus === 'نظامى' ||
+        student.studentStatus === 'عادى' ||
+        student.studentStatus === 'منتظم'
+      );
+      const isStudentHomeschool = !isStudentRegular && !isExplicitlyRegular && Boolean(
+        isMiddleHomeschool ||
+        (stage === 'secondary' && isHomeschoolResolved) ||
+        (student as any).systemType === 'homeschool' ||
+        (student as any).enrollmentType === 'منازل' ||
+        (student as any).enrollmentStatus === 'منازل' ||
+        student.studentStatus === 'منازل'
+      );
+      const isMiddleOrSecHomeschool = Boolean(
+        (isMiddleOrSecondaryStage || isMiddleStage || isSecondaryStage) && isStudentHomeschool
+      );
+
+      const {
+        totalAddedMax,
+        totalScoreDisplay,
+        pctDisplay,
+        evalDisplay,
+        resultDisplay,
+        failedSubjectNames,
+      } = computeStudentSemesterScores(student, isFemale);
+
+      // 1. Top Header Row
+      const topInfoY = cardTopY + (isKgStage ? 8 : 6);
+      const topInfoH = isKgStage ? 28 : 64;
+      ctx.direction = 'rtl';
+      ctx.fillStyle = '#0f172a';
+      ctx.textBaseline = 'middle';
+      ctx.font = 'bold 18px "Cairo", sans-serif';
+
+      const effectiveAdmin = (isEn && sAdminEn.trim()) ? sAdminEn.trim() : sAdmin.trim();
+      const effectiveSchool = (isEn && sNameEn.trim()) ? sNameEn.trim() : sName.trim();
+      const adminDisplay = isEn
+        ? (effectiveAdmin ? `Administration :  ${effectiveAdmin}` : 'Administration :  ........................')
+        : (effectiveAdmin ? `الإدارة :  ${effectiveAdmin}` : 'الإدارة :  ........................');
+      const schoolDisplay = isEn
+        ? (effectiveSchool ? `School :  ${effectiveSchool}` : 'School :  ........................')
+        : (effectiveSchool ? `المدرسة :  ${effectiveSchool}` : 'المدرسة :  ........................');
+
+      ctx.textAlign = 'right';
+      ctx.fillText(adminDisplay, pMarginX + pContentW, topInfoY + topInfoH / 2, pContentW * 0.42);
+
+      let schoolX = pMarginX;
+      let logoActualH = 54;
+      let logoActualW = 54;
+      let logoY = topInfoY + (topInfoH - logoActualH) / 2;
+      if (!isKgStage) {
+        const activeLogo = schoolLogoImage || ministryLogoImage;
+        if (activeLogo) {
+          const logoNatW = activeLogo.naturalWidth || (activeLogo as any).width || 1;
+          const logoNatH = activeLogo.naturalHeight || (activeLogo as any).height || 1;
+          const logoAspect = logoNatW / logoNatH;
+          logoActualW = Math.round(logoActualH * logoAspect);
+          logoY = topInfoY + (topInfoH - logoActualH) / 2;
+          drawCrispImage(ctx, activeLogo, pMarginX, logoY, logoActualW, logoActualH);
+          schoolX = pMarginX + logoActualW + 14;
+        }
+      }
+
+      ctx.textAlign = 'left';
+      ctx.fillText(schoolDisplay, schoolX, topInfoY + topInfoH / 2, pContentW * 0.45);
+
+      const headerLineY = !isKgStage
+        ? (logoY + logoActualH + 8)
+        : (topInfoY + topInfoH + 4);
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(pMarginX, headerLineY);
+      ctx.lineTo(pMarginX + pContentW, headerLineY);
+      ctx.stroke();
+
+      // 2. Burnt Brown Title Banner
+      const bannerY = headerLineY + 6;
+      const bannerH = 44;
+      const bannerGrad = ctx.createLinearGradient(pMarginX, bannerY, pMarginX + pContentW, bannerY);
+      bannerGrad.addColorStop(0, '#361500');
+      bannerGrad.addColorStop(0.25, '#5c270d');
+      bannerGrad.addColorStop(0.5, '#9a5826');
+      bannerGrad.addColorStop(0.75, '#5c270d');
+      bannerGrad.addColorStop(1, '#361500');
+
+      drawRoundedRect(ctx, pMarginX, bannerY, pContentW, bannerH, 12);
+      ctx.fillStyle = bannerGrad;
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#0f172a';
+      ctx.stroke();
+
+      const titleText = isEn
+        ? (isSecondSem
+            ? 'Grades & Assessments Certificate - Academic Year 2026 - 2027'
+            : 'First Semester Grades & Assessments Certificate 2026 – 2027')
+        : (isSecondSem
+            ? (isTechSemCert ? 'شهادة درجات وأعمال السنة - العام الدراسي  2026 - 2027' : 'شهادة درجات وتقييمات - العام الدراسي  2026 - 2027')
+            : `شهادة درجات وتقديرات ${semText} 2026 – 2027`);
+
+      const decreeText = isEn
+        ? (stage === 'prep' || stage === 'middle'
+            ? 'According to Ministerial Decree No. 137 - 12/08/2024'
+            : stage === 'secondary'
+            ? 'According to Ministerial Decree No. 234 - 17/09/2025'
+            : 'According to Ministerial Decree No. 151 - 18/08/2026')
+        : (stage === 'prep' || stage === 'middle'
+            ? 'وفقا للقرار الوزارى رقم 137 - 12 - 08 - 2024 م'
+            : stage === 'secondary'
+            ? 'وفقا للقرار الوزارى رقم 234 - 17 - 09 - 2025 م'
+            : 'وفقا للقرار الوزارى رقم 151 – 18 – 8 – 2026 م');
+
+      if (!isKgStage) {
+        ctx.fillStyle = '#ffffff';
+        const decreeFontSize = isEn ? 13 : 11.5;
+        ctx.font = `bold ${decreeFontSize}px "Cairo", sans-serif`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        const decreeLeftX = pMarginX + 16;
+        ctx.fillText(decreeText, decreeLeftX, bannerY + bannerH / 2 + 1);
+        const decreeW = ctx.measureText(decreeText).width;
+        const decreeRightX = decreeLeftX + decreeW;
+
+        let rightEdge = pMarginX + pContentW - 16;
+        if (isMiddleStage && isStudentHomeschool && !isStudentRegular && !isExplicitlyRegular) {
+          const homeschoolText = isEn ? 'Homeschool' : 'منازل';
+          ctx.fillStyle = '#ffffff';
+          ctx.font = `900 ${isEn ? 18 : 20}px "Cairo", sans-serif`;
+          ctx.textAlign = 'right';
+          ctx.textBaseline = 'middle';
+          const hsRightX = pMarginX + pContentW - 18;
+          ctx.fillText(homeschoolText, hsRightX, bannerY + bannerH / 2 + 1);
+          rightEdge = hsRightX - ctx.measureText(homeschoolText).width - 14;
+        }
+
+        ctx.fillStyle = '#ffffff';
+        let bannerFontSize = isEn ? 21 : 19.5;
+        ctx.font = `900 ${bannerFontSize}px "Cairo", sans-serif`;
+        const availableTitleW = rightEdge - (decreeRightX + 12);
+        while (bannerFontSize > 11 && ctx.measureText(titleText).width > availableTitleW) {
+          bannerFontSize -= 0.5;
+          ctx.font = `900 ${bannerFontSize}px "Cairo", sans-serif`;
+        }
+        const fullCenterX = pMarginX + pContentW / 2;
+        const titleW = ctx.measureText(titleText).width;
+        const finalTitleCenterX = (fullCenterX - titleW / 2 > decreeRightX + 10 && fullCenterX + titleW / 2 < rightEdge - 10)
+          ? fullCenterX
+          : (decreeRightX + 10 + rightEdge) / 2;
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(titleText, finalTitleCenterX, bannerY + bannerH / 2 + 1);
+      } else {
+        ctx.fillStyle = '#ffffff';
+        let bannerFontSize = 20;
+        ctx.font = `900 ${bannerFontSize}px "Cairo", sans-serif`;
+        while (bannerFontSize > 11 && ctx.measureText(titleText).width > pContentW - 24) {
+          bannerFontSize -= 0.5;
+          ctx.font = `900 ${bannerFontSize}px "Cairo", sans-serif`;
+        }
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(titleText, pMarginX + pContentW / 2, bannerY + bannerH / 2 + 1);
+      }
+
+      // 3. Student Info Row
+      const studentPrefix = isEn ? 'Student' : (isFemale ? 'الطالبة' : 'الطالب');
+      const studentNameVal = isEn
+        ? ((student.nameEn || (student as any).englishName || '').trim() || (student.name ? student.name.trim() : '................................'))
+        : (student.name ? student.name.trim() : '................................');
+      const gradeVal = selectedGrade ? selectedGrade.trim() : '................';
+      let cleanStage = isEn
+        ? (stage === 'primary' ? 'Primary Stage' : stage === 'prep' || stage === 'middle' ? (isHomeschoolResolved ? 'Preparatory Stage (Homeschool)' : 'Preparatory Stage') : stage === 'secondary' ? (isHomeschoolResolved ? 'Secondary Stage (Homeschool)' : 'Secondary Stage') : stage)
+        : (stageDisplay.trim().startsWith('المرحلة') ? stageDisplay.trim() : `المرحلة ${stageDisplay.trim()}`);
+      if (!isEn && stage === 'secondary' && isHomeschoolResolved) {
+        cleanStage = cleanStage.replace(/\(\s*منتظمين\s*\)/g, '( منازل )');
+        if (!cleanStage.includes('منازل')) {
+          cleanStage = `${cleanStage} ( منازل )`;
+        }
+      }
+
+      const seatNumberVal = (
+        student.seatNumbers?.[semKey] ||
+        student.seatNumbers?.[semester] ||
+        student.seatNumber ||
+        ''
+      ).trim() || '........';
+      const committeeNumberVal = (
+        student.committeeNumbers?.[semKey] ||
+        student.committeeNumbers?.[semester] ||
+        student.committeeNumber ||
+        ''
+      ).trim() || '........';
+      const rawStudentClass = cleanClassName(student.studentClass || '');
+      const studentClassVal = rawStudentClass || '........';
+      const formattedClassVal =
+        rawStudentClass && !/[\u0600-\u06FF]/.test(rawStudentClass) && /[A-Za-z]/.test(rawStudentClass)
+          ? `\u200E${rawStudentClass}\u200E`
+          : studentClassVal;
+
+      const infoY = bannerY + bannerH + 17;
+      const studentRightText = `${studentPrefix} : ${studentNameVal}`;
+      ctx.direction = isEn ? 'ltr' : 'rtl';
+      ctx.fillStyle = '#7f1d1d';
+      ctx.textBaseline = 'middle';
+      let rightFontSize = isEn ? 17 : 18;
+      ctx.font = `900 ${rightFontSize}px "Cairo", sans-serif`;
+      ctx.textAlign = 'right';
+      const maxRightW = pContentW * 0.44;
+      while (rightFontSize > 11 && ctx.measureText(studentRightText).width > maxRightW) {
+        rightFontSize -= 0.5;
+        ctx.font = `900 ${rightFontSize}px "Cairo", sans-serif`;
+      }
+      ctx.fillText(studentRightText, pMarginX + pContentW, infoY);
+      const measuredRightW = ctx.measureText(studentRightText).width;
+
+      const cleanGradeRaw = gradeVal
+        .replace(/_scientific/gi, '')
+        .replace(/_literary/gi, '')
+        .replace(/_modern_medical/gi, '')
+        .replace(/_modern_engineering/gi, '')
+        .replace(/_modern_business/gi, '')
+        .replace(/_modern_arts/gi, '')
+        .replace(/\s*-\s*scientific/gi, '')
+        .replace(/\s*-\s*literary/gi, '')
+        .replace(/scientific/gi, '')
+        .replace(/literary/gi, '')
+        .trim();
+      const gradeDisplayFormatted = cleanGradeRaw.startsWith('الصف ') ? cleanGradeRaw : `الصف ${cleanGradeRaw}`;
+
+      let divisionArabic = '';
+      if (isSec2) {
+        const gradeLower = (selectedGrade || '').toLowerCase();
+        const studentDiv = (((student as any)?.division || '') as string).toLowerCase();
+        let localDiv = '';
+        if (typeof window !== 'undefined') {
+          try {
+            const raw = localStorage.getItem('sheet_control_school_data');
+            if (raw) localDiv = (JSON.parse(raw)?.division || '').toLowerCase();
+          } catch {}
+        }
+        if (gradeLower.includes('modern_medical') || gradeLower.includes('medical') || gradeLower.includes('الطب') || studentDiv.includes('medical') || studentDiv.includes('الطب') || localDiv === 'modern_medical') {
+          divisionArabic = 'مسار الطب وعلوم الحياة';
+        } else if (gradeLower.includes('modern_engineering') || gradeLower.includes('engineering') || gradeLower.includes('الهندسة') || studentDiv.includes('engineering') || studentDiv.includes('الهندسة') || localDiv === 'modern_engineering') {
+          divisionArabic = 'مسار الهندسة وعلوم الحاسب';
+        } else if (gradeLower.includes('modern_business') || gradeLower.includes('business') || gradeLower.includes('الأعمال') || gradeLower.includes('الاعمال') || studentDiv.includes('business') || studentDiv.includes('الأعمال') || localDiv === 'modern_business') {
+          divisionArabic = 'مسار الأعمال';
+        } else if (gradeLower.includes('modern_arts') || gradeLower.includes('arts') || gradeLower.includes('الآداب') || gradeLower.includes('الاداب') || studentDiv.includes('arts') || studentDiv.includes('الآداب') || localDiv === 'modern_arts') {
+          divisionArabic = 'مسار الآداب والفنون';
+        } else if (gradeLower.includes('scientific') || gradeLower.includes('علمي') || gradeLower.includes('علمى') || studentDiv.includes('scientific') || studentDiv.includes('علم') || localDiv === 'scientific') {
+          divisionArabic = 'الشعبة العلمية';
+        } else {
+          divisionArabic = 'الشعبة الأدبية';
+        }
+      }
+
+      const infoItemsText = isEn
+        ? `${cleanGradeRaw}   •   ${cleanStage}   •   Comm.: ${committeeNumberVal}   •   Seat: ${seatNumberVal}   •   Class: ${studentClassVal}`
+        : (isSec2 && divisionArabic
+            ? `${gradeDisplayFormatted}   •   ${divisionArabic}   •   ${cleanStage}   •   رقم اللجنة : ${committeeNumberVal}   •   رقم الجلوس : ${seatNumberVal}   •   الفصل : ${formattedClassVal}`
+            : `${gradeDisplayFormatted}   •   ${cleanStage}   •   رقم اللجنة : ${committeeNumberVal}   •   رقم الجلوس : ${seatNumberVal}   •   الفصل : ${formattedClassVal}`);
+
+      ctx.direction = isEn ? 'ltr' : 'rtl';
+      ctx.fillStyle = '#0f172a';
+      let itemsFontSize = isEn ? 14.5 : 15.5;
+      ctx.font = `bold ${itemsFontSize}px "Cairo", sans-serif`;
+      ctx.textAlign = 'left';
+      const maxItemsW = pContentW - measuredRightW - 20;
+      while (itemsFontSize > 8 && ctx.measureText(infoItemsText).width > maxItemsW) {
+        itemsFontSize -= 0.5;
+        ctx.font = `bold ${itemsFontSize}px "Cairo", sans-serif`;
+      }
+      ctx.fillText(infoItemsText, pMarginX, infoY);
+
+      // 4. Bottom sections geometry (bottom-up from cardBottomY)
+      const pFooterTotalH = 66;
+      const pFooterRowH = pFooterTotalH / 2; // 33 px
+      const pFooterLineY = cardBottomY - pFooterTotalH;
+      const pSigH = 36;
+      const pSigDividerY = pFooterLineY - pSigH;
+      const pSignaturesRowY = pSigDividerY + pSigH / 2;
+      const pSummaryH = 34;
+      const pAttendanceDividerY = pSigDividerY - pSummaryH;
+      const pLineY = pAttendanceDividerY + pSummaryH / 2 + 1;
+
+      const hasFailedSubjects = Boolean(failedSubjectNames && failedSubjectNames.length > 0);
+      const hasLegendRow = isSecondSem || hasFailedSubjects;
+      const maxTableBottom = pAttendanceDividerY - (hasLegendRow ? 26 : 10);
+
+      // 5. Table Geometry
+      const tableTopY = infoY + 16;
+      const availableTableH = Math.max(180, maxTableBottom - tableTopY);
+      const totalSubjectsCount = addedSubjects.length + nonAddedSubjects.length;
+
+      let headerRow1H = isSecondSemNonKg ? 30 : 32;
+      let sectionHeaderH = 26;
+      let emptyRowH = 7;
+      const dynamicRowsCount = isSecondSemNonKg
+        ? totalSubjectsCount + 2
+        : totalSubjectsCount + 1;
+      let fixedNonDataH = headerRow1H + sectionHeaderH * 2 + emptyRowH * 2;
+      let dataRowH = Math.max(17, Math.min(32, Math.floor((availableTableH - fixedNonDataH) / Math.max(1, dynamicRowsCount))));
+      let headerRow2H = dataRowH;
+      let headerRow3H = isSecondSemNonKg ? dataRowH : 0;
+
+      // Ensure table never exceeds availableTableH even when there are many subjects
+      while (headerRow1H + headerRow2H + headerRow3H + sectionHeaderH * 2 + emptyRowH * 2 + totalSubjectsCount * dataRowH > availableTableH && dataRowH > 14) {
+        dataRowH -= 0.5;
+        headerRow2H = dataRowH;
+        headerRow3H = isSecondSemNonKg ? dataRowH : 0;
+        if (sectionHeaderH > 20) sectionHeaderH -= 0.5;
+        if (emptyRowH > 4) emptyRowH -= 0.25;
+      }
+
+      const tableTotalH =
+        headerRow1H +
+        headerRow2H +
+        headerRow3H +
+        emptyRowH * 2 +
+        sectionHeaderH * 2 +
+        totalSubjectsCount * dataRowH;
+
+      ctx.save();
+      drawRoundedRect(ctx, pMarginX, tableTopY, pContentW, tableTotalH, 12);
+      ctx.clip();
+
+      let curY = tableTopY;
+      const failedCellsWhiteBorders: { cX: number; curY: number; width: number; rowHeight: number }[] = [];
+      let spacer1X = 0;
+      let spacer2X = 0;
+
+      const drawSummaryRowCells = (
+        cells: { text: string; width: number; isBold?: boolean; fontSize?: number; bg?: string; textColor?: string; hasRedCircle?: boolean; isSpacer?: boolean }[],
+        rowHeight: number
+      ) => {
+        let curX = pMarginX + pContentW;
+        cells.forEach((cell) => {
+          const cX = curX - cell.width;
+          if (cell.isSpacer) {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(cX, curY, cell.width, rowHeight);
+            curX -= cell.width;
+            return;
+          }
+
+          const isCellFailed = Boolean(cell.hasRedCircle && cell.text !== '-' && cell.text.trim() !== '');
+          if (isCellFailed) {
+            const failedGrad = ctx.createLinearGradient(cX + cell.width, curY, cX, curY);
+            failedGrad.addColorStop(0, '#b91c1c');
+            failedGrad.addColorStop(0.125, '#dc2626');
+            failedGrad.addColorStop(0.35, '#fca5a5');
+            failedGrad.addColorStop(1, '#ffffff');
+            ctx.fillStyle = failedGrad;
+            ctx.fillRect(cX, curY, cell.width, rowHeight);
+          } else if (cell.bg) {
+            ctx.fillStyle = cell.bg;
+            ctx.fillRect(cX, curY, cell.width, rowHeight);
+          }
+
+          if (isCellFailed) {
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 1.25;
+            ctx.beginPath();
+            ctx.moveTo(cX, curY);
+            ctx.lineTo(cX, curY + rowHeight);
+            ctx.moveTo(cX + cell.width, curY);
+            ctx.lineTo(cX + cell.width, curY + rowHeight);
+            ctx.stroke();
+
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 1.25;
+            ctx.beginPath();
+            ctx.moveTo(cX, curY);
+            ctx.lineTo(cX + cell.width, curY);
+            ctx.moveTo(cX, curY + rowHeight);
+            ctx.lineTo(cX + cell.width, curY + rowHeight);
+            ctx.stroke();
+
+            failedCellsWhiteBorders.push({ cX, curY, width: cell.width, rowHeight });
+          } else {
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 1.25;
+            ctx.strokeRect(cX, curY, cell.width, rowHeight);
+          }
+
+          if (cell.text) {
+            ctx.fillStyle = isCellFailed ? '#000000' : (cell.textColor || '#0f172a');
+            ctx.direction = isEn ? 'ltr' : 'rtl';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            let targetFontSize = cell.fontSize || Math.min(14, Math.max(10, rowHeight * 0.55));
+            ctx.font = `${cell.isBold !== false ? 'bold' : 'normal'} ${targetFontSize}px "Cairo", sans-serif`;
+            const horizontalPadding = Math.min(8, Math.max(4, Math.round(cell.width * 0.06)));
+            const maxTextW = Math.max(10, cell.width - horizontalPadding * 2);
+            while (targetFontSize > 8 && ctx.measureText(cell.text).width > maxTextW) {
+              targetFontSize -= 0.5;
+              ctx.font = `${cell.isBold !== false ? 'bold' : 'normal'} ${targetFontSize}px "Cairo", sans-serif`;
+            }
+            ctx.fillText(cell.text, cX + cell.width / 2, curY + rowHeight / 2, maxTextW);
+          }
+          curX -= cell.width;
+        });
+        curY += rowHeight;
+      };
+
+      const spanningSectionRows: { y: number; h: number; title: string; subNote?: string }[] = [];
+      const renderSummarySpanningSectionAt = (
+        yPos: number,
+        rowHeight: number,
+        title: string,
+        subNote?: string
+      ) => {
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(pMarginX, yPos, pContentW, rowHeight);
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.25;
+        ctx.strokeRect(pMarginX, yPos, pContentW, rowHeight);
+
+        const centerY = yPos + rowHeight / 2;
+        const tableCenterX = pMarginX + pContentW / 2;
+
+        if (subNote) {
+          let titleFontSize = 14.5;
+          let noteFontSize = 10;
+          const maxBlockW = pContentW - 24;
+          ctx.font = `900 ${titleFontSize}px "Cairo", sans-serif`;
+          let wTitle = ctx.measureText(title).width;
+          ctx.font = `bold ${noteFontSize}px "Cairo", sans-serif`;
+          let wNote = ctx.measureText(subNote).width;
+          while (wTitle + wNote > maxBlockW && titleFontSize > 10) {
+            titleFontSize -= 0.5;
+            noteFontSize = Math.round(titleFontSize * 0.68 * 10) / 10;
+            ctx.font = `900 ${titleFontSize}px "Cairo", sans-serif`;
+            wTitle = ctx.measureText(title).width;
+            ctx.font = `bold ${noteFontSize}px "Cairo", sans-serif`;
+            wNote = ctx.measureText(subNote).width;
+          }
+          const totalW = wTitle + wNote;
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#0f172a';
+          if (isEn) {
+            ctx.direction = 'ltr';
+            ctx.textAlign = 'left';
+            const leftX = tableCenterX - totalW / 2;
+            ctx.font = `900 ${titleFontSize}px "Cairo", sans-serif`;
+            ctx.fillText(title, leftX, centerY);
+            ctx.font = `bold ${noteFontSize}px "Cairo", sans-serif`;
+            ctx.fillText(subNote, leftX + wTitle, centerY);
+          } else {
+            ctx.direction = 'rtl';
+            ctx.textAlign = 'right';
+            const rightX = tableCenterX + totalW / 2;
+            ctx.font = `900 ${titleFontSize}px "Cairo", sans-serif`;
+            ctx.fillText(title, rightX, centerY);
+            ctx.font = `bold ${noteFontSize}px "Cairo", sans-serif`;
+            ctx.fillText(subNote, rightX - wTitle, centerY);
+          }
+        } else {
+          ctx.save();
+          ctx.direction = isEn ? 'ltr' : 'rtl';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#0f172a';
+          let fSize = 14.5;
+          ctx.font = `900 ${fSize}px "Cairo", sans-serif`;
+          while (fSize > 10 && ctx.measureText(title).width > pContentW - 24) {
+            fSize -= 0.5;
+            ctx.font = `900 ${fSize}px "Cairo", sans-serif`;
+          }
+          ctx.fillText(title, tableCenterX, centerY);
+          ctx.restore();
+        }
+      };
+
+      const drawSummarySpanningSection = (title: string, rowHeight: number, subNote?: string) => {
+        spanningSectionRows.push({ y: curY, h: rowHeight, title, subNote });
+        renderSummarySpanningSectionAt(curY, rowHeight, title, subNote);
+        curY += rowHeight;
+      };
+
+      const emptyWhiteRowYs: { y: number; h: number }[] = [];
+      const drawSummaryEmptyWhiteRow = (rowHeight: number) => {
+        emptyWhiteRowYs.push({ y: curY, h: rowHeight });
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(pMarginX, curY, pContentW, rowHeight);
+        curY += rowHeight;
+      };
+
+      // Draw Table Header
+      const headerRowGrad = ctx.createLinearGradient(pMarginX, curY, pMarginX + pContentW, curY);
+      headerRowGrad.addColorStop(0, '#e8f6fe');
+      headerRowGrad.addColorStop(0.5, '#97dcfd');
+      headerRowGrad.addColorStop(1, '#c8ebfd');
+
+      if (isSecondSemNonKg) {
+        ctx.fillStyle = headerRowGrad;
+        ctx.fillRect(pMarginX, curY, pContentW, headerRow1H);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(pMarginX, curY + headerRow1H, pContentW, headerRow2H);
+        ctx.fillStyle = '#f1f5f9';
+        ctx.fillRect(pMarginX, curY + headerRow1H + headerRow2H, pContentW, headerRow3H);
+
+        let currentX = pMarginX + pContentW;
+        pSem2GroupColumns.forEach((group) => {
+          const groupX = currentX - group.totalWidth;
+          if (group.key === 'spacer1') spacer1X = groupX;
+          if (group.key === 'spacer2') spacer2X = groupX;
+
+          if (group.key === 'spacer1' || group.key === 'spacer2') {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(groupX, curY, group.totalWidth, headerRow1H + headerRow2H + headerRow3H);
+            currentX -= group.totalWidth;
+            return;
+          }
+
+          if (!group.isSplit) {
+            const maxVal = group.maxSingle || '';
+            if (!maxVal) {
+              const fullH = headerRow1H + headerRow2H + headerRow3H;
+              ctx.fillStyle = headerRowGrad;
+              ctx.fillRect(groupX, curY, group.totalWidth, fullH);
+              ctx.strokeStyle = '#0f172a';
+              ctx.lineWidth = 1.25;
+              ctx.strokeRect(groupX, curY, group.totalWidth, fullH);
+
+              ctx.fillStyle = '#0f172a';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              let titleFSize = group.key === 'percentage' ? 16 : 14.5;
+              ctx.font = `bold ${titleFSize}px "Cairo", sans-serif`;
+              const maxTextW = group.totalWidth - 8;
+              while (titleFSize > 9 && ctx.measureText(group.title).width > maxTextW) {
+                titleFSize -= 0.5;
+                ctx.font = `bold ${titleFSize}px "Cairo", sans-serif`;
+              }
+              ctx.fillText(group.title, groupX + group.totalWidth / 2, curY + fullH / 2, maxTextW);
+            } else {
+              const mergedH = headerRow1H + headerRow2H;
+              ctx.fillStyle = headerRowGrad;
+              ctx.fillRect(groupX, curY, group.totalWidth, mergedH);
+              ctx.strokeStyle = '#0f172a';
+              ctx.lineWidth = 1.25;
+              ctx.strokeRect(groupX, curY, group.totalWidth, mergedH);
+
+              ctx.fillStyle = '#0f172a';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              let titleFSize = 14.5;
+              ctx.font = `bold ${titleFSize}px "Cairo", sans-serif`;
+              const maxTextW = group.totalWidth - 8;
+              while (titleFSize > 9 && ctx.measureText(group.title).width > maxTextW) {
+                titleFSize -= 0.5;
+                ctx.font = `bold ${titleFSize}px "Cairo", sans-serif`;
+              }
+              ctx.fillText(group.title, groupX + group.totalWidth / 2, curY + mergedH / 2, maxTextW);
+
+              ctx.fillStyle = '#f1f5f9';
+              ctx.fillRect(groupX, curY + mergedH, group.totalWidth, headerRow3H);
+              ctx.strokeStyle = '#0f172a';
+              ctx.lineWidth = 1.25;
+              ctx.strokeRect(groupX, curY + mergedH, group.totalWidth, headerRow3H);
+
+              ctx.fillStyle = '#0f172a';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.font = 'bold 13.5px "Cairo", sans-serif';
+              ctx.fillText(maxVal, groupX + group.totalWidth / 2, curY + mergedH + headerRow3H / 2);
+            }
+          } else {
+            ctx.fillStyle = headerRowGrad;
+            ctx.fillRect(groupX, curY, group.totalWidth, headerRow1H);
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 1.25;
+            ctx.strokeRect(groupX, curY, group.totalWidth, headerRow1H);
+
+            ctx.direction = isEn ? 'ltr' : 'rtl';
+            ctx.fillStyle = '#0f172a';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            let gTitleFSize = 14;
+            ctx.font = `bold ${gTitleFSize}px "Cairo", sans-serif`;
+            const maxTextW = group.totalWidth - 8;
+            while (gTitleFSize > 9 && ctx.measureText(group.title).width > maxTextW) {
+              gTitleFSize -= 0.5;
+              ctx.font = `bold ${gTitleFSize}px "Cairo", sans-serif`;
+            }
+            ctx.fillText(group.title, groupX + group.totalWidth / 2, curY + headerRow1H / 2, maxTextW);
+
+            let subCurX = currentX;
+            group.subCols.forEach((subCol) => {
+              const subX = subCurX - subCol.width;
+              ctx.fillStyle = '#f8fafc';
+              ctx.fillRect(subX, curY + headerRow1H, subCol.width, headerRow2H);
+              ctx.strokeStyle = '#0f172a';
+              ctx.lineWidth = 1.25;
+              ctx.strokeRect(subX, curY + headerRow1H, subCol.width, headerRow2H);
+
+              ctx.direction = isEn ? 'ltr' : 'rtl';
+              ctx.fillStyle = '#0f172a';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.font = 'bold 13px "Cairo", sans-serif';
+              ctx.fillText(subCol.label, subX + subCol.width / 2, curY + headerRow1H + headerRow2H / 2);
+
+              ctx.fillStyle = '#f1f5f9';
+              ctx.fillRect(subX, curY + headerRow1H + headerRow2H, subCol.width, headerRow3H);
+              ctx.strokeStyle = '#0f172a';
+              ctx.lineWidth = 1.25;
+              ctx.strokeRect(subX, curY + headerRow1H + headerRow2H, subCol.width, headerRow3H);
+
+              ctx.direction = 'ltr';
+              ctx.fillStyle = '#0f172a';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.font = 'bold 13px "Cairo", sans-serif';
+              ctx.fillText(subCol.max, subX + subCol.width / 2, curY + headerRow1H + headerRow2H + headerRow3H / 2);
+              subCurX -= subCol.width;
+            });
+          }
+          currentX -= group.totalWidth;
+        });
+        curY += headerRow1H + headerRow2H + headerRow3H;
+      } else {
+        const fullHeaderH = headerRow1H + headerRow2H;
+        let curX = pMarginX + pContentW;
+        pSem1TableColumns.forEach((col) => {
+          const cX = curX - col.width;
+          if (col.key === 'spacer1') spacer1X = cX;
+          if (col.key === 'spacer2') spacer2X = cX;
+
+          if (col.key === 'spacer1' || col.key === 'spacer2') {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(cX, curY, col.width, fullHeaderH);
+            curX -= col.width;
+            return;
+          }
+
+          if (!col.max) {
+            ctx.fillStyle = headerRowGrad;
+            ctx.fillRect(cX, curY, col.width, fullHeaderH);
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 1.25;
+            ctx.strokeRect(cX, curY, col.width, fullHeaderH);
+
+            ctx.direction = isEn ? 'ltr' : 'rtl';
+            ctx.fillStyle = '#0f172a';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            let evalFSize = col.key === 'percentage' ? 16 : 15;
+            ctx.font = `bold ${evalFSize}px "Cairo", sans-serif`;
+            const maxTextW = col.width - 10;
+            while (evalFSize > 9 && ctx.measureText(col.title).width > maxTextW) {
+              evalFSize -= 0.5;
+              ctx.font = `bold ${evalFSize}px "Cairo", sans-serif`;
+            }
+            ctx.fillText(col.title, cX + col.width / 2, curY + fullHeaderH / 2, maxTextW);
+          } else {
+            ctx.fillStyle = headerRowGrad;
+            ctx.fillRect(cX, curY, col.width, headerRow1H);
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 1.25;
+            ctx.strokeRect(cX, curY, col.width, headerRow1H);
+
+            ctx.direction = isEn ? 'ltr' : 'rtl';
+            ctx.fillStyle = '#0f172a';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            let titleFSize = col.key === 'subject' ? 15 : 14;
+            ctx.font = `bold ${titleFSize}px "Cairo", sans-serif`;
+            const maxTextW1 = col.width - 10;
+            while (titleFSize > 9 && ctx.measureText(col.title).width > maxTextW1) {
+              titleFSize -= 0.5;
+              ctx.font = `bold ${titleFSize}px "Cairo", sans-serif`;
+            }
+            ctx.fillText(col.title, cX + col.width / 2, curY + headerRow1H / 2, maxTextW1);
+
+            ctx.fillStyle = '#f1f5f9';
+            ctx.fillRect(cX, curY + headerRow1H, col.width, headerRow2H);
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 1.25;
+            ctx.strokeRect(cX, curY + headerRow1H, col.width, headerRow2H);
+
+            ctx.direction = 'ltr';
+            ctx.fillStyle = '#0f172a';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.font = 'bold 14px "Cairo", sans-serif';
+            ctx.fillText(col.max, cX + col.width / 2, curY + headerRow1H + headerRow2H / 2, col.width - 10);
+          }
+          curX -= col.width;
+        });
+        curY += fullHeaderH;
+      }
+
+      const buildSummarySubjectCells = (subj: any, rIdx: number) => {
+        const noWritten = isSubjectWithoutWrittenExam(subj, cfg?.customCols, stage);
+
+        const itemSem1 =
+          student.detailedAssessments?.['first']?.[subj.key] ||
+          student.detailedAssessments?.['الفصل الدراسي الأول']?.[subj.key] ||
+          student.detailedAssessments?.['الفصل الدراسي الاول']?.[subj.key];
+        let writtenSem1 =
+          student.writtenExams?.['first']?.[subj.key] ??
+          student.writtenExams?.['الفصل الدراسي الأول']?.[subj.key] ??
+          student.writtenExams?.['الفصل الدراسي الاول']?.[subj.key] ??
+          '';
+
+        const itemSem2 =
+          student.detailedAssessments?.['second']?.[subj.key] ||
+          student.detailedAssessments?.['الفصل الدراسي الثانى']?.[subj.key] ||
+          student.detailedAssessments?.['الفصل الدراسي الثاني']?.[subj.key];
+        let writtenSem2 =
+          student.writtenExams?.['second']?.[subj.key] ??
+          student.writtenExams?.['الفصل الدراسي الثانى']?.[subj.key] ??
+          student.writtenExams?.['الفصل الدراسي الثاني']?.[subj.key] ??
+          '';
+
+        if (isMiddleOrSecHomeschool || isStudentHomeschool) {
+          if (!writtenSem1 || String(writtenSem1).trim() === '') {
+            const fbAssess1 = student.assessments?.['first']?.[subj.key] ??
+              student.assessments?.['الفصل الدراسي الأول']?.[subj.key] ??
+              student.assessments?.['الفصل الدراسي الاول']?.[subj.key];
+            if (fbAssess1 !== undefined && fbAssess1 !== null && String(fbAssess1).trim() !== '') {
+              writtenSem1 = String(fbAssess1).trim();
+            }
+          }
+          if (!writtenSem2 || String(writtenSem2).trim() === '') {
+            const fbAssess2 = student.assessments?.['second']?.[subj.key] ??
+              student.assessments?.['الفصل الدراسي الثانى']?.[subj.key] ??
+              student.assessments?.['الفصل الدراسي الثاني']?.[subj.key];
+            if (fbAssess2 !== undefined && fbAssess2 !== null && String(fbAssess2).trim() !== '') {
+              writtenSem2 = String(fbAssess2).trim();
+            }
+          }
+        }
+
+        const calcAssessTotal = (item: any, semKeyName: 'first' | 'second', arKeyName: string, arAltName: string) => {
+          let numericAssess = 0;
+          let hasAssess = false;
+          const totalAssessStr = item?.total ?? '';
+          if (!isMiddleOrSecHomeschool && !isStudentHomeschool) {
+            if (totalAssessStr !== '' && totalAssessStr !== 'غ') {
+              const n = parseFloat(String(totalAssessStr).replace(',', '.'));
+              if (!isNaN(n)) { numericAssess = n; hasAssess = true; }
+            } else if (noWritten) {
+              const isPESubj = subj.key === 'pe' || subj.key === 'physical_education' || subj.label?.includes('رياضية') || subj.label?.includes('بدنية');
+              if (isPESubj) {
+                const p = parseNumSummary(item?.physicalSkillDomain);
+                const c = parseNumSummary(item?.cognitiveDomain);
+                const a = parseNumSummary(item?.affectiveBehavioralDomain);
+                const s = parseNumSummary(item?.sportsUniformAttendance ?? item?.behavior);
+                if (p.hasVal || c.hasVal || a.hasVal || s.hasVal) {
+                  numericAssess = p.num + c.num + a.num + s.num;
+                  hasAssess = true;
+                }
+              } else {
+                const p = parseNumSummary(item?.practicalPerformance);
+                const c = parseNumSummary(item?.classActivities);
+                const b = parseNumSummary(item?.behavior);
+                if (p.hasVal || c.hasVal || b.hasVal) {
+                  numericAssess = p.num + c.num + b.num;
+                  hasAssess = true;
+                }
+              }
+            } else {
+              const parts = isSecondary2Modern
+                ? [item?.weeklyAssessment, item?.researchProject, item?.homework, item?.behavior, item?.firstMonthlyExam, item?.secondMonthlyExam]
+                : isMiddleOrSecondaryStage
+                ? [item?.homework, item?.weeklyAssessment, item?.behavior, item?.firstMonthlyExam, item?.secondMonthlyExam]
+                : [item?.classNotebook, item?.homework, item?.weeklyAssessment, item?.behavior, item?.firstMonthlyExam, item?.secondMonthlyExam];
+              let cSum = 0;
+              for (const p of parts) {
+                const s = String(p || '').trim();
+                if (s && s !== 'غ') {
+                  const num = parseFloat(s.replace(',', '.'));
+                  if (!isNaN(num)) { cSum += num; hasAssess = true; }
+                }
+              }
+              numericAssess = cSum;
+            }
+            if (!hasAssess) {
+              const fb = student.assessments?.[semKeyName]?.[subj.key] ??
+                (student.assessments as any)?.[arKeyName]?.[subj.key] ??
+                (student.assessments as any)?.[arAltName]?.[subj.key];
+              if (fb !== undefined && fb !== null && fb !== '' && fb !== 'غ') {
+                const num = parseFloat(String(fb).replace(',', '.'));
+                if (!isNaN(num)) { numericAssess = num; hasAssess = true; }
+              }
+            }
+          }
+          return { numericAssess, hasAssess, totalAssessStr };
+        };
+
+        const a1 = calcAssessTotal(itemSem1, 'first', 'الفصل الدراسي الأول', 'الفصل الدراسي الاول');
+        const parsedW1 = parseNumSummary(writtenSem1);
+        const fb1Raw = student.assessments?.['first']?.[subj.key] ?? (student.assessments as any)?.['الفصل الدراسي الأول']?.[subj.key];
+        const isAbsentSem1 = (noWritten && (a1.totalAssessStr === 'غ' || fb1Raw === 'غ')) ||
+          (!noWritten && (
+            (isMiddleOrSecHomeschool || isStudentHomeschool)
+              ? (writtenSem1 === 'غ')
+              : ((a1.totalAssessStr === 'غ' && (!writtenSem1 || writtenSem1 === 'غ')) ||
+                 (writtenSem1 === 'غ' && (!a1.totalAssessStr || a1.totalAssessStr === 'غ')))
+          ));
+
+        let totalSem1Str = '';
+        let numericTotalSem1 = 0;
+        let hasSem1Total = false;
+        if (isSecondary2Modern) {
+          if (a1.totalAssessStr === 'غ' || (isAbsentSem1 && !a1.hasAssess)) {
+            totalSem1Str = 'غ';
+          } else if (a1.hasAssess || a1.totalAssessStr) {
+            numericTotalSem1 = a1.numericAssess;
+            hasSem1Total = true;
+            const r1 = Math.round(numericTotalSem1 * 10) / 10;
+            totalSem1Str = a1.totalAssessStr || (Number.isInteger(r1) ? String(r1) : r1.toFixed(1));
+          }
+        } else if (isAbsentSem1) {
+          totalSem1Str = 'غ';
+        } else if (a1.hasAssess || (!noWritten && parsedW1.hasVal)) {
+          numericTotalSem1 = a1.numericAssess + (noWritten ? 0 : parsedW1.num);
+          hasSem1Total = true;
+          const r1 = Math.round(numericTotalSem1 * 10) / 10;
+          totalSem1Str = Number.isInteger(r1) ? String(r1) : r1.toFixed(1);
+        }
+
+        const a2 = calcAssessTotal(itemSem2, 'second', 'الفصل الدراسي الثانى', 'الفصل الدراسي الثاني');
+        const parsedW2 = parseNumSummary(writtenSem2);
+        const fb2Raw = student.assessments?.['second']?.[subj.key] ?? (student.assessments as any)?.['الفصل الدراسي الثانى']?.[subj.key];
+        const isAbsentSem2 = (noWritten && (a2.totalAssessStr === 'غ' || fb2Raw === 'غ')) ||
+          (!noWritten && (
+            (isMiddleOrSecHomeschool || isStudentHomeschool)
+              ? (writtenSem2 === 'غ')
+              : ((a2.totalAssessStr === 'غ' && (!writtenSem2 || writtenSem2 === 'غ')) ||
+                 (writtenSem2 === 'غ' && (!a2.totalAssessStr || a2.totalAssessStr === 'غ')))
+          ));
+
+        let totalSem2Str = '';
+        let numericTotalSem2 = 0;
+        let hasSem2Total = false;
+        if (isSecondary2Modern) {
+          if (a2.totalAssessStr === 'غ' || (isAbsentSem2 && !a2.hasAssess)) {
+            totalSem2Str = 'غ';
+          } else if (a2.hasAssess || a2.totalAssessStr) {
+            numericTotalSem2 = a2.numericAssess;
+            hasSem2Total = true;
+            const r2 = Math.round(numericTotalSem2 * 10) / 10;
+            totalSem2Str = a2.totalAssessStr || (Number.isInteger(r2) ? String(r2) : r2.toFixed(1));
+          }
+        } else if (isAbsentSem2) {
+          totalSem2Str = 'غ';
+        } else if (a2.hasAssess || (!noWritten && parsedW2.hasVal)) {
+          numericTotalSem2 = a2.numericAssess + (noWritten ? 0 : parsedW2.num);
+          hasSem2Total = true;
+          const r2 = Math.round(numericTotalSem2 * 10) / 10;
+          totalSem2Str = Number.isInteger(r2) ? String(r2) : r2.toFixed(1);
+        }
+
+        let actualGradeStr = '';
+        let pctStr = '';
+        let evalLabel = '-';
+        const subjMax = subj.maxGrade || 100;
+        const middleActualMax = isMiddleStage ? getMiddleActualMax(subj) : subjMax;
+        const sec2ActualMax = isSec2 ? getSecondary2ActualMax(subj) : subjMax;
+        const secondaryActualMax = isSecondaryStage ? (isSec2 ? sec2ActualMax : (subj.actualMaxGrade || subjMax)) : subjMax;
+        const effectiveActualMax = isMiddleStage ? middleActualMax : (isSecondaryStage ? secondaryActualMax : subjMax);
+        const isReligion = subj.key === 'religion' || (subj.label && subj.label.includes('دين'));
+        const isPassFail = subj.learningOutcomesType === 'pass_fail' || noWritten;
+
+        if (!isSecondSemNonKg) {
+          if (isAbsentSem1) {
+            pctStr = '0';
+            evalLabel = 'غائب';
+          } else if (hasSem1Total) {
+            const sem1Pct = subjMax > 0 ? (numericTotalSem1 / subjMax) * 100 : 0;
+            const rPct1 = Math.round(sem1Pct * 10) / 10;
+            pctStr = Number.isInteger(rPct1) ? String(rPct1) : rPct1.toFixed(1);
+            if (isPassFail) {
+              evalLabel = sem1Pct >= (isReligion ? 70 : 50)
+                ? (isEn ? 'Pass' : (isTechSemCert ? 'جدير' : 'اجتاز'))
+                : (isEn ? 'Fail' : (isTechSemCert ? 'غير جدير' : 'لم يجتز'));
+            } else {
+              evalLabel = getEvaluationLabel(sem1Pct);
+            }
+          }
+        } else {
+          if (isAbsentSem1 && isAbsentSem2) {
+            actualGradeStr = 'غ';
+            pctStr = '0';
+            evalLabel = 'غائب';
+          } else if (hasSem1Total || hasSem2Total) {
+            const finalActual = (hasSem1Total && hasSem2Total)
+              ? (numericTotalSem1 + numericTotalSem2) / 2
+              : (hasSem2Total ? numericTotalSem2 : numericTotalSem1);
+            const studentActualScore = Math.round(finalActual * 10) / 10;
+            actualGradeStr = Number.isInteger(studentActualScore) ? String(studentActualScore) : studentActualScore.toFixed(1);
+
+            const actualMaxForFormula = isMiddleStage ? middleActualMax : (isSecondaryStage ? secondaryActualMax : subjMax);
+            let pct = actualMaxForFormula > 0 ? (studentActualScore * 100) / actualMaxForFormula : 0;
+            if (isPrimaryStage) pct = pct / 2;
+            else if (isMiddleStage) pct = middleActualMax > 0 ? (studentActualScore * 100) / middleActualMax : 0;
+            else if (isSecondaryStage) pct = secondaryActualMax > 0 ? (studentActualScore * 100) / secondaryActualMax : 0;
+
+            const rPct = Math.round(pct * 10) / 10;
+            pctStr = Number.isInteger(rPct) ? String(rPct) : rPct.toFixed(1);
+            evalLabel = getEvaluationLabel(pct);
+            if (isPassFail && evalLabel !== '-' && evalLabel !== 'غائب' && evalLabel !== 'Abs') {
+              const pPct = effectiveActualMax > 0 ? (studentActualScore / effectiveActualMax) * 100 : 0;
+              evalLabel = pPct >= (isReligion ? 70 : 50)
+                ? (isEn ? 'Pass' : (isTechSemCert ? 'جدير' : 'اجتاز'))
+                : (isEn ? 'Fail' : (isTechSemCert ? 'غير جدير' : 'لم يجتز'));
+            }
+          }
+        }
+
+        const isOdd = rIdx % 2 !== 0;
+        const cellBg = isOdd ? oddBg : evenBg;
+        const isThemeDark = activeRowTheme === 'theme_black' || activeRowTheme === 'theme_red';
+        const cellTextColor = isThemeDark && isOdd ? '#ffffff' : '#0f172a';
+
+        const rawLabel = String(subj.label || '');
+        const subjectName = isEn
+          ? ((getStoredSubjectEn(subj.key, subj.label) || rawLabel).trim().slice(0, 32))
+          : (rawLabel.length > 28 ? rawLabel.slice(0, 28) : rawLabel);
+
+        const isExemptSubj = isStudentExemptFromSubject(student, subj.key);
+        const parsedTotalSem1 = parseNumSummary(totalSem1Str);
+        const isSem1TotalFail = !isExemptSubj && (
+          (parsedTotalSem1.hasVal && !parsedTotalSem1.isAbsent && subjMax > 0 && ((parsedTotalSem1.num / subjMax) * 100 < 50 || (isReligion && (parsedTotalSem1.num / subjMax) * 100 < 70))) ||
+          parsedTotalSem1.isAbsent
+        );
+        const parsedActual = parseNumSummary(actualGradeStr);
+        const isActualFail = !isExemptSubj && (
+          (parsedActual.hasVal && !parsedActual.isAbsent && effectiveActualMax > 0 && ((parsedActual.num / effectiveActualMax) * 100 < 50 || (isReligion && (parsedActual.num / effectiveActualMax) * 100 < 70))) ||
+          parsedActual.isAbsent
+        );
+
+        const dTotal1 = isExemptSubj ? 'معفى' : totalSem1Str;
+        const dTotal2 = isExemptSubj ? 'معفى' : totalSem2Str;
+        const dActual = isExemptSubj ? 'معفى' : actualGradeStr;
+        const dPct = isExemptSubj ? '-' : pctStr ? `${pctStr}%` : '';
+        const dEval = isExemptSubj ? 'معفى' : evalLabel;
+        const cellFontSize = Math.min(14.5, Math.max(10.5, dataRowH * 0.56));
+
+        if (isSecondSemNonKg) {
+          return [
+            { text: subjectName, width: 338, fontSize: cellFontSize, bg: cellBg, textColor: cellTextColor },
+            { text: '', width: pSpacer1W, isSpacer: true, bg: '#ffffff' },
+            { text: dTotal1, width: 145, fontSize: cellFontSize, isBold: true, bg: cellBg, textColor: cellTextColor },
+            { text: dTotal2, width: 145, fontSize: cellFontSize, isBold: true, bg: cellBg, textColor: cellTextColor },
+            { text: '', width: pSpacer2W, isSpacer: true, bg: '#ffffff' },
+            ...(isMiddleStage || isSec2
+              ? [
+                  { text: dActual, width: 90, fontSize: cellFontSize, isBold: true, bg: cellBg, textColor: cellTextColor, hasRedCircle: isActualFail },
+                  { text: String(isMiddleStage ? middleActualMax : sec2ActualMax), width: 90, fontSize: cellFontSize, isBold: true, bg: cellBg, textColor: cellTextColor },
+                ]
+              : [
+                  { text: dActual, width: 180, fontSize: cellFontSize, isBold: true, bg: cellBg, textColor: cellTextColor, hasRedCircle: isActualFail },
+                ]),
+            { text: dPct, width: 120, fontSize: cellFontSize, isBold: true, bg: cellBg, textColor: cellTextColor },
+            { text: dEval, width: 200, fontSize: cellFontSize, isBold: true, bg: cellBg, textColor: cellTextColor },
+          ];
+        }
+
+        return [
+          { text: subjectName, width: 398, fontSize: cellFontSize, bg: cellBg, textColor: cellTextColor },
+          { text: '', width: pSpacer1W, isSpacer: true, bg: '#ffffff' },
+          { text: dTotal1, width: 300, fontSize: cellFontSize + 0.5, isBold: true, bg: cellBg, textColor: cellTextColor, hasRedCircle: isSem1TotalFail },
+          { text: '', width: pSpacer2W, isSpacer: true, bg: '#ffffff' },
+          { text: dPct, width: 160, fontSize: cellFontSize, isBold: true, bg: cellBg, textColor: cellTextColor },
+          { text: dEval, width: 270, fontSize: cellFontSize, isBold: true, bg: cellBg, textColor: cellTextColor },
+        ];
+      };
+
+      drawSummaryEmptyWhiteRow(emptyRowH);
+
+      drawSummarySpanningSection(
+        isEn ? 'Basic Subjects ( Added to Total )' : 'المواد المضافة للمجموع',
+        sectionHeaderH
+      );
+      addedSubjects.forEach((subj, idx) => {
+        drawSummaryRowCells(buildSummarySubjectCells(subj, idx), dataRowH);
+      });
+
+      drawSummaryEmptyWhiteRow(emptyRowH);
+
+      drawSummarySpanningSection(
+        isEn ? 'Activities & Non - Added Subjects ( Not Added to Total )' : 'المواد الغير مضافة للمجموع',
+        sectionHeaderH
+      );
+      nonAddedSubjects.forEach((subj, idx) => {
+        drawSummaryRowCells(buildSummarySubjectCells(subj, idx), dataRowH);
+      });
+
+      [
+        { x: spacer1X, w: pSpacer1W },
+        { x: spacer2X, w: pSpacer2W },
+      ].forEach((sp) => {
+        if (sp.x > 0 && sp.w > 0) {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(sp.x, tableTopY, sp.w, tableTotalH);
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.25;
+          ctx.beginPath();
+          ctx.moveTo(sp.x + sp.w, tableTopY);
+          ctx.lineTo(sp.x + sp.w, tableTopY + tableTotalH);
+          ctx.moveTo(sp.x, tableTopY);
+          ctx.lineTo(sp.x, tableTopY + tableTotalH);
+          ctx.stroke();
+        }
+      });
+
+      // Redraw spanning section rows over the spacers so all cells in these two rows are fully merged
+      spanningSectionRows.forEach((sec) => {
+        renderSummarySpanningSectionAt(sec.y, sec.h, sec.title, sec.subNote);
+      });
+
+      ctx.restore();
+
+      // Outer rounded border
+      drawRoundedRect(ctx, pMarginX, tableTopY, pContentW, tableTotalH, 12);
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      [
+        { x: spacer1X, w: pSpacer1W },
+        { x: spacer2X, w: pSpacer2W },
+      ].forEach((sp) => {
+        if (sp.x > 0 && sp.w > 0) {
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(sp.x + 0.5, tableTopY);
+          ctx.lineTo(sp.x + sp.w - 0.5, tableTopY);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(sp.x + 0.5, tableTopY + tableTotalH);
+          ctx.lineTo(sp.x + sp.w - 0.5, tableTopY + tableTotalH);
+          ctx.stroke();
+        }
+      });
+
+      emptyWhiteRowYs.forEach(({ y: ey, h: eh }) => {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.moveTo(pMarginX, ey);
+        ctx.lineTo(pMarginX + pContentW, ey);
+        ctx.moveTo(pMarginX, ey + eh);
+        ctx.lineTo(pMarginX + pContentW, ey + eh);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(pMarginX + pContentW, ey + 0.5);
+        ctx.lineTo(pMarginX + pContentW, ey + eh - 0.5);
+        ctx.moveTo(pMarginX, ey + 0.5);
+        ctx.lineTo(pMarginX, ey + eh - 0.5);
+        ctx.stroke();
+
+        [
+          { x: spacer1X, w: pSpacer1W },
+          { x: spacer2X, w: pSpacer2W },
+        ].forEach((sp) => {
+          if (sp.x > 0 && sp.w > 0) {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(sp.x + 0.5, ey + 0.5, sp.w - 1, eh - 1);
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.25;
+            ctx.beginPath();
+            ctx.moveTo(sp.x + 0.5, ey);
+            ctx.lineTo(sp.x + sp.w - 0.5, ey);
+            ctx.moveTo(sp.x + sp.w, ey + 0.5);
+            ctx.lineTo(sp.x + sp.w, ey + eh - 0.5);
+            ctx.moveTo(sp.x, ey + 0.5);
+            ctx.lineTo(sp.x, ey + eh - 0.5);
+            ctx.stroke();
+
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(sp.x + sp.w, ey - 6);
+            ctx.lineTo(sp.x + sp.w, ey);
+            ctx.lineTo(sp.x + sp.w + 6, ey);
+            ctx.moveTo(sp.x, ey - 6);
+            ctx.lineTo(sp.x, ey);
+            ctx.lineTo(sp.x - 6, ey);
+            ctx.stroke();
+          }
+        });
+      });
+
+      if (failedCellsWhiteBorders.length > 0) {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.25;
+        failedCellsWhiteBorders.forEach(({ cX, curY: fcY, width, rowHeight: fcH }) => {
+          ctx.beginPath();
+          ctx.moveTo(cX, fcY);
+          ctx.lineTo(cX + width, fcY);
+          ctx.moveTo(cX, fcY + fcH);
+          ctx.lineTo(cX + width, fcY + fcH);
+          ctx.stroke();
+        });
+      }
+
+      // Legend / Remedial line below table
+      const tableBottomY = tableTopY + tableTotalH;
+      if (hasLegendRow) {
+        const legendFontSize = 11.5;
+        const legendBaselineY = Math.round((tableBottomY + pAttendanceDividerY) / 2) + 3;
+        ctx.save();
+        ctx.font = `bold ${legendFontSize}px "Cairo", sans-serif`;
+        const semLegendText = isEn
+          ? 'S.1 = First Semester     S.2 = Second Semester'
+          : 'ف 1 = الفصل الدراسي الأول     ف 2 = الفصل الدراسي الثانى';
+        const metrics = ctx.measureText(semLegendText);
+
+        if (isSecondSem) {
+          ctx.direction = 'ltr';
+          ctx.textAlign = 'left';
+          ctx.fillStyle = '#0f172a';
+          ctx.textBaseline = 'alphabetic';
+          ctx.fillText(semLegendText, pMarginX + 4, legendBaselineY);
+        }
+        if (hasFailedSubjects) {
+          ctx.direction = isEn ? 'ltr' : 'rtl';
+          ctx.textAlign = 'right';
+          ctx.fillStyle = '#b91c1c';
+          let remFontSize = legendFontSize;
+          ctx.font = `bold ${remFontSize}px "Cairo", sans-serif`;
+          const remedialPrefix = isEn
+            ? 'Remedial Program - '
+            : (isFemale ? 'لها برنامج علاجى - ' : 'له برنامج علاجى - ');
+          const remedialText = `${remedialPrefix}${failedSubjectNames.join(' ، ')}`;
+          const availableWidth = isSecondSem ? (pContentW - metrics.width - 20) : (pContentW - 8);
+          while (ctx.measureText(remedialText).width > availableWidth && remFontSize > 6) {
+            remFontSize -= 0.3;
+            ctx.font = `bold ${remFontSize}px "Cairo", sans-serif`;
+          }
+          ctx.textBaseline = 'alphabetic';
+          ctx.fillText(remedialText, pMarginX + pContentW - 4, legendBaselineY);
+        }
+        ctx.restore();
+      }
+
+      // Attendance & Summary Divider + Row
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(pMarginX, pAttendanceDividerY);
+      ctx.lineTo(pMarginX + pContentW, pAttendanceDividerY);
+      ctx.stroke();
+
+      const allTableSubjects = [...addedSubjects, ...nonAddedSubjects];
+      let behaviorSum = 0;
+      let behaviorMaxPossible = 0;
+      let behaviorEnteredCount = 0;
+      for (const subj of allTableSubjects) {
+        const isPESubj = stage !== 'kindergarten' && (subj.key === 'pe' || subj.key === 'physical_education' || subj.label?.includes('رياضية') || subj.label?.includes('بدنية'));
+        const subjBehMax = isPESubj ? 10 : (isMiddleOrSecondaryStage ? 10 : 5);
+        if (isSecondSem) {
+          const b1 = isPESubj
+            ? (student.detailedAssessments?.['first']?.[subj.key]?.sportsUniformAttendance ?? student.detailedAssessments?.['first']?.[subj.key]?.behavior ?? (student.detailedAssessments as any)?.['الفصل الدراسي الأول']?.[subj.key]?.sportsUniformAttendance ?? (student.detailedAssessments as any)?.['الفصل الدراسي الأول']?.[subj.key]?.behavior)
+            : (student.detailedAssessments?.['first']?.[subj.key]?.behavior ?? (student.detailedAssessments as any)?.['الفصل الدراسي الأول']?.[subj.key]?.behavior);
+          const b2 = isPESubj
+            ? (student.detailedAssessments?.['second']?.[subj.key]?.sportsUniformAttendance ?? student.detailedAssessments?.['second']?.[subj.key]?.behavior ?? (student.detailedAssessments as any)?.['الفصل الدراسي الثانى']?.[subj.key]?.sportsUniformAttendance ?? (student.detailedAssessments as any)?.['الفصل الدراسي الثانى']?.[subj.key]?.behavior)
+            : (student.detailedAssessments?.['second']?.[subj.key]?.behavior ?? (student.detailedAssessments as any)?.['الفصل الدراسي الثانى']?.[subj.key]?.behavior);
+          const hasB1 = b1 !== undefined && b1 !== null && String(b1).trim() !== '';
+          const hasB2 = b2 !== undefined && b2 !== null && String(b2).trim() !== '';
+          if (hasB1 || hasB2) {
+            if (hasB1 && String(b1).trim() !== 'غ') {
+              const n1 = parseFloat(String(b1).replace(',', '.'));
+              if (!isNaN(n1)) behaviorSum += n1;
+            }
+            if (hasB2 && String(b2).trim() !== 'غ') {
+              const n2 = parseFloat(String(b2).replace(',', '.'));
+              if (!isNaN(n2)) behaviorSum += n2;
+            }
+            behaviorMaxPossible += (hasB1 && hasB2) ? (subjBehMax * 2) : subjBehMax;
+            behaviorEnteredCount++;
+          }
+        } else {
+          const b = isPESubj
+            ? (student.detailedAssessments?.['first']?.[subj.key]?.sportsUniformAttendance ?? student.detailedAssessments?.['first']?.[subj.key]?.behavior ?? (student.detailedAssessments as any)?.[semText]?.[subj.key]?.sportsUniformAttendance ?? (student.detailedAssessments as any)?.[semText]?.[subj.key]?.behavior)
+            : (student.detailedAssessments?.['first']?.[subj.key]?.behavior ?? (student.detailedAssessments as any)?.[semText]?.[subj.key]?.behavior);
+          if (b !== undefined && b !== null && String(b).trim() !== '') {
+            if (String(b).trim() !== 'غ') {
+              const n = parseFloat(String(b).replace(',', '.'));
+              if (!isNaN(n)) behaviorSum += n;
+            }
+            behaviorMaxPossible += subjBehMax;
+            behaviorEnteredCount++;
+          }
+        }
+      }
+
+      let percentageDisplay = '........';
+      if (behaviorEnteredCount > 0 && behaviorMaxPossible > 0) {
+        const rawPercentage = (behaviorSum / behaviorMaxPossible) * 100;
+        const clamped = Math.min(100, Math.max(0, rawPercentage));
+        const rounded = Math.round(clamped * 10) / 10;
+        percentageDisplay = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+      }
+
+      const attendanceText = isEn
+        ? `Student Attendance = ${percentageDisplay} %`
+        : (isFemale
+          ? `النسبة المئوية لحضور الطالبة = ${percentageDisplay} %`
+          : `النسبة المئوية لحضور الطالب = ${percentageDisplay} %`);
+
+      const studentResultTitle = isEn ? 'Student Result' : (isFemale ? 'نتيجة الطالبة' : 'نتيجة الطالب');
+      const totalScoreFormatted = isEn ? `${totalScoreDisplay} : ${totalAddedMax}` : `${totalAddedMax}  :  ${totalScoreDisplay}`;
+      const labelText = isEn ? 'Total Score : ' : 'المجموع الكلى :';
+      const enResultText = (resultDisplay === 'ناجح' || resultDisplay === 'ناجحة') ? 'Pass'
+        : (resultDisplay === 'دور ثان' || resultDisplay === 'دور ثاني') ? 'Second Round'
+        : (resultDisplay === 'راسب' || resultDisplay === 'راسبة') ? 'Fail'
+        : resultDisplay;
+      const restText = !isSecondSem
+        ? (isEn ? `- ${evalDisplay} - Percentage ${pctDisplay} %` : `النسبة المئوية - ${pctDisplay} %   التقدير - ${evalDisplay}`)
+        : (isEn ? `- ${evalDisplay} - Percentage ${pctDisplay} %   - ${enResultText}` : `النسبة المئوية - ${pctDisplay} %   التقدير - ${evalDisplay}   ${studentResultTitle} - ${resultDisplay}`);
+
+      ctx.textBaseline = 'middle';
+      let baseRowFontSize = isEn ? 15 : 16.5;
+      let scoreRowFontSize = 22;
+      const maxSummaryWidth = pContentW * 0.64;
+      const measureSummaryRow = (baseSize: number, scoreSize: number) => {
+        ctx.font = `bold ${baseSize}px "Cairo", sans-serif`;
+        const wLabel = ctx.measureText(labelText).width;
+        const wRest = ctx.measureText(restText).width;
+        ctx.font = `900 ${scoreSize}px "Cairo", sans-serif`;
+        const wScore = ctx.measureText(totalScoreFormatted).width;
+        return { wLabel, wScore, wRest, total: wLabel + wScore + wRest + 18 };
+      };
+      let summaryDims = measureSummaryRow(baseRowFontSize, scoreRowFontSize);
+      while (summaryDims.total > maxSummaryWidth && baseRowFontSize > 10.5) {
+        baseRowFontSize -= 0.5;
+        scoreRowFontSize = Math.round(baseRowFontSize * 1.32);
+        summaryDims = measureSummaryRow(baseRowFontSize, scoreRowFontSize);
+      }
+
+      if (isEn) {
+        ctx.direction = 'ltr';
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#0f172a';
+        ctx.font = `bold ${baseRowFontSize}px "Cairo", sans-serif`;
+        ctx.fillText(attendanceText, pMarginX + pContentW, pLineY, pContentW * 0.34);
+
+        ctx.textAlign = 'left';
+        let curX = pMarginX;
+        ctx.fillText(labelText, curX, pLineY);
+        curX += summaryDims.wLabel + 6;
+        ctx.fillStyle = '#dc2626';
+        ctx.font = `900 ${scoreRowFontSize}px "Cairo", sans-serif`;
+        ctx.fillText(totalScoreFormatted, curX, pLineY);
+        curX += summaryDims.wScore + 6;
+        ctx.fillStyle = '#0f172a';
+        ctx.font = `bold ${baseRowFontSize}px "Cairo", sans-serif`;
+        ctx.fillText(restText, curX, pLineY);
+      } else {
+        ctx.direction = 'rtl';
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#0f172a';
+        ctx.font = `bold ${baseRowFontSize}px "Cairo", sans-serif`;
+        ctx.fillText(attendanceText, pMarginX + pContentW, pLineY, pContentW * 0.34);
+
+        const rightBoundary = pMarginX + summaryDims.total;
+        ctx.direction = 'rtl';
+        ctx.textAlign = 'right';
+        ctx.font = `bold ${baseRowFontSize}px "Cairo", sans-serif`;
+        ctx.fillStyle = '#0f172a';
+        ctx.fillText(labelText, rightBoundary, pLineY);
+
+        const scoreRight = rightBoundary - summaryDims.wLabel - 8;
+        const scoreCenterX = scoreRight - summaryDims.wScore / 2;
+        ctx.direction = 'ltr';
+        ctx.textAlign = 'center';
+        ctx.font = `900 ${scoreRowFontSize}px "Cairo", sans-serif`;
+        ctx.fillStyle = '#dc2626';
+        ctx.fillText(totalScoreFormatted, scoreCenterX, pLineY);
+
+        const restRight = scoreRight - summaryDims.wScore - 10;
+        ctx.direction = 'rtl';
+        ctx.textAlign = 'right';
+        ctx.font = `bold ${baseRowFontSize}px "Cairo", sans-serif`;
+        ctx.fillStyle = '#0f172a';
+        ctx.fillText(restText, restRight, pLineY);
+      }
+
+      // Signatures Divider & Row
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(pMarginX, pSigDividerY);
+      ctx.lineTo(pMarginX + pContentW, pSigDividerY);
+      ctx.stroke();
+
+      const drawSummarySignatureItem = (
+        label: string,
+        centerX: number,
+        centerY: number,
+        dotsText: string = '........................'
+      ) => {
+        ctx.save();
+        ctx.font = 'bold 14px "Cairo", sans-serif';
+        ctx.fillStyle = '#0f172a';
+        ctx.textBaseline = 'middle';
+        const labelW = ctx.measureText(label).width;
+        const dotsW = ctx.measureText(dotsText).width;
+        const penSize = 22;
+        const gap = 6;
+        const totalW = labelW + gap + penSize + gap + dotsW;
+
+        if (!isEn) {
+          const rightX = centerX + totalW / 2;
+          ctx.direction = 'rtl';
+          ctx.textAlign = 'right';
+          ctx.fillText(label, rightX, centerY);
+          const penX = rightX - labelW - gap - penSize;
+          if (penIcon) ctx.drawImage(penIcon, penX, centerY - penSize / 2, penSize, penSize);
+          ctx.fillText(dotsText, penX - gap, centerY);
+        } else {
+          const leftX = centerX - totalW / 2;
+          ctx.direction = 'ltr';
+          ctx.textAlign = 'left';
+          ctx.fillText(label, leftX, centerY);
+          const penX = leftX + labelW + gap;
+          if (penIcon) ctx.drawImage(penIcon, penX, centerY - penSize / 2, penSize, penSize);
+          ctx.fillText(dotsText, penX + penSize + gap, centerY);
+        }
+        ctx.restore();
+      };
+
+      if (!isKgStage) {
+        drawSummarySignatureItem(isEn ? 'Student Affairs' : 'شئون الطلاب', pMarginX + pContentW - 175, pSignaturesRowY);
+        drawSummarySignatureItem(isEn ? 'School Principal' : 'مدير المدرسة', pMarginX + pContentW / 2, pSignaturesRowY);
+        drawSummarySignatureItem(isEn ? 'Parent Signature' : 'توقيع ولى الأمر', pMarginX + 175, pSignaturesRowY);
+      } else {
+        drawSummarySignatureItem(isEn ? 'Student Affairs' : 'شئون الطلاب', pMarginX + pContentW - 220, pSignaturesRowY, '..................................');
+        drawSummarySignatureItem(isEn ? 'Kindergarten Principal' : 'مدير الروضة', pMarginX + 220, pSignaturesRowY, '..................................');
+      }
+
+      // Standard Card Footer
+      const hasFooterQr = Boolean(qrImage);
+      const footerQrSize = 56;
+      const footerQrX = pMarginX + pContentW - footerQrSize;
+      const footerQrY = pFooterLineY + (pFooterTotalH - footerQrSize) / 2;
+      const footerAvailW = hasFooterQr ? pContentW - footerQrSize - 12 : pContentW;
+      const footerCenterX = pMarginX + footerAvailW / 2;
+
+      const pageNumberText = isEn
+        ? `Page ${pageNumber} of ${totalPages}`
+        : `صفحة ${pageNumber} من ${totalPages}`;
+
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(pMarginX, pFooterLineY);
+      ctx.lineTo(pMarginX + pContentW, pFooterLineY);
+      ctx.stroke();
+
+      if (hasFooterQr && qrImage) {
+        ctx.save();
+        ctx.drawImage(qrImage, footerQrX, footerQrY, footerQrSize, footerQrSize);
+        ctx.restore();
+      }
+
+      const footerTextY = pFooterLineY + pFooterRowH / 2;
+      ctx.direction = isEn ? 'ltr' : 'rtl';
+      ctx.fillStyle = '#0f172a';
+      ctx.textBaseline = 'middle';
+
+      const pageInfoText = isEn
+        ? `${pageNumberText}   -   ${dateDisplay}`
+        : `${pageNumberText} - ${dateDisplay}`;
+      ctx.font = 'bold 11.5px "Cairo", sans-serif';
+      const pageInfoLeftX = pMarginX + 10;
+      ctx.textAlign = 'left';
+      ctx.fillText(pageInfoText, pageInfoLeftX, footerTextY);
+      const pageInfoW = ctx.measureText(pageInfoText).width;
+
+      const effDataOfficer = (isEn && dataOfficerEn.trim()) ? dataOfficerEn.trim() : (dataOfficer.trim() || '................');
+      const effControlHead = (isEn && controlHeadEn.trim()) ? controlHeadEn.trim() : (controlHead.trim() || '................');
+      const effCommitteeHead = (isEn && committeeHeadEn.trim()) ? committeeHeadEn.trim() : (committeeHead.trim() || '................');
+      const footerSignaturesText = isEn
+        ? `Data & Info Officer : ${effDataOfficer}   Control Head : ${effControlHead}   Committee Head : ${effCommitteeHead}`
+        : `مسئول البيانات والمعلومات : ${effDataOfficer}   رئيس الكنترول : ${effControlHead}   رئيس اللجنة : ${effCommitteeHead}`;
+
+      const sigZoneStart = pageInfoLeftX + pageInfoW + 14;
+      const sigZoneEnd = pMarginX + footerAvailW - 6;
+      const maxSigW = Math.max(200, sigZoneEnd - sigZoneStart);
+      let footerFontSize = 12.5;
+      ctx.font = `bold ${footerFontSize}px "Cairo", sans-serif`;
+      while (footerFontSize > 8 && ctx.measureText(footerSignaturesText).width > maxSigW) {
+        footerFontSize -= 0.4;
+        ctx.font = `bold ${footerFontSize}px "Cairo", sans-serif`;
+      }
+      ctx.direction = isEn ? 'ltr' : 'rtl';
+      ctx.textAlign = 'center';
+      const sigCenterX = (sigZoneStart + sigZoneEnd) / 2;
+      ctx.fillText(footerSignaturesText, sigCenterX, footerTextY, maxSigW);
+
+      const subFooterHrY = pFooterLineY + pFooterRowH;
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(pMarginX, subFooterHrY);
+      ctx.lineTo(pMarginX + footerAvailW, subFooterHrY);
+      ctx.stroke();
+
+      const subFooterTextY = subFooterHrY + pFooterRowH / 2;
+      ctx.direction = isEn ? 'ltr' : 'rtl';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'center';
+      let subFooterFontSize = 11.5;
+      ctx.font = `bold ${subFooterFontSize}px "Cairo", sans-serif`;
+      const centeredSubFooter = isEn
+        ? 'Digital System for Egyptian Schools Leadership 01098594956 - 01131097055'
+        : getActiveFooterTagline(selectedGrade, stage);
+      while (subFooterFontSize > 8 && ctx.measureText(centeredSubFooter).width > footerAvailW - 12) {
+        subFooterFontSize -= 0.4;
+        ctx.font = `bold ${subFooterFontSize}px "Cairo", sans-serif`;
+      }
+      ctx.fillText(centeredSubFooter, footerCenterX, subFooterTextY, footerAvailW - 12);
+    };
+
+    for (let pageIdx = 0; pageIdx < totalPages; pageIdx++) {
+      const canvas = document.createElement('canvas');
+      canvas.width = pWidthPx;
+      canvas.height = pHeightPx;
+      canvas.dir = isEn ? 'ltr' : 'rtl';
+      const ctx = canvas.getContext('2d');
+      if (!ctx) continue;
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, pWidthPx, pHeightPx);
+
+      const student1 = studentList[pageIdx * 2];
+      drawSummaryCertificateCard(ctx, student1, pageIdx + 1, 14);
+
+      // Dashed horizontal divider between top and bottom certificates
+      ctx.save();
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([12, 8]);
+      ctx.beginPath();
+      ctx.moveTo(28, 877);
+      ctx.lineTo(pWidthPx - 28, 877);
+      ctx.stroke();
+      ctx.restore();
+
+      const student2 = studentList[pageIdx * 2 + 1];
+      if (student2) {
+        drawSummaryCertificateCard(ctx, student2, pageIdx + 1, 889);
+      }
+
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
+      const base64 = dataUrl.split(',')[1];
+      const jpegBytes = base64ToUint8Array(base64);
+      renderedPages.push({ jpegBytes, widthPx: canvas.width, heightPx: canvas.height });
+    }
+
+    const pdfBytes = buildPdfFromJpegPages(renderedPages, 595.28, 841.89);
+    const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+
+    const safeGrade = (selectedGrade || '').replace(/[\\/:*?"<>|]/g, '_').trim();
+    const safeSemester = semText.replace(/[\\/:*?"<>|]/g, '_').trim();
+    link.download = isEn
+      ? `Student_Semester_Grades_Summary_${semester}_${safeGrade}.pdf`
+      : `شهادة_درجات_وتقديرات_${safeSemester}_الموجزة_2026_-_2027_${safeGrade}.pdf`;
+
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    return;
+  }
+
   for (let studentIdx = 0; studentIdx < studentList.length; studentIdx++) {
     const student = studentList[studentIdx];
     const isFemale =
@@ -4478,8 +6077,13 @@ export async function exportStudentSemesterGradesCertificatePdf(
         // Background
         const isCellFailed = Boolean(cell.hasRedCircle && cell.text !== '-' && cell.text.trim() !== '');
         if (isCellFailed) {
-          // خلفية باللون الأحمر القاتم للخلايا غير المجتازة
-          ctx.fillStyle = '#b91c1c';
+          // خلفية باللون الأحمر المتدرج من اليمين إلى اليسار حتى يصل إلى الأبيض للخلايا غير المجتازة
+          const failedGrad = ctx.createLinearGradient(cX + cell.width, curY, cX, curY);
+          failedGrad.addColorStop(0, '#b91c1c');
+          failedGrad.addColorStop(0.125, '#dc2626');
+          failedGrad.addColorStop(0.35, '#fca5a5');
+          failedGrad.addColorStop(1, '#ffffff');
+          ctx.fillStyle = failedGrad;
           ctx.fillRect(cX, curY, cell.width, rowHeight);
         } else if (!rowBg && cell.bg) {
           ctx.fillStyle = cell.bg;
@@ -4498,8 +6102,8 @@ export async function exportStudentSemesterGradesCertificatePdf(
           ctx.lineTo(cX + cell.width, curY + rowHeight);
           ctx.stroke();
 
-          // الحد العلوي والسفلي باللون الأبيض للخلية ذات اللون الأحمر القاتم
-          ctx.strokeStyle = '#ffffff';
+          // الحد العلوي والسفلي باللون الأسود للخلية ذات الخلفية المتدرجة
+          ctx.strokeStyle = '#000000';
           ctx.lineWidth = 1.5;
           ctx.beginPath();
           ctx.moveTo(cX, curY);
@@ -4517,7 +6121,7 @@ export async function exportStudentSemesterGradesCertificatePdf(
 
         if (cell.text) {
           // النص باللون الأبيض إذا كانت الخلية باللون الأحمر القاتم
-          ctx.fillStyle = isCellFailed ? '#ffffff' : (cell.textColor || '#0f172a');
+          ctx.fillStyle = isCellFailed ? '#000000' : (cell.textColor || '#0f172a');
           ctx.direction = isEn ? 'ltr' : 'rtl';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';

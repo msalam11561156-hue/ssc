@@ -69,8 +69,30 @@ export function sortStudents(
         const cmp = valA.localeCompare(valB, lang === 'ar' ? 'ar' : 'en', { numeric: true });
         if (cmp !== 0) return cmp * modifier;
       } else if (criteria.id === 'secretNumber') {
-        const valA = (a.secretNumbers?.[targetSem] || (targetSem === 'first' ? a.secretNumber : '') || a.secretNumber || '').toString();
-        const valB = (b.secretNumbers?.[targetSem] || (targetSem === 'first' ? b.secretNumber : '') || b.secretNumber || '').toString();
+        const isSecondSem = targetSem === 'second' || targetSem === 'الفصل الدراسي الثاني';
+        const isFirstSem = targetSem === 'first' || targetSem === 'الفصل الدراسي الأول';
+        const extractSecret = (st: StudentData): string => {
+          const raw = isSecondSem
+            ? st.secretNumbers?.['second'] || st.secretNumbers?.['الفصل الدراسي الثاني'] || st.secretNumbers?.[targetSem]
+            : isFirstSem
+            ? st.secretNumbers?.['first'] || st.secretNumbers?.['الفصل الدراسي الأول'] || st.secretNumbers?.[targetSem]
+            : st.secretNumbers?.[targetSem];
+          return String(raw || st.secretNumber || '').trim();
+        };
+        const normalizeDigits = (s: string) =>
+          s
+            .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+            .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+        const valA = normalizeDigits(extractSecret(a));
+        const valB = normalizeDigits(extractSecret(b));
+        if (!valA && valB) return 1;
+        if (valA && !valB) return -1;
+        if (!valA && !valB) continue;
+        const numA = /^\d+(?:\.\d+)?$/.test(valA) ? Number(valA) : NaN;
+        const numB = /^\d+(?:\.\d+)?$/.test(valB) ? Number(valB) : NaN;
+        if (!isNaN(numA) && !isNaN(numB) && numA !== numB) {
+          return (numA - numB) * modifier;
+        }
         const cmp = valA.localeCompare(valB, lang === 'ar' ? 'ar' : 'en', { numeric: true });
         if (cmp !== 0) return cmp * modifier;
       } else if (criteria.id === 'studentClass' || criteria.id === 'class') {

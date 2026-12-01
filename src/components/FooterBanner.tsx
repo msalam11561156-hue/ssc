@@ -42,6 +42,17 @@ export const FooterBanner: React.FC<FooterBannerProps> = ({ lang, isFooterEnable
         </span>
         {smartControlNewsTag}
         <span className="[text-shadow:0_2px_4px_rgba(0,0,0,0.28)]">
+          <span className="font-black text-[#ffd700] animate-royal-gold-glow">حصريا</span>
+          {'\u00A0\u00A0\u00A0'}للمدارس{'\u00A0\u00A0\u00A0\u00A0\u00A0'}
+          <span dir="ltr" className="inline-flex items-center justify-center relative overflow-hidden rounded-lg px-2.5 py-1.5 bg-gradient-to-br from-slate-950/85 via-indigo-950/90 to-slate-900/85 border border-amber-300/80 align-middle animate-discount-50-badge">
+            <span className="text-[1.575em] leading-none font-black animate-discount-50-prism relative z-10">
+              % 50
+            </span>
+          </span>
+          {'\u00A0\u00A0\u00A0\u00A0\u00A0'}خصم عند طباعة شهادات درجات الطلاب وشهادات التقدير وعند طباعة شيت الكنترول 90 سم × 45 سم - 80 جم محررا به جميع بيانات الطلاب ودرجاتهم بجودة رفيعة وأسعار لا تقبل المنافسة ... بادر بالحجز الآن قبل انتهاء العرض{'\u00A0\u00A0\u00A0'}01098594956 - 01131097055
+        </span>
+        {smartControlNewsTag}
+        <span className="[text-shadow:0_2px_4px_rgba(0,0,0,0.28)]">
           تمت اضافة ازرار جديدة الى قائمة المطبوعات والتقارير يظهر الزر الأول بعنوان أغلفة أوراق الإجابة والزر الثانى يظهر بعنوان أغلفة أوراق الأسئلة كما تم إضافة زر جديد بذات القائمة المشار إليها فى الفصل الدراسي الثانى بعنوان مستخرج رسمى لبيان درجات طالب
         </span>
         {smartControlNewsTag}
@@ -111,7 +122,7 @@ export const FooterBanner: React.FC<FooterBannerProps> = ({ lang, isFooterEnable
                 }
               }
               .animate-scroll-ltr {
-                animation: scroll-ltr 125s linear infinite;
+                animation: scroll-ltr 135s linear infinite;
                 display: inline-block;
                 width: max-content;
                 will-change: transform;
@@ -148,6 +159,70 @@ export const FooterBanner: React.FC<FooterBannerProps> = ({ lang, isFooterEnable
               }
               .animate-royal-gold-glow {
                 animation: royal-gold-glow 2.8s ease-in-out infinite;
+              }
+              @keyframes discount-50-badge-glow {
+                0%, 100% {
+                  transform: translateY(0) scale(1);
+                  box-shadow: 0 0 8px rgba(251, 191, 36, 0.55), 0 0 18px rgba(56, 189, 248, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+                  border-color: rgba(253, 224, 71, 0.8);
+                }
+                50% {
+                  transform: translateY(-1px) scale(1.06);
+                  box-shadow: 0 0 14px rgba(253, 224, 71, 0.95), 0 0 26px rgba(255, 255, 255, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+                  border-color: rgba(255, 255, 255, 0.95);
+                }
+              }
+              @keyframes discount-50-prism-flow {
+                0% {
+                  background-position: 0% 50%;
+                }
+                100% {
+                  background-position: 240% 50%;
+                }
+              }
+              @keyframes discount-50-light-sweep {
+                0% {
+                  transform: translateX(-160%) skewX(-24deg);
+                  opacity: 0;
+                }
+                20% {
+                  opacity: 0.9;
+                }
+                55% {
+                  transform: translateX(220%) skewX(-24deg);
+                  opacity: 0.9;
+                }
+                60%, 100% {
+                  transform: translateX(220%) skewX(-24deg);
+                  opacity: 0;
+                }
+              }
+              .animate-discount-50-badge {
+                animation: discount-50-badge-glow 2.4s ease-in-out infinite;
+                will-change: transform, box-shadow;
+              }
+              .animate-discount-50-badge::after {
+                content: '';
+                position: absolute;
+                top: -20%;
+                left: 0;
+                width: 45%;
+                height: 140%;
+                background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.65) 50%, transparent 100%);
+                animation: discount-50-light-sweep 2.8s ease-in-out infinite;
+                pointer-events: none;
+              }
+              .animate-discount-50-prism {
+                background-image: linear-gradient(115deg, #fffbeb 0%, #fde047 20%, #f59e0b 38%, #ffffff 52%, #7dd3fc 68%, #fde047 84%, #fffbeb 100%);
+                background-size: 240% auto;
+                -webkit-background-clip: text;
+                background-clip: text;
+                color: transparent;
+                -webkit-text-stroke: 0.75px rgba(2, 6, 23, 0.7);
+                paint-order: stroke fill;
+                filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.75)) drop-shadow(0 0 8px rgba(253, 224, 71, 0.6));
+                animation: discount-50-prism-flow 2.8s linear infinite;
+                will-change: background-position;
               }
             `}
           </style>

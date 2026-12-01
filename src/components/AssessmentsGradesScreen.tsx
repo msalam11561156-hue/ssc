@@ -1687,6 +1687,25 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
     return ranksMap;
   }, [localData, isFirstSemester, customCols, defaultSubjectsOverrides, isKindergarten, isMax40, semester, gradingSettings, stage]);
 
+  const isSecretNumberOnlyMode =
+    !isKindergarten &&
+    !gradingSettings.showName &&
+    !gradingSettings.showSeatNumber &&
+    gradingSettings.showSecretNumber;
+
+  const prevSecretOnlyRef = React.useRef(isSecretNumberOnlyMode);
+  useEffect(() => {
+    if (prevSecretOnlyRef.current !== isSecretNumberOnlyMode) {
+      prevSecretOnlyRef.current = isSecretNumberOnlyMode;
+      frozenIdsRef.current = [];
+      setIsEditingData(false);
+    }
+  }, [isSecretNumberOnlyMode]);
+
+  const effectiveSortBy = isSecretNumberOnlyMode
+    ? [{ id: 'secretNumber', direction: 'asc' as const }]
+    : sortBy;
+
   let filteredData = sortStudents(
     localData.filter(student => {
       const searchLower = searchTerm.toLowerCase();
@@ -1719,7 +1738,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
 
       return true;
     }),
-    sortBy,
+    effectiveSortBy,
     semester,
     lang
   );
@@ -3462,6 +3481,12 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                               bgGradient="bg-[linear-gradient(to_right,#0284c7,#0d9488,#10b981)]"
                             />
                             <ActionMenuButton
+                              onClick={() => handlePrintOption('student_semester_grades_certificate_summary')}
+                              icon={<Printer className="w-4 h-4" />}
+                              text={isFirstSemester ? "شهادة درجات الطالب فى الفصل الدراسي الأول - الموجزة" : "شهادة درجات الطالب فى الفصل الدراسي الثانى - الموجزة"}
+                              bgGradient="bg-[linear-gradient(to_right,#0284c7,#0d9488,#10b981)]"
+                            />
+                            <ActionMenuButton
                               onClick={() => handlePrintOption('seat_numbers_with_schedule_english')}
                               icon={<Printer className="w-4 h-4 shrink-0" />}
                               text="SEAT NUMBERS WITH IN EXAM SCHEDULE"
@@ -3738,6 +3763,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
               const showName = isKindergarten ? true : gradingSettings.showName;
               const showSeatNumber = !isKindergarten && gradingSettings.showSeatNumber;
               const showSecretNumber = !isKindergarten && gradingSettings.showSecretNumber;
+              const showClass = !(!isKindergarten && !showName && !showSeatNumber && showSecretNumber);
               const lastStickyCol = showSecretNumber ? 'secret' : (showSeatNumber ? 'seat' : (showName ? 'name' : 'serial'));
 
               const nameOffset = 64;
@@ -3786,19 +3812,21 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                           <div className="separator-line"></div>
                         </th>
                       )}
-                      <th 
-                        rowSpan={2} 
-                        style={{
-                          insetInlineStart: `${classOffset}px`,
-                          minWidth: `${classColWidth}px`,
-                          maxWidth: `${classColWidth}px`,
-                          width: `${classColWidth}px`,
-                        }}
-                        className="py-[18px] px-3 border-2 border-slate-900 bg-slate-200 sticky z-[46] text-lg font-bold relative overflow-visible sticky-cell-border sticky-col"
-                      >
-                        الفصل
-                        <div className="separator-line"></div>
-                      </th>
+                      {showClass && (
+                        <th 
+                          rowSpan={2} 
+                          style={{
+                            insetInlineStart: `${classOffset}px`,
+                            minWidth: `${classColWidth}px`,
+                            maxWidth: `${classColWidth}px`,
+                            width: `${classColWidth}px`,
+                          }}
+                          className="py-[18px] px-3 border-2 border-slate-900 bg-slate-200 sticky z-[46] text-lg font-bold relative overflow-visible sticky-cell-border sticky-col"
+                        >
+                          الفصل
+                          <div className="separator-line"></div>
+                        </th>
+                      )}
                       {cols.map((col, idx) => {
                         const colWidth = getSubjectColWidth(col);
                         return (
@@ -3934,7 +3962,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                               <div className="absolute inset-0 bg-red-500/10 shadow-[inset_0_0_20px_rgba(239,68,68,0.7)] animate-pulse pointer-events-none z-0"></div>
                             )}
                             <div className="separator-line"></div>
-                            <span className="relative z-10 text-lg">{formatNumberDigits(index + 1, numberLang)}</span>
+                            <span className="relative z-10 text-[23px]">{formatNumberDigits(index + 1, numberLang)}</span>
                           </td>
                           {showName && (
                             <td 
@@ -3967,7 +3995,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                                 type="text"
                                 readOnly
                                 value={formatNumberDigits(extractStudentSeatNumber(student, semester), numberLang)}
-                                className="w-full h-full bg-transparent border-none px-1 py-3 text-center text-xl text-slate-800 focus:outline-none cursor-default font-bold select-all"
+                                className="w-full h-full bg-transparent border-none px-1 py-3 text-center text-[25px] text-slate-800 focus:outline-none cursor-default font-bold select-all"
                                 dir="ltr"
                                 title="حقل مجمد للقراءة فقط"
                               />
@@ -3983,34 +4011,36 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                                   type="text"
                                   readOnly
                                   value={formatNumberDigits(extractStudentSecretNumber(student, semester), numberLang)}
-                                  className="w-full h-full bg-transparent border-none px-1 py-3 text-center text-xl text-slate-800 focus:outline-none cursor-default font-bold select-all"
+                                  className="w-full h-full bg-transparent border-none px-1 py-3 text-center text-[25px] text-slate-800 focus:outline-none cursor-default font-bold select-all"
                                   dir="ltr"
                                   title="حقل مجمد للقراءة فقط"
                                 />
                               </td>
                             )}
-                            <td 
-                              style={{
-                                insetInlineStart: `${classOffset}px`,
-                                minWidth: `${classColWidth}px`,
-                                maxWidth: `${classColWidth}px`,
-                                width: `${classColWidth}px`,
-                              }}
-                              className="p-0 border-2 border-slate-900 text-center sticky z-[26] bg-inherit relative overflow-visible sticky-cell-border sticky-col"
-                            >
-                              <div className="separator-line"></div>
-                              <select 
-                                value={student.studentClass || ''}
-                                onChange={(e) => handleClassChange(student.id, e.target.value)}
-                                className="w-full h-full bg-transparent border-none px-2 py-3 text-center text-slate-800 focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-blue-500 appearance-none cursor-pointer font-bold text-lg"
-                                style={{ textAlignLast: 'center' }}
+                            {showClass && (
+                              <td 
+                                style={{
+                                  insetInlineStart: `${classOffset}px`,
+                                  minWidth: `${classColWidth}px`,
+                                  maxWidth: `${classColWidth}px`,
+                                  width: `${classColWidth}px`,
+                                }}
+                                className="p-0 border-2 border-slate-900 text-center sticky z-[26] bg-inherit relative overflow-visible sticky-cell-border sticky-col"
                               >
-                                <option value=""></option>
-                                {availableClasses.map(cls => (
-                                  <option key={cls} value={cls}>{formatNumberDigits(cls, numberLang)}</option>
-                                ))}
-                              </select>
-                            </td>
+                                <div className="separator-line"></div>
+                                <select 
+                                  value={student.studentClass || ''}
+                                  onChange={(e) => handleClassChange(student.id, e.target.value)}
+                                  className="w-full h-full bg-transparent border-none px-2 py-3 text-center text-slate-800 focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-blue-500 appearance-none cursor-pointer font-bold text-lg"
+                                  style={{ textAlignLast: 'center' }}
+                                >
+                                  <option value=""></option>
+                                  {availableClasses.map(cls => (
+                                    <option key={cls} value={cls}>{formatNumberDigits(cls, numberLang)}</option>
+                                  ))}
+                                </select>
+                              </td>
+                            )}
                       {cols.map(col => {
                         const colWidth = getSubjectColWidth(col);
                         const evalData = getEvaluationData(student);
@@ -4025,7 +4055,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                               style={{ minWidth: `${colWidth}px`, width: `${colWidth}px` }}
                               className="p-0 border-2 border-slate-900 bg-[linear-gradient(45deg,#c0c0c0,rgba(192,192,192,0.5),#c0c0c0)] bg-[length:200%_200%] animate-shine"
                             >
-                              <div className={`w-full h-full flex items-center justify-center py-3 text-2xl font-black drop-shadow-sm ${isTotalFail ? 'text-red-600' : 'text-slate-900'}`}>
+                              <div className={`w-full h-full flex items-center justify-center py-3 text-[31px] leading-none font-black drop-shadow-sm ${isTotalFail ? 'text-red-600' : 'text-slate-900'}`}>
                                 {formatNumberDigits(totalVal, numberLang)}
                               </div>
                             </td>
@@ -4041,7 +4071,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                             <td 
                               key={col.key} 
                               style={{ minWidth: `${colWidth}px`, width: `${colWidth}px` }}
-                              className={`p-0 border-2 border-slate-900 font-black text-center text-xl bg-transparent ${isBelowLevel ? 'text-red-600' : 'text-slate-900'}`}
+                              className={`p-0 border-2 border-slate-900 font-black text-center text-[25px] bg-transparent ${isBelowLevel ? 'text-red-600' : 'text-slate-900'}`}
                             >
                               <div className="w-full h-full flex items-center justify-center py-3 whitespace-nowrap px-1 select-none" dir="ltr">
                                 {formatNumberDigits(pctVal, numberLang)}
@@ -4130,7 +4160,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                               className="p-0 border-2 border-slate-900 bg-transparent text-center"
                             >
                               <div 
-                                className={`w-full h-full flex items-center justify-center py-2 px-2 text-center select-none font-black ${isTied ? 'text-blue-900 text-lg' : 'text-slate-900 text-xl'}`}
+                                className={`w-full h-full flex items-center justify-center py-2 px-2 text-center select-none font-black ${rank === '-' ? 'text-slate-900 text-xl' : (isTied ? 'text-blue-900 text-[23px]' : 'text-slate-900 text-[25px]')}`}
                                 dir="rtl"
                               >
                                 {formatNumberDigits(rank, numberLang)}
@@ -4153,7 +4183,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                               className="p-0 border-2 border-slate-900 bg-transparent text-center relative group cursor-default"
                             >
                               <div 
-                                className={`w-full h-full flex items-center justify-center py-2 px-2 text-center select-none font-black ${displayText === '-' ? 'text-2xl text-slate-600' : (numericCount > 0 ? 'text-lg text-red-700' : 'text-lg text-slate-600')}`}
+                                className={`w-full h-full flex items-center justify-center py-2 px-2 text-center select-none font-black ${displayText === '-' ? 'text-2xl text-slate-600' : (numericCount > 0 ? 'text-[23px] text-red-700' : 'text-[23px] text-slate-600')}`}
                                 dir="rtl"
                               >
                                 {formatNumberDigits(displayText, numberLang)}
@@ -4351,12 +4381,12 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                                         lastActiveSubjectKey.current = col.key;
                                       }
                                     }}
-                                    className="w-full h-full bg-transparent border-none px-1 py-3 text-center text-xl focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-blue-600 focus:font-black text-slate-800 font-bold"
+                                    className="w-full h-full bg-transparent border-none px-1 py-3 text-center text-[25px] focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-blue-600 focus:font-black text-slate-800 font-bold"
                                     dir="ltr"
                                   />
                                 </div>
                                 <div 
-                                  className={`w-full h-full flex items-center justify-center px-1 py-3 text-center text-xl font-black bg-[linear-gradient(110deg,rgba(0,0,0,0.25)_20%,rgba(0,0,0,0.1)_50%,rgba(0,0,0,0.25)_80%)] bg-[length:200%_100%] animate-shine select-none cursor-default ${mercyBoost ? 'text-green-600 drop-shadow-[0_1px_1px_rgba(255,255,255,0.8)]' : 'text-black'}`}
+                                  className={`w-full h-full flex items-center justify-center px-1 py-3 text-center text-[25px] font-black bg-[linear-gradient(110deg,rgba(0,0,0,0.25)_20%,rgba(0,0,0,0.1)_50%,rgba(0,0,0,0.25)_80%)] bg-[length:200%_100%] animate-shine select-none cursor-default ${mercyBoost ? 'text-green-600 drop-shadow-[0_1px_1px_rgba(255,255,255,0.8)]' : 'text-black'}`}
                                   dir="ltr"
                                   onClick={(e) => {
                                     const rect = e.currentTarget.getBoundingClientRect();
@@ -4408,7 +4438,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                                   lastActiveSubjectKey.current = col.key;
                                 }
                               }}
-                              className={`w-full h-full bg-transparent border-none px-1 py-3 text-center text-xl focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-blue-600 focus:font-black ${isKindergartenFail ? 'text-red-600 font-black' : 'text-slate-800 font-bold'}`}
+                              className={`w-full h-full bg-transparent border-none px-1 py-3 text-center text-[25px] focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-blue-600 focus:font-black ${isKindergartenFail ? 'text-red-600 font-black' : 'text-slate-800 font-bold'}`}
                               dir="ltr"
                             />
                           </td>
@@ -4419,7 +4449,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                 })}
                 {filteredData.length === 0 && (
                   <tr>
-                    <td colSpan={cols.length + 2 + (showName ? 1 : 0) + (showSeatNumber ? 1 : 0) + (showSecretNumber ? 1 : 0)} className="py-12 text-center text-slate-500 font-bold text-base border-2 border-slate-900">
+                    <td colSpan={cols.length + 1 + (showName ? 1 : 0) + (showSeatNumber ? 1 : 0) + (showSecretNumber ? 1 : 0) + (showClass ? 1 : 0)} className="py-12 text-center text-slate-500 font-bold text-base border-2 border-slate-900">
                       {(Object.values(filters).some(v => v && v !== 'all') || Boolean(searchTerm))
                         ? 'لا يوجد طلاب حسب التصفية المحددة'
                         : (t as any).noStudentsMsg}

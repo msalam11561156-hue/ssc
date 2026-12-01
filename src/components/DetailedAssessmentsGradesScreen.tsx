@@ -2227,7 +2227,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                         className={`transition-colors font-bold group/row ${isAuditHighlighted ? 'audit-row-glow' : `hover:!bg-blue-100 focus-within:!bg-blue-100 ${rowColorStyle.bgClass}`}`}
                       >
                         {/* Serial Number */}
-                        <td className="p-2 border-2 border-slate-900 sticky start-0 z-30 bg-inherit font-black text-lg text-center relative overflow-visible sticky-cell-border">
+                        <td className="p-2 border-2 border-slate-900 sticky start-0 z-30 bg-inherit font-black text-[23px] text-center relative overflow-visible sticky-cell-border">
                           <div className="separator-line"></div>
                           <span className="relative z-10">{formatNumberDigits(rowIndex + 1, numberLang)}</span>
                         </td>
@@ -2266,7 +2266,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                               type="text"
                               readOnly
                               value={formatNumberDigits(seatNum, numberLang)}
-                              className="w-full h-full bg-transparent border-none px-1 py-3 text-center text-xl text-slate-800 focus:outline-none cursor-default font-bold select-all"
+                              className="w-full h-full bg-transparent border-none px-1 py-3 text-center text-[25px] text-slate-800 focus:outline-none cursor-default font-bold select-all"
                               dir="ltr"
                               title="حقل مجمد للقراءة فقط"
                             />
@@ -2284,7 +2284,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                               type="text"
                               readOnly
                               value={formatNumberDigits(secretNum, numberLang)}
-                              className="w-full h-full bg-transparent border-none px-1 py-3 text-center text-xl text-slate-800 focus:outline-none cursor-default font-bold select-all"
+                              className="w-full h-full bg-transparent border-none px-1 py-3 text-center text-[25px] text-slate-800 focus:outline-none cursor-default font-bold select-all"
                               dir="ltr"
                               title="حقل مجمد للقراءة فقط"
                             />
@@ -2355,7 +2355,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 0)}
                                 onPaste={e => handlePaste(e, rowIndex, 'weeklyAssessment')}
                                 onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-base sm:text-lg font-bold focus:outline-none focus:bg-white/80"
+                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
                                 dir="ltr"
                                 title={formatNumberDigits("التقييم الأسبوعي (الدرجة العظمى 20)", numberLang)}
                               />
@@ -2371,7 +2371,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 1)}
                                 onPaste={e => handlePaste(e, rowIndex, 'researchProject')}
                                 onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-base sm:text-lg font-bold focus:outline-none focus:bg-white/80"
+                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
                                 dir="ltr"
                                 title={formatNumberDigits("المشروع البحثي (الدرجة العظمى 15)", numberLang)}
                               />
@@ -2387,7 +2387,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 2)}
                                 onPaste={e => handlePaste(e, rowIndex, 'homework')}
                                 onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-base sm:text-lg font-bold focus:outline-none focus:bg-white/80"
+                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
                                 dir="ltr"
                                 title={formatNumberDigits("الحصة والواجبات (الدرجة العظمى 15)", numberLang)}
                               />
@@ -2403,7 +2403,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 3)}
                                 onPaste={e => handlePaste(e, rowIndex, 'behavior')}
                                 onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-base sm:text-lg font-bold focus:outline-none focus:bg-white/80"
+                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
                                 dir="ltr"
                                 title={formatNumberDigits("السلوك والمواظبة (الدرجة العظمى 10)", numberLang)}
                               />
@@ -2419,7 +2419,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 4)}
                                 onPaste={e => handlePaste(e, rowIndex, 'firstMonthlyExam')}
                                 onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-base sm:text-lg font-bold focus:outline-none focus:bg-white/80"
+                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
                                 dir="ltr"
                                 title={formatNumberDigits("الاختبار الأول (الدرجة العظمى 20)", numberLang)}
                               />
@@ -2435,7 +2435,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 5)}
                                 onPaste={e => handlePaste(e, rowIndex, 'secondMonthlyExam')}
                                 onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-base sm:text-lg font-bold focus:outline-none focus:bg-white/80"
+                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
                                 dir="ltr"
                                 title={formatNumberDigits("الاختبار الثاني (الدرجة العظمى 20)", numberLang)}
                               />
@@ -2449,7 +2449,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                                 disabled
                                 tabIndex={-1}
                                 value={formatNumberDigits(totalVal, numberLang)}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-lg sm:text-xl font-black text-slate-950 cursor-default select-none focus:outline-none"
+                                className="w-full h-full bg-transparent border-none py-2 text-center text-[23px] sm:text-[25px] font-black text-slate-950 cursor-default select-none focus:outline-none"
                                 dir="ltr"
                                 title={formatNumberDigits("المجموع التلقائي من 100 (محسوب آلياً ومجمّد للعرض والتزامن الفوري)", numberLang)}
                               />
@@ -2467,7 +2467,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 0)}
                                 onPaste={e => handlePaste(e, rowIndex, 'physicalSkillDomain')}
                                 onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-base sm:text-lg font-bold focus:outline-none focus:bg-white/80"
+                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
                                 dir="ltr"
                                 title={formatNumberDigits("المجال البدنى والمهارى (الدرجة العظمى 50)", numberLang)}
                               />
@@ -2483,7 +2483,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 1)}
                                 onPaste={e => handlePaste(e, rowIndex, 'cognitiveDomain')}
                                 onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-base sm:text-lg font-bold focus:outline-none focus:bg-white/80"
+                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
                                 dir="ltr"
                                 title={formatNumberDigits("المجال المعرفى (الدرجة العظمى 20)", numberLang)}
                               />
@@ -2499,7 +2499,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 2)}
                                 onPaste={e => handlePaste(e, rowIndex, 'affectiveBehavioralDomain')}
                                 onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-base sm:text-lg font-bold focus:outline-none focus:bg-white/80"
+                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
                                 dir="ltr"
                                 title={formatNumberDigits("المجال الوجدانى والسلوكى (الدرجة العظمى 20)", numberLang)}
                               />
@@ -2515,7 +2515,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 3)}
                                 onPaste={e => handlePaste(e, rowIndex, 'sportsUniformAttendance')}
                                 onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-base sm:text-lg font-bold focus:outline-none focus:bg-white/80"
+                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
                                 dir="ltr"
                                 title={formatNumberDigits("الزى الرياضى والمواظبة (الدرجة العظمى 10) - تدخل ضمن معادلة احتساب نسبة حضور الطالب في الشهادات", numberLang)}
                               />
@@ -2529,7 +2529,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                                 disabled
                                 tabIndex={-1}
                                 value={formatNumberDigits(totalVal, numberLang)}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-lg sm:text-xl font-black text-slate-950 cursor-default select-none focus:outline-none"
+                                className="w-full h-full bg-transparent border-none py-2 text-center text-[23px] sm:text-[25px] font-black text-slate-950 cursor-default select-none focus:outline-none"
                                 dir="ltr"
                                 title={formatNumberDigits("المجموع التلقائي من 100 (محسوب آلياً ومجمّد للعرض والتزامن الفوري)", numberLang)}
                               />
@@ -2547,7 +2547,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 0)}
                                 onPaste={e => handlePaste(e, rowIndex, 'practicalPerformance')}
                                 onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-base sm:text-lg font-bold focus:outline-none focus:bg-white/80"
+                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
                                 dir="ltr"
                                 title={formatNumberDigits("الأداء العملى والمهارى (الدرجة العظمى 60)", numberLang)}
                               />
@@ -2563,7 +2563,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 1)}
                                 onPaste={e => handlePaste(e, rowIndex, 'classActivities')}
                                 onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-base sm:text-lg font-bold focus:outline-none focus:bg-white/80"
+                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
                                 dir="ltr"
                                 title={formatNumberDigits("الأنشطة الصفية (الدرجة العظمى 20)", numberLang)}
                               />
@@ -2579,7 +2579,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 2)}
                                 onPaste={e => handlePaste(e, rowIndex, 'behavior')}
                                 onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-base sm:text-lg font-bold focus:outline-none focus:bg-white/80"
+                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
                                 dir="ltr"
                                 title={formatNumberDigits("السلوك والمواظبة (الدرجة العظمى 20)", numberLang)}
                               />
@@ -2593,7 +2593,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                                 disabled
                                 tabIndex={-1}
                                 value={formatNumberDigits(totalVal, numberLang)}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-lg sm:text-xl font-black text-slate-950 cursor-default select-none focus:outline-none"
+                                className="w-full h-full bg-transparent border-none py-2 text-center text-[23px] sm:text-[25px] font-black text-slate-950 cursor-default select-none focus:outline-none"
                                 dir="ltr"
                                 title={formatNumberDigits("المجموع التلقائي من 100 (حقل غير مفعّل ومحسوب آلياً)", numberLang)}
                               />
@@ -2611,7 +2611,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 0)}
                                 onPaste={e => handlePaste(e, rowIndex, 'homework')}
                                 onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-base sm:text-lg font-bold focus:outline-none focus:bg-white/80"
+                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
                                 dir="ltr"
                                 title={isSecondary ? "كراسة الواجب (الدرجة العظمى 15)" : "كراسة الواجب (الدرجة العظمى 10)"}
                               />
@@ -2627,7 +2627,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 1)}
                                 onPaste={e => handlePaste(e, rowIndex, 'weeklyAssessment')}
                                 onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-base sm:text-lg font-bold focus:outline-none focus:bg-white/80"
+                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
                                 dir="ltr"
                                 title={isSecondary ? "التقييم الأسبوعي (الدرجة العظمى 15)" : "التقييم الأسبوعي (الدرجة العظمى 20)"}
                               />
@@ -2643,7 +2643,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 2)}
                                 onPaste={e => handlePaste(e, rowIndex, 'behavior')}
                                 onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-base sm:text-lg font-bold focus:outline-none focus:bg-white/80"
+                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
                                 dir="ltr"
                                 title={formatNumberDigits("السلوك والمواظبة (الدرجة العظمى 10)", numberLang)}
                               />
@@ -2659,7 +2659,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 3)}
                                 onPaste={e => handlePaste(e, rowIndex, 'firstMonthlyExam')}
                                 onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-base sm:text-lg font-bold focus:outline-none focus:bg-white/80"
+                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
                                 dir="ltr"
                                 title={formatNumberDigits("الاختبار الأول (الدرجة العظمى 15)", numberLang)}
                               />
@@ -2675,7 +2675,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 4)}
                                 onPaste={e => handlePaste(e, rowIndex, 'secondMonthlyExam')}
                                 onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-base sm:text-lg font-bold focus:outline-none focus:bg-white/80"
+                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
                                 dir="ltr"
                                 title={formatNumberDigits("الاختبار الثاني (الدرجة العظمى 15)", numberLang)}
                               />
@@ -2689,7 +2689,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                                 disabled
                                 tabIndex={-1}
                                 value={formatNumberDigits(totalVal, numberLang)}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-lg sm:text-xl font-black text-slate-950 cursor-default select-none focus:outline-none"
+                                className="w-full h-full bg-transparent border-none py-2 text-center text-[23px] sm:text-[25px] font-black text-slate-950 cursor-default select-none focus:outline-none"
                                 dir="ltr"
                                 title={formatNumberDigits("المجموع التلقائي من 70 (حقل غير مفعّل ومحسوب آلياً)", numberLang)}
                               />
@@ -2707,7 +2707,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 0)}
                                 onPaste={e => handlePaste(e, rowIndex, 'classNotebook')}
                                 onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-base sm:text-lg font-bold focus:outline-none focus:bg-white/80"
+                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
                                 dir="ltr"
                               />
                             </td>
@@ -2722,7 +2722,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 1)}
                                 onPaste={e => handlePaste(e, rowIndex, 'homework')}
                                 onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-base sm:text-lg font-bold focus:outline-none focus:bg-white/80"
+                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
                                 dir="ltr"
                               />
                             </td>
@@ -2737,7 +2737,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 2)}
                                 onPaste={e => handlePaste(e, rowIndex, 'weeklyAssessment')}
                                 onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-base sm:text-lg font-bold focus:outline-none focus:bg-white/80"
+                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
                                 dir="ltr"
                               />
                             </td>
@@ -2752,7 +2752,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 3)}
                                 onPaste={e => handlePaste(e, rowIndex, 'behavior')}
                                 onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-base sm:text-lg font-bold focus:outline-none focus:bg-white/80"
+                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
                                 dir="ltr"
                               />
                             </td>
@@ -2767,7 +2767,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 4)}
                                 onPaste={e => handlePaste(e, rowIndex, 'firstMonthlyExam')}
                                 onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-base sm:text-lg font-bold focus:outline-none focus:bg-white/80"
+                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
                                 dir="ltr"
                               />
                             </td>
@@ -2782,7 +2782,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 5)}
                                 onPaste={e => handlePaste(e, rowIndex, 'secondMonthlyExam')}
                                 onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-base sm:text-lg font-bold focus:outline-none focus:bg-white/80"
+                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
                                 dir="ltr"
                               />
                             </td>
@@ -2795,7 +2795,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                                 disabled
                                 tabIndex={-1}
                                 value={formatNumberDigits(totalVal, numberLang)}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-lg sm:text-xl font-black text-slate-950 cursor-default select-none focus:outline-none"
+                                className="w-full h-full bg-transparent border-none py-2 text-center text-[23px] sm:text-[25px] font-black text-slate-950 cursor-default select-none focus:outline-none"
                                 dir="ltr"
                                 title={formatNumberDigits("المجموع التلقائي من 40 (حقل غير مفعّل ومحسوب آلياً)", numberLang)}
                               />
@@ -3241,6 +3241,48 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                         semester === 'second'
                           ? 'شهادة درجات الطالب فى الفصل الدراسي الثانى'
                           : 'شهادة درجات الطالب فى الفصل الدراسي الأول'
+                      }
+                      bgGradient="bg-[linear-gradient(to_right,#0284c7,#0d9488,#10b981)]"
+                    />
+                    <ActionMenuButton
+                      onClick={async () => {
+                        setIsPrintMenuOpen(false);
+                        try {
+                          const isHs = Boolean(systemType === 'homeschool' || (title && (title.includes('منازل') || title.toLowerCase().includes('homeschool'))));
+                          const isMidHs = isMiddle && isHs;
+                          await exportStudentSemesterGradesCertificatePdf({
+                            students: sortStudents(localData, sortBy, semester, lang),
+                            semester,
+                            selectedGrade,
+                            stage,
+                            educationType,
+                            schoolName,
+                            schoolNameEn,
+                            administration,
+                            administrationEn,
+                            schoolLogo,
+                            dataOfficer,
+                            dataOfficerEn,
+                            controlHead,
+                            controlHeadEn,
+                            committeeHead,
+                            committeeHeadEn,
+                            rowTheme: (localStorage.getItem('pdf_print_row_theme') as RowBgTheme) || undefined,
+                            systemType: systemType || (isHs ? 'homeschool' : 'regular'),
+                            title,
+                            isHomeschool: isHs,
+                            isMiddleHomeschool: isMidHs,
+                            isSummaryCertificate: true,
+                          });
+                        } catch (e) {
+                          console.error('Failed to export summary student semester grades certificate PDF', e);
+                        }
+                      }}
+                      icon={<Printer className="w-4 h-4" />}
+                      text={
+                        semester === 'second'
+                          ? 'شهادة درجات الطالب فى الفصل الدراسي الثانى - الموجزة'
+                          : 'شهادة درجات الطالب فى الفصل الدراسي الأول - الموجزة'
                       }
                       bgGradient="bg-[linear-gradient(to_right,#0284c7,#0d9488,#10b981)]"
                     />

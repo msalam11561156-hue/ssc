@@ -217,6 +217,7 @@ export type PdfReportType =
   | 'kg_student_evaluations_report'
   | 'kg_parent_notice'
   | 'student_semester_grades_certificate'
+  | 'student_semester_grades_certificate_summary'
   | 'student_semester_grades_certificate_en'
   | 'student_semester_grades_assessments_certificate_en'
   | 'student_semester_grades_assessments_certificate_detailed_en'
@@ -552,6 +553,56 @@ function formatPdfText(text: string | number | null | undefined): string {
   const str = String(text);
   const lang = activePdfNumberLang || (typeof window !== 'undefined' ? (localStorage.getItem('sheet_control_number_lang') as NumberLang) || 'ar' : 'ar');
   return formatNumberDigits(str, lang);
+}
+
+function calculateAgeOnOct1_2026(nationalId?: string): { day: string; month: string; year: string } {
+  const normalizedNid = formatNumberDigits(String(nationalId || ''), 'en')
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[０-９]/g, (d) => String(d.charCodeAt(0) - 0xff10));
+  const cleanNid = normalizedNid.replace(/\D/g, '');
+  if (cleanNid.length !== 14) {
+    return { day: '', month: '', year: '' };
+  }
+  const centuryDigit = cleanNid[0];
+  if (centuryDigit !== '2' && centuryDigit !== '3') {
+    return { day: '', month: '', year: '' };
+  }
+  const birthYear = (centuryDigit === '2' ? 1900 : 2000) + parseInt(cleanNid.slice(1, 3), 10);
+  const birthMonth = parseInt(cleanNid.slice(3, 5), 10);
+  const birthDay = parseInt(cleanNid.slice(5, 7), 10);
+  if (birthMonth < 1 || birthMonth > 12 || birthDay < 1 || birthDay > 31) {
+    return { day: '', month: '', year: '' };
+  }
+  const checkDate = new Date(birthYear, birthMonth - 1, birthDay);
+  if (
+    checkDate.getFullYear() !== birthYear ||
+    checkDate.getMonth() !== birthMonth - 1 ||
+    checkDate.getDate() !== birthDay
+  ) {
+    return { day: '', month: '', year: '' };
+  }
+
+  let days = 1 - birthDay;
+  let months = 10 - birthMonth;
+  let years = 2026 - birthYear;
+
+  if (days < 0) {
+    months -= 1;
+    days += 30;
+  }
+  if (months < 0) {
+    years -= 1;
+    months += 12;
+  }
+  if (years < 0) {
+    return { day: '', month: '', year: '' };
+  }
+
+  return {
+    day: String(days),
+    month: String(months),
+    year: String(years),
+  };
 }
 
 function drawCenteredText(
@@ -3537,6 +3588,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
 
   if (
     reportType === 'student_semester_grades_certificate' ||
+    reportType === 'student_semester_grades_certificate_summary' ||
     reportType === 'student_semester_grades_certificate_en'
   ) {
     let targetStudents = rawStudents;
@@ -3621,6 +3673,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
       defaultSubjectsOverrides: options.defaultSubjectsOverrides,
       rowTheme: options.rowTheme,
       isEnglishCertificate: reportType === 'student_semester_grades_certificate_en',
+      isSummaryCertificate: reportType === 'student_semester_grades_certificate_summary',
     });
     return;
   }
@@ -4743,6 +4796,15 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
       { key: 'serial', header: effectiveLabels.serial, weight: 0.38, dir: 'ltr' },
       { key: 'name', header: effectiveLabels.studentName, weight: 2.8, dir: 'rtl' },
       { key: 'nationalId', header: effectiveLabels.nationalId, weight: 1.05, dir: 'ltr' },
+      {
+        key: 'ageOnOct1',
+        header: 'السن فى 1 - 10 - 26',
+        subHeader: 'يوم | شهر | سنة',
+        splitSubHeaders: ['يوم', 'شهر', 'سنة'],
+        splitKeys: ['age_day', 'age_month', 'age_year'],
+        weight: 1.05,
+        dir: 'ltr',
+      },
       { key: 'gender', header: effectiveLabels.gender, weight: 0.52, dir: 'rtl' },
       {
         key: 'enrollmentStatus',
@@ -5571,6 +5633,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
         if (k === 'serial') return 26;
         if (k === 'name') return 145;
         if (k === 'nationalId') return 72;
+        if (k === 'ageOnOct1') return 84;
         if (k === 'gender' || k === 'religion') return 32;
         if (k === 'enrollmentStatus' || k === 'exemptionStatus') return 42;
         if (k.startsWith('seatNumber_') || k.startsWith('secretNumber_') || k.startsWith('committeeNumber_') || k.startsWith('absenceDays_')) return 36;
@@ -5644,6 +5707,16 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
       });
     }
   }
+
+  columns.forEach((col, idx) => {
+    if (col.key === 'ageOnOct1' && col.splitSubHeaders && col.splitSubHeaders.length === 3) {
+      const colW = colWidths[idx];
+      const w0 = Math.floor(colW / 3);
+      const w1 = Math.floor((colW - w0) / 2);
+      const w2 = colW - w0 - w1;
+      col.splitSubWidths = [w0, w1, w2];
+    }
+  });
 
   const getKgEvalLabelFromPct = (pct: number): string => {
     if (pct >= 85) return 'يفوق التوقعات دائماً';
@@ -5758,6 +5831,10 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
     cellValues.serial = String(globalIdx + 1);
     cellValues.name = student.name || '';
     cellValues.nationalId = student.nationalId || '';
+    const ageOnOct1 = calculateAgeOnOct1_2026(student.nationalId);
+    cellValues.age_day = ageOnOct1.day;
+    cellValues.age_month = ageOnOct1.month;
+    cellValues.age_year = ageOnOct1.year;
     cellValues.gender = genderText;
     cellValues.enrollmentStatus = statusText;
     cellValues.exemptionStatus = exemptionText;
@@ -6191,7 +6268,10 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
           headerRow0.push(i === 0 ? col.header : '');
           headerRow1.push(sSubH);
           headerRow2.push(sMaxG);
-          const isNumericCol = sKey.startsWith('subj_actual_') || sKey.startsWith('subj_sem');
+          const isNumericCol =
+            sKey.startsWith('subj_actual_') ||
+            sKey.startsWith('subj_sem') ||
+            sKey.startsWith('age_');
           excelLeafSpecs.push({
             dataKey: sKey,
             header: sSubH || col.header,
@@ -9064,7 +9144,18 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
       ctx.direction = 'rtl';
       ctx.textAlign = 'center';
       columns.forEach((col) => {
-        if (col.subHeader !== undefined) {
+        if (col.key === 'ageOnOct1') {
+          const subjHdrScale = (isNonKgSem1 ? 1.2 : 1.0) * (isControlSheet ? 1.2 : 1.0);
+          const baseAgeHdrFont =
+            (isNonKgControlSheet ? 16 * subjHdrScale : 19 * 0.8 * 1.25 * 1.2) * kgSem2TableFontScale * 0.75;
+          ctx.font = `bold ${baseAgeHdrFont}px "Cairo", sans-serif`;
+          const m = ctx.measureText(col.header);
+          const w = Math.max(
+            m.width,
+            (m.actualBoundingBoxLeft ?? 0) + (m.actualBoundingBoxRight ?? 0)
+          );
+          if (w + 34 > maxFullHeaderSpan) maxFullHeaderSpan = w + 34;
+        } else if (col.subHeader !== undefined) {
           const subjHdrScale = (isNonKgSem1 ? 1.2 : 1.0) * (isControlSheet ? 1.2 : 1.0);
           const baseSubjHdrFont =
             (isNonKgControlSheet ? 16 * subjHdrScale : 19 * 0.8 * 1.25 * 1.2) * kgSem2TableFontScale;
@@ -9277,6 +9368,99 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
         ctx.fillText(text, xOff, yOff, availVerticalH - vPad);
         ctx.restore();
       };
+
+      if (col.key === 'ageOnOct1' && col.splitSubHeaders) {
+        const ageSubRowH =
+          isControlSheet && !isNonKgControlSheet && semester === 'second'
+            ? headerRowH - controlSheetTopH
+            : isNonKgControlSheet && semester === 'second'
+            ? 30
+            : isNonKgControlSheet
+            ? 32
+            : Math.min(30, Math.floor(headerRowH * 0.28));
+        const ageTopH = headerRowH - ageSubRowH;
+
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = cellBorderW;
+        ctx.strokeRect(cellX, tableTopY, colW, ageTopH);
+
+        const subjHdrScale = (isNonKgSem1 ? 1.2 : 1.0) * 1.2;
+        const baseAgeHdrFont =
+          (isNonKgControlSheet ? 16 * subjHdrScale : 19 * 0.8 * 1.25 * 1.2) * kgSem2TableFontScale * 0.75;
+        drawVerticalTopToBottomHeader(
+          col.header,
+          cellX + colW / 2,
+          tableTopY + ageTopH / 2,
+          ageTopH,
+          baseAgeHdrFont,
+          (isNonKgControlSheet ? 10 * subjHdrScale : 11 * 1.2) * kgSem2TableFontScale * 0.75,
+          '#0f172a'
+        );
+
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(cellX, tableTopY + ageTopH, colW, ageSubRowH);
+
+        const ageSubWidths =
+          col.splitSubWidths && col.splitSubWidths.length === col.splitSubHeaders.length
+            ? col.splitSubWidths
+            : (() => {
+                const w0 = Math.floor(colW / 3);
+                const w1 = Math.floor((colW - w0) / 2);
+                const w2 = colW - w0 - w1;
+                return [w0, w1, w2];
+              })();
+
+        let unifiedSubFont = (isNonKgControlSheet ? 14 : 13.5) * kgSem2TableFontScale * 0.75;
+        ctx.direction = 'rtl';
+        col.splitSubHeaders.forEach((subLabel, idx) => {
+          const sw = ageSubWidths[idx];
+          ctx.font = `bold ${unifiedSubFont}px "Cairo", sans-serif`;
+          while (unifiedSubFont > 6 && ctx.measureText(subLabel).width > sw - 4) {
+            unifiedSubFont -= 0.5;
+            ctx.font = `bold ${unifiedSubFont}px "Cairo", sans-serif`;
+          }
+        });
+
+        ctx.font = `bold ${unifiedSubFont}px "Cairo", sans-serif`;
+        const refMetrics = ctx.measureText(col.splitSubHeaders.join(' '));
+        const refAsc = refMetrics.actualBoundingBoxAscent ?? 0;
+        const refDesc = refMetrics.actualBoundingBoxDescent ?? 0;
+        const subCenterY = tableTopY + ageTopH + ageSubRowH / 2;
+        const sharedBaselineY =
+          refAsc > 0 || refDesc > 0 ? subCenterY + (refAsc - refDesc) / 2 : subCenterY;
+
+        let curSubRightX = cellX + colW;
+        col.splitSubHeaders.forEach((subLabel, idx) => {
+          const sw = ageSubWidths[idx];
+          const sx = curSubRightX - sw;
+          curSubRightX -= sw;
+
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = cellBorderW;
+          ctx.strokeRect(sx, tableTopY + ageTopH, sw, ageSubRowH);
+
+          ctx.save();
+          ctx.direction = 'rtl';
+          ctx.fillStyle = '#0f172a';
+          ctx.font = `bold ${unifiedSubFont}px "Cairo", sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = refAsc > 0 || refDesc > 0 ? 'alphabetic' : 'middle';
+          const lblMetrics = ctx.measureText(subLabel);
+          const lblLeft = lblMetrics.actualBoundingBoxLeft ?? 0;
+          const lblRight = lblMetrics.actualBoundingBoxRight ?? 0;
+          const xOff = lblLeft || lblRight ? (lblLeft - lblRight) / 2 : 0;
+          const maxLblW = sw - 3;
+          if (lblMetrics.width > maxLblW) {
+            ctx.fillText(subLabel, sx + sw / 2 + xOff, sharedBaselineY, maxLblW);
+          } else {
+            ctx.fillText(subLabel, sx + sw / 2 + xOff, sharedBaselineY);
+          }
+          ctx.restore();
+        });
+
+        curRightX -= colW;
+        return;
+      }
 
       if (col.subHeader !== undefined) {
         const topH = isControlSheet ? controlSheetTopH : Math.floor(headerRowH * 0.58);
@@ -10121,6 +10305,14 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                   { k: col.splitKeys[2], x: cellX + remW - wA2, w: wA2 },
                   { k: col.splitKeys[3], x: cellX, w: wW2 },
                 ];
+              } else if (col.splitSubWidths && col.splitSubWidths.length === nSub) {
+                let curSubRightX = cellX + colW;
+                blankParts = col.splitKeys.map((k, idx) => {
+                  const w = col.splitSubWidths![idx];
+                  const x = curSubRightX - w;
+                  curSubRightX -= w;
+                  return { k, x, w };
+                });
               } else {
                 const baseSubW = Math.floor(colW / nSub);
                 let curSubRightX = cellX + colW;
@@ -10617,7 +10809,8 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
             }
 
             splitParts.forEach((sp) => {
-              const isSingleFail = !isCustomControlSheet && (failedControlSheetSubjKeys.has(sp.k) || (cellValues[sp.k] === 'غ'));
+              const isAgeCol = col.key === 'ageOnOct1';
+              const isSingleFail = !isAgeCol && !isCustomControlSheet && (failedControlSheetSubjKeys.has(sp.k) || (cellValues[sp.k] === 'غ'));
               if (isSingleFail && isNonKgControlSheet && semester === 'second') {
                 ctx.fillStyle = '#fee2e2';
                 ctx.fillRect(sp.x, rowY, sp.w, dataRowH);
@@ -10629,7 +10822,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
               ctx.lineWidth = cellBorderW;
               ctx.strokeRect(sp.x, rowY, sp.w, dataRowH);
               const kgSplitColor =
-                isKindergartenStage && isControlSheet
+                !isAgeCol && isKindergartenStage && isControlSheet
                   ? kgSubjectCellColors[sp.k]
                   : undefined;
               if (kgSplitColor) {
@@ -10648,9 +10841,11 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                 ctx.restore();
                 return;
               }
-              const rawSpVal = cellValues[sp.k] || '-';
-              const spVal = isCustomControlSheet
+              const rawSpVal = isAgeCol ? (cellValues[sp.k] ?? '') : (cellValues[sp.k] || '-');
+              const spVal = isCustomControlSheet && !isAgeCol
                 ? ''
+                : isAgeCol
+                ? rawSpVal
                 : typeof rawSpVal === 'string' && rawSpVal.endsWith('%')
                 ? rawSpVal
                 : formatToOneDecimal(rawSpVal);
@@ -10668,7 +10863,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                   !sp.k.startsWith('subj_written_') &&
                   !sp.k.startsWith('subj_sem1_') &&
                   !sp.k.startsWith('subj_sem2_'));
-              let spFontSize = isNonKgControlSheet
+              let spFontSize = (isNonKgControlSheet
                 ? isActualGradePart
                   ? (sp.k.startsWith('subj_pct_') || sp.k.startsWith('subj_eval_') ? 11.5 : 12.5)
                   : isTotalSubKey
@@ -10676,12 +10871,13 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                   : semester === 'second'
                   ? 13.5
                   : 14.5
-                : rowFontSize * kgSem2TableFontScale;
+                : rowFontSize * kgSem2TableFontScale) * (isAgeCol ? 0.75 : 1);
               const spMaxW = sp.w - 4;
               ctx.font = `bold ${spFontSize}px ${spFontFam}`;
               if (!sp.k.startsWith('subj_eval_')) {
+                const minSpFont = (isNonKgControlSheet ? 7.5 : 11 * kgSem2TableFontScale) * (isAgeCol ? 0.75 : 1);
                 while (
-                  spFontSize > (isNonKgControlSheet ? 7.5 : 11 * kgSem2TableFontScale) &&
+                  spFontSize > minSpFont &&
                   ctx.measureText(spVal).width > spMaxW
                 ) {
                   spFontSize -= 0.5;

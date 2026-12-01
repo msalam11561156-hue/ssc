@@ -3337,6 +3337,12 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                               bgGradient="bg-[linear-gradient(to_right,#0284c7,#0d9488,#10b981)]"
                             />
                             <ActionMenuButton
+                              onClick={() => handlePrintOption('student_semester_grades_certificate_summary')}
+                              icon={<Printer className="w-4 h-4" />}
+                              text={isFirstSemester ? "شهادة درجات الطالب فى الفصل الدراسي الأول - الموجزة" : "شهادة درجات الطالب فى الفصل الدراسي الثانى - الموجزة"}
+                              bgGradient="bg-[linear-gradient(to_right,#0284c7,#0d9488,#10b981)]"
+                            />
+                            <ActionMenuButton
                               onClick={() => handlePrintOption('seat_numbers_with_schedule_english')}
                               icon={<Printer className="w-4 h-4 shrink-0" />}
                               text="SEAT NUMBERS WITH IN EXAM SCHEDULE"
@@ -4490,7 +4496,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                   {isKindergarten ? 'اسم التلميذ' : t.studentName}
                   <div className="separator-line"></div>
                 </th>
-                <th className={`py-[18px] px-3 border-2 border-slate-900 bg-transparent ${showExamFields ? 'min-w-[210px] max-w-[210px] w-[210px]' : 'w-48'}`}>{t.nationalId}</th>
+                <th className="py-[18px] px-3 border-2 border-slate-900 bg-transparent min-w-[225px] max-w-[225px] w-[225px]">{t.nationalId}</th>
                 <th className="py-[18px] px-3 w-32 border-2 border-slate-900 bg-transparent">{t.gender}</th>
                 {isKindergarten ? (
                   <th className="py-[18px] px-3 w-36 border-2 border-slate-900 bg-transparent whitespace-nowrap">حالة التلميذ</th>
@@ -4542,7 +4548,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                       <div className="absolute inset-0 bg-red-500/10 shadow-[inset_0_0_20px_rgba(239,68,68,0.7)] animate-pulse pointer-events-none z-0"></div>
                     )}
                     <div className="separator-line"></div>
-                    <span className="relative z-10 text-lg">{formatNumberDigits(idx + 1, numberLang)}</span>
+                    <span className="relative z-10 text-[23px]">{formatNumberDigits(idx + 1, numberLang)}</span>
                   </td>
                   <td
                     data-audit-name-cell={student.id}
@@ -4580,7 +4586,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                       <Pencil className="w-5 h-5" />
                     </button>
                   </td>
-                  <td className={`p-0 border-2 border-slate-900 relative group/cell focus-within:ring-2 focus-within:ring-inset focus-within:ring-blue-600 focus-within:z-20 focus-within:bg-blue-50/60 ${showExamFields ? 'min-w-[210px] max-w-[210px] w-[210px]' : 'min-w-[192px] max-w-[192px] w-[192px]'}`}>
+                  <td className="p-0 border-2 border-slate-900 relative group/cell focus-within:ring-2 focus-within:ring-inset focus-within:ring-blue-600 focus-within:z-20 focus-within:bg-blue-50/60 min-w-[225px] max-w-[225px] w-[225px]">
                     <input 
                       id={`cell-${idx}-1`}
                       type="text" 
@@ -4596,7 +4602,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                         ensureCellVisible(e.target);
                       }}
                       onPaste={(e) => handlePaste(e, student.id, "nationalId", idx, 1)}
-                      className={`w-full h-full bg-transparent border-none px-3 py-3 text-center focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset font-mono transition-all duration-300 ${student.nationalId && student.nationalId.length !== 14 ? 'text-red-950 focus:ring-red-500 bg-[linear-gradient(to_right,#fecaca,#f87171,#fecaca)] bg-[length:200%_auto] animate-shine' : 'text-slate-800 focus:ring-blue-500'}`}
+                      className={`w-full h-full bg-transparent border-none px-2 py-3 text-center text-[20px] focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset font-mono transition-all duration-300 ${student.nationalId && student.nationalId.length !== 14 ? 'text-red-950 focus:ring-red-500 bg-[linear-gradient(to_right,#fecaca,#f87171,#fecaca)] bg-[length:200%_auto] animate-shine' : 'text-slate-800 focus:ring-blue-500'}`}
                       dir="ltr"
                     />
                     {student.nationalId && student.nationalId.length !== 14 && (
@@ -4785,7 +4791,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                             ensureCellVisible(e.target);
                           }}
                           onPaste={(e) => handlePaste(e, student.id, "seatNumbers", idx, 7 + colOffset)}
-                          className="w-full h-full bg-transparent border-none px-3 py-3 text-center text-slate-800 focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-blue-500 font-mono"
+                          className="w-full h-full bg-transparent border-none px-3 py-3 text-center text-[20px] text-slate-800 focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-blue-500 font-mono"
                           dir="ltr"
                         />
                       </td>
@@ -4801,7 +4807,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                             ensureCellVisible(e.target);
                           }}
                           onPaste={(e) => handlePaste(e, student.id, "secretNumbers", idx, 8 + colOffset)}
-                          className="w-full h-full bg-transparent border-none px-3 py-3 text-center text-slate-800 focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-blue-500 font-mono"
+                          className="w-full h-full bg-transparent border-none px-3 py-3 text-center text-[20px] text-slate-800 focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-blue-500 font-mono"
                           dir="ltr"
                         />
                       </td>
@@ -4821,7 +4827,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                             ensureCellVisible(e.target);
                           }}
                           onPaste={(e) => handlePaste(e, student.id, "committeeNumbers", idx, (showExamFields ? 9 : 7) + colOffset)}
-                          className="w-full h-full bg-transparent border-none px-3 py-3 text-center text-slate-800 focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-blue-500 font-mono"
+                          className="w-full h-full bg-transparent border-none px-3 py-3 text-center text-[20px] text-slate-800 focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-blue-500 font-mono"
                           dir="ltr"
                         />
                       </td>
@@ -4842,7 +4848,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                             ensureCellVisible(e.target);
                           }}
                           onPaste={(e) => handlePaste(e, student.id, "absenceDays", idx, (showExamFields ? 10 : 8) + colOffset)}
-                          className="w-full h-full bg-transparent border-none px-2 py-3 text-center text-slate-800 focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-blue-500 font-mono"
+                          className="w-full h-full bg-transparent border-none px-2 py-3 text-center text-[20px] text-slate-800 focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-blue-500 font-mono"
                           dir="ltr"
                         />
                       </td>
