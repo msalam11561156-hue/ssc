@@ -556,11 +556,11 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
   // Determine subjects for the selected stage and grade
   const subjects: SubjectInfo[] = useMemo(() => {
     let resultList: SubjectInfo[] = [];
-    const deletedKeys = getDeletedSubjectKeys(stage, selectedGrade);
+    const deletedKeys = getDeletedSubjectKeys(stage, selectedGrade, semester);
     let hasSavedColsArray = false;
 
-    // Check if custom cols are saved in localStorage
-    const savedColsStr = localStorage.getItem(`${stage}_${selectedGrade}_assessments_custom_cols`);
+    // Check if custom cols are saved in localStorage (in technical education, use getSubjectsConfigForStageGrade to combine shared + semester non-total)
+    const savedColsStr = !isTechnical ? localStorage.getItem(`${stage}_${selectedGrade}_assessments_custom_cols`) : null;
     if (savedColsStr) {
       try {
         const parsed = JSON.parse(savedColsStr);
@@ -658,7 +658,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
           ];
         }
       } else if (isTechnical) {
-        const cfg = getSubjectsConfigForStageGrade(stage, selectedGrade);
+        const cfg = getSubjectsConfigForStageGrade(stage, selectedGrade, undefined, semester);
         if (cfg.customCols && cfg.customCols.length > 0) {
           resultList = cfg.customCols.map(c => {
             const noWritten = c.hasWrittenExam === false || isSubjectWithoutWrittenExam(c, cfg.customCols);
@@ -747,8 +747,8 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
       });
     }
 
-    return filterDeletedSubjects(resultList, stage, selectedGrade);
-  }, [stage, selectedGrade, isMiddle, isSecondary, isTechnical, isMiddleOrSecondary]);
+    return filterDeletedSubjects(resultList, stage, selectedGrade, semester);
+  }, [stage, selectedGrade, semester, isMiddle, isSecondary, isTechnical, isMiddleOrSecondary]);
 
   // Ensure selectedSubjectKey is valid and restore last selected subject
   useEffect(() => {
@@ -810,9 +810,9 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
   // التحقق هل المادة الحالية من المواد التي ليس لها امتحان تحريري (ما عدا التربية الرياضية وما عدا رياض الأطفال)
   const isNoWrittenExceptPe = useMemo(() => {
     if (stage === 'kindergarten' || isPESubject) return false;
-    const cfg = getSubjectsConfigForStageGrade(stage, selectedGrade);
+    const cfg = getSubjectsConfigForStageGrade(stage, selectedGrade, undefined, semester);
     return isSubjectWithoutWrittenExam(currentSubject, cfg?.customCols);
-  }, [stage, selectedGrade, currentSubject, isPESubject]);
+  }, [stage, selectedGrade, semester, currentSubject, isPESubject]);
 
   const isNoWrittenSubject = isPESubject || isNoWrittenExceptPe;
 
@@ -820,13 +820,13 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
   const isSelectedSubjectOutOf100 = useMemo(() => {
     if (isNoWrittenSubject) return true;
     try {
-      const { customCols } = getSubjectsConfigForStageGrade(stage, selectedGrade);
+      const { customCols } = getSubjectsConfigForStageGrade(stage, selectedGrade, undefined, semester);
       const subjConfig = customCols?.find((c: any) => c.key === selectedSubjectKey);
       return subjConfig?.maxAssessmentsGrade === 100 || subjConfig?.hasWrittenExam === false;
     } catch {
       return ['art', 'pe', 'fields', 'music', 'tokkatsu', 'activity1', 'activity2'].includes(selectedSubjectKey);
     }
-  }, [stage, selectedGrade, selectedSubjectKey, isNoWrittenSubject]);
+  }, [stage, selectedGrade, semester, selectedSubjectKey, isNoWrittenSubject]);
 
   // تحويل مجموع التقييمات تفصيلا إلى مجموع التقييمات إجمالا (من 100 للمواد التي ليس لها امتحان تحريري)
   const convertDetailedTotalToAssessmentsTotal = (detailedTotal?: string): string => {
@@ -1851,8 +1851,8 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                 numberLang={numberLang}
                 educationType={educationType}
                 className="shrink-0"
-                customCols={getSubjectsConfigForStageGrade(stage, selectedGrade).customCols}
-                defaultSubjectsOverrides={getSubjectsConfigForStageGrade(stage, selectedGrade).defaultSubjectsOverrides}
+                customCols={getSubjectsConfigForStageGrade(stage, selectedGrade, undefined, semester).customCols}
+                defaultSubjectsOverrides={getSubjectsConfigForStageGrade(stage, selectedGrade, undefined, semester).defaultSubjectsOverrides}
                 stage={stage}
                 selectedGrade={selectedGrade}
               />
@@ -3904,8 +3904,8 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
         availableClasses={availableClasses}
         numberLang={numberLang}
         lang={lang}
-        customCols={getSubjectsConfigForStageGrade(stage, selectedGrade).customCols}
-        defaultSubjectsOverrides={getSubjectsConfigForStageGrade(stage, selectedGrade).defaultSubjectsOverrides}
+        customCols={getSubjectsConfigForStageGrade(stage, selectedGrade, undefined, semester).customCols}
+        defaultSubjectsOverrides={getSubjectsConfigForStageGrade(stage, selectedGrade, undefined, semester).defaultSubjectsOverrides}
       />
     </div>
   );

@@ -19,8 +19,8 @@ import { getStoredSubjectEn, saveStoredSubjectEn, capitalizeEachWord } from '../
 import { distributeTotalToDetailedAssessment, isSubjectWithoutWrittenExam } from '../utils/detailedAssessmentsHelper';
 import { sortStudents } from '../utils/studentSorting';
 import { SortButtonMenu } from './SortButtonMenu';
-import { getDeletedSubjectKeys, markSubjectDeleted, clearDeletedSubjects, filterDeletedSubjects } from '../utils/deletedSubjects';
-import { getDefaultSubjectCols } from '../utils/defaultSubjects';
+import { getDeletedSubjectKeys, markSubjectDeleted, clearDeletedSubjects, filterDeletedSubjects, resolveTechSemKey } from '../utils/deletedSubjects';
+import { getDefaultSubjectCols, isColAddedToTotal, saveCustomColsForStageGrade, loadDefaultOverridesForStageGrade, saveDefaultOverridesForStageGrade, clearDefaultOverridesForStageGrade } from '../utils/defaultSubjects';
 import { KG_LEARNING_DOMAINS } from '../utils/kgAssessmentsReportHelper';
 import { PasswordModal } from './PasswordModal';
 import { getDeviceId } from '../utils/activationManager';
@@ -167,7 +167,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
     })();
 
     if (target && stage !== 'kindergarten') {
-      const cfg = getSubjectsConfigForStageGrade(stage, selectedGrade);
+      const cfg = getSubjectsConfigForStageGrade(stage, selectedGrade, undefined, semester);
       if (isSubjectWithoutWrittenExam({ key: target }, cfg.customCols)) {
         target = undefined;
       }
@@ -276,6 +276,9 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
 
   
   const [customCols, setCustomCols] = useState<{key: string, label: string, labelEn?: string, isAddedToTotal?: boolean, maxGrade?: number, actualMaxGrade?: number, maxAssessmentsGrade?: number, maxWrittenGrade?: number, hasWrittenExam?: boolean, minPassPercentage?: number, minTotalPassPercentage?: number, learningOutcomesType?: 'pass_fail' | 'grades', learningDomain?: string, hasPracticalExam?: boolean, maxPracticalGrade?: number, isBranched?: boolean, branches?: string[]}[]>(() => {
+    if (isTechnicalEducationSchool(educationType, stage)) {
+      return getSubjectsConfigForStageGrade(stage, selectedGrade, undefined, semester).customCols || [];
+    }
     const saved = localStorage.getItem(`${stage}_${selectedGrade}_assessments_custom_cols`);
     
     const isPrimary1 = stage === 'primary' && (
@@ -737,23 +740,8 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
     return filterDeletedSubjects(mappedDefaults, stage, selectedGrade);
   });
 
-  useEffect(() => {
-    const sanitizedCols = filterDeletedSubjects(customCols, stage, selectedGrade);
-    localStorage.setItem(`${stage}_${selectedGrade}_assessments_custom_cols`, JSON.stringify(sanitizedCols));
-  }, [customCols, stage, selectedGrade]);
-
-  useEffect(() => {
-    const handleDeletedHydrated = () => {
-      setCustomCols(prev => filterDeletedSubjects(prev, stage, selectedGrade));
-    };
-    window.addEventListener('deleted-subjects-hydrated', handleDeletedHydrated);
-    return () => window.removeEventListener('deleted-subjects-hydrated', handleDeletedHydrated);
-  }, [stage, selectedGrade]);
-
-
   const [defaultSubjectsOverrides, setDefaultSubjectsOverrides] = useState<{ [key: string]: { label?: string, labelEn?: string, maxAssessmentsGrade?: number, maxWrittenGrade?: number, minPassPercentage?: number, minTotalPassPercentage?: number, maxGrade?: number, isAddedToTotal?: boolean, hasWrittenExam?: boolean, learningOutcomesType?: 'pass_fail' | 'grades', hasPracticalExam?: boolean, maxPracticalGrade?: number, isBranched?: boolean, branches?: string[] } }>(() => {
-    const saved = localStorage.getItem(`${stage}_${selectedGrade}_assessments_default_overrides`);
-    const parsedOvr = saved ? JSON.parse(saved) : {};
+    const parsedOvr = loadDefaultOverridesForStageGrade({ stage, selectedGrade, semester, educationType });
     const isP1Init = stage === 'primary' && (
       ['الصف الأول', 'الصف الاول', '1st Grade'].includes(selectedGrade) ||
       selectedGrade?.includes('الأول') ||
@@ -767,16 +755,60 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
           maxWrittenGrade: 60,
           maxGrade: 100
         };
-        localStorage.setItem(`${stage}_${selectedGrade}_assessments_default_overrides`, JSON.stringify(parsedOvr));
+        saveDefaultOverridesForStageGrade({ stage, selectedGrade, overrides: parsedOvr, cols: customCols, semester, educationType });
       }
       localStorage.setItem(`primary_g1_arabic_written_60_v2_${selectedGrade}`, 'true');
     }
     return parsedOvr;
   });
+
+  const isTechSchool = isTechnicalEducationSchool(educationType, stage);
+  const currentTechSemKey = resolveTechSemKey(semester);
+  const techScopeKey = `${stage}::${selectedGrade}::${currentTechSemKey}::${educationType || ''}`;
+  const loadedTechScopeRef = React.useRef<string>(techScopeKey);
+
   useEffect(() => {
-    localStorage.setItem(`${stage}_${selectedGrade}_assessments_default_overrides`, JSON.stringify(defaultSubjectsOverrides));
-  }, [defaultSubjectsOverrides, stage, selectedGrade]);
+    if (loadedTechScopeRef.current !== techScopeKey) return;
+    const sanitizedCols = filterDeletedSubjects(customCols, stage, selectedGrade, semester);
+    saveCustomColsForStageGrade({
+      stage,
+      selectedGrade,
+      cols: sanitizedCols,
+      semester,
+      educationType,
+      defaultOverrides: defaultSubjectsOverrides,
+      title,
+    });
+  }, [customCols, stage, selectedGrade, semester, educationType, title]);
+
   useEffect(() => {
+    const handleDeletedHydrated = () => {
+      setCustomCols(prev => filterDeletedSubjects(prev, stage, selectedGrade, semester));
+    };
+    window.addEventListener('deleted-subjects-hydrated', handleDeletedHydrated);
+    return () => window.removeEventListener('deleted-subjects-hydrated', handleDeletedHydrated);
+  }, [stage, selectedGrade, semester]);
+
+  useEffect(() => {
+    if (loadedTechScopeRef.current !== techScopeKey) return;
+    saveDefaultOverridesForStageGrade({
+      stage,
+      selectedGrade,
+      overrides: defaultSubjectsOverrides,
+      cols: customCols,
+      semester,
+      educationType,
+    });
+  }, [defaultSubjectsOverrides, stage, selectedGrade, semester, educationType]);
+
+  useEffect(() => {
+    if (isTechnicalEducationSchool(educationType, stage)) {
+      const cfg = getSubjectsConfigForStageGrade(stage, selectedGrade, undefined, semester);
+      setCustomCols(cfg.customCols || []);
+      setDefaultSubjectsOverrides(cfg.defaultSubjectsOverrides || {});
+      loadedTechScopeRef.current = techScopeKey;
+      return;
+    }
     const isP1 = stage === 'primary' && (
       ['الصف الأول', 'الصف الاول', '1st Grade'].includes(selectedGrade) ||
       selectedGrade?.includes('الأول') ||
@@ -1140,7 +1172,8 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
     } else {
       setDefaultSubjectsOverrides({});
     }
-  }, [stage, selectedGrade]);
+    loadedTechScopeRef.current = techScopeKey;
+  }, [stage, selectedGrade, semester, educationType]);
 
   const isPrimary1To3 = stage === 'primary' && (
     ['الصف الأول', 'الصف الثاني', 'الصف الثالث', '1st Grade', '2nd Grade', '3rd Grade'].includes(selectedGrade) ||
@@ -1419,7 +1452,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
         // Auto-distribute total grade to detailedAssessments for this subject
         const currentDetailedAssessments = student.detailedAssessments || {};
         const currentSemesterDetailed = currentDetailedAssessments[semester] || {};
-        const cfg = getSubjectsConfigForStageGrade(stage, selectedGrade);
+        const cfg = getSubjectsConfigForStageGrade(stage, selectedGrade, undefined, semester);
         const fieldStr = String(field || '');
         const isPESubj = stage !== 'kindergarten' && (
           fieldStr === 'pe' || 
@@ -1478,6 +1511,12 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
     onChange(newData);
   };
 
+  const techOtherSemConfig = useMemo(() => {
+    if (!isTechSchool) return null;
+    const otherSem: 'first' | 'second' = currentTechSemKey === 'first' ? 'second' : 'first';
+    return getSubjectsConfigForStageGrade(stage, selectedGrade, undefined, otherSem);
+  }, [isTechSchool, stage, selectedGrade, currentTechSemKey, customCols, defaultSubjectsOverrides]);
+
   const getStudentSemesterScore = (student: StudentData, semKey: 'first' | 'second', forAdded: boolean = true) => {
     let assess = student.assessments?.[semKey];
     let written = student.writtenExams?.[semKey];
@@ -1493,9 +1532,13 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
 
     let semTotal = 0;
     let hasValue = false;
-    const targetSubjects = customCols.filter(c => {
+    const useOtherSemConfig = !forAdded && isTechSchool && semKey !== currentTechSemKey && techOtherSemConfig;
+    const sourceCols = useOtherSemConfig ? (techOtherSemConfig.customCols || []) : customCols;
+    const sourceOvrs = useOtherSemConfig ? (techOtherSemConfig.defaultSubjectsOverrides || {}) : defaultSubjectsOverrides;
+
+    const targetSubjects = sourceCols.filter(c => {
       if (isStudentExemptFromSubject(student, c.key)) return false;
-      const override = defaultSubjectsOverrides?.[c.key];
+      const override = sourceOvrs?.[c.key];
       const isAdded = override?.isAddedToTotal !== undefined ? override.isAddedToTotal : (c.isAddedToTotal !== false);
       return forAdded ? isAdded : !isAdded;
     });
@@ -1506,7 +1549,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
       : {};
 
     targetSubjects.forEach(c => {
-      const override = defaultSubjectsOverrides?.[c.key];
+      const override = sourceOvrs?.[c.key];
       const hasWritten = override?.hasWrittenExam !== undefined ? override.hasWrittenExam : (c.hasWrittenExam !== false);
       const boost = mercyBoosts[c.key];
 
@@ -1595,7 +1638,9 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
         const sem1 = getStudentSemesterScore(student, 'first', false);
         const sem2 = getStudentSemesterScore(student, 'second', false);
         if (!sem1.hasValue && !sem2.hasValue) return 0;
-        const combined = (sem1.total + sem2.total) / 2;
+        const combined = isTechSchool
+          ? ((sem1.hasValue && sem2.hasValue) ? (sem1.total + sem2.total) / 2 : (sem2.hasValue ? sem2.total : sem1.total))
+          : (sem1.total + sem2.total) / 2;
         return roundToOneDecimal(combined);
       } else {
         const sem1 = getStudentSemesterScore(student, 'first', false);
@@ -2424,16 +2469,39 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
       return true;
     };
 
-    const activeCustomCols = 'id' in studentOrGrades
-      ? customCols.filter(c => !isStudentExemptFromSubject(studentOrGrades as StudentData, c.key))
-      : customCols;
-    const writtenCols = activeCustomCols.filter(c => c.hasWrittenExam !== false);
-    const hasAnyWrittenCols = writtenCols.length > 0;
+    const isSubjWritten = (c: any, ovrMap?: Record<string, any>) => {
+      const ovr = ovrMap?.[c.key];
+      return (ovr?.hasWrittenExam !== undefined ? ovr.hasWrittenExam : c.hasWrittenExam) !== false;
+    };
 
-    const isAssess1Complete = activeCustomCols.length > 0 && activeCustomCols.every(c => isRecorded(assess1, c.key));
-    const isAssess2Complete = activeCustomCols.length > 0 && activeCustomCols.every(c => isRecorded(assess2, c.key));
-    const isWritten1Complete = !hasAnyWrittenCols || writtenCols.every(c => isRecorded(written1, c.key));
-    const isWritten2Complete = !hasAnyWrittenCols || writtenCols.every(c => isRecorded(written2, c.key));
+    const sem1ColsRaw = isTechSchool
+      ? (currentTechSemKey === 'first' ? customCols : (techOtherSemConfig?.customCols || customCols))
+      : customCols;
+    const sem1OvrsRaw = isTechSchool
+      ? (currentTechSemKey === 'first' ? defaultSubjectsOverrides : (techOtherSemConfig?.defaultSubjectsOverrides || defaultSubjectsOverrides))
+      : defaultSubjectsOverrides;
+    const sem2ColsRaw = isTechSchool
+      ? (currentTechSemKey === 'second' ? customCols : (techOtherSemConfig?.customCols || customCols))
+      : customCols;
+    const sem2OvrsRaw = isTechSchool
+      ? (currentTechSemKey === 'second' ? defaultSubjectsOverrides : (techOtherSemConfig?.defaultSubjectsOverrides || defaultSubjectsOverrides))
+      : defaultSubjectsOverrides;
+
+    const sem1ActiveCols = 'id' in studentOrGrades
+      ? sem1ColsRaw.filter(c => !isStudentExemptFromSubject(studentOrGrades as StudentData, c.key))
+      : sem1ColsRaw;
+    const sem2ActiveCols = 'id' in studentOrGrades
+      ? sem2ColsRaw.filter(c => !isStudentExemptFromSubject(studentOrGrades as StudentData, c.key))
+      : sem2ColsRaw;
+
+    const sem1WrittenCols = sem1ActiveCols.filter(c => isSubjWritten(c, sem1OvrsRaw));
+    const sem2WrittenCols = sem2ActiveCols.filter(c => isSubjWritten(c, sem2OvrsRaw));
+    const hasAnyWrittenCols = sem1WrittenCols.length > 0 || sem2WrittenCols.length > 0;
+
+    const isAssess1Complete = sem1ActiveCols.length > 0 && sem1ActiveCols.every(c => isRecorded(assess1, c.key));
+    const isAssess2Complete = sem2ActiveCols.length > 0 && sem2ActiveCols.every(c => isRecorded(assess2, c.key));
+    const isWritten1Complete = sem1WrittenCols.length === 0 || sem1WrittenCols.every(c => isRecorded(written1, c.key));
+    const isWritten2Complete = sem2WrittenCols.length === 0 || sem2WrittenCols.every(c => isRecorded(written2, c.key));
 
     if (!isAssess1Complete || !isAssess2Complete || !isWritten1Complete || !isWritten2Complete) {
       return { 
@@ -2476,6 +2544,81 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
       (typeof window !== 'undefined' && localStorage.getItem(`${stage}_${selectedGrade}_homeschool_assessments_custom_cols`) !== null)
     );
 
+    if (isTechSchool) {
+      const evalTechSubject = (c: any, ovrMap: Record<string, any>, mode: 'both' | 'first_only' | 'second_only') => {
+        const ovr = ovrMap?.[c.key];
+        const label = ovr?.label || c.label;
+        const isReligion = c.key === 'religion' || (label && label.includes('دين'));
+        const hasWritten = isSubjWritten(c, ovrMap);
+        const maxAssess = ovr?.maxAssessmentsGrade !== undefined ? ovr.maxAssessmentsGrade : (c.maxAssessmentsGrade !== undefined ? c.maxAssessmentsGrade : (c.maxGrade !== undefined ? c.maxGrade : 70));
+        const maxWritten = hasWritten ? (ovr?.maxWrittenGrade !== undefined ? ovr.maxWrittenGrade : (c.maxWrittenGrade !== undefined ? c.maxWrittenGrade : 30)) : 0;
+        const subjectMax = maxAssess + maxWritten;
+        const boost = mercyBoosts[c.key];
+        if (boost) return;
+
+        const a1 = assess1 ? parseVal((assess1 as any)[c.key]) : 0;
+        const a2 = assess2 ? parseVal((assess2 as any)[c.key]) : 0;
+        const w1 = (written1 && hasWritten) ? parseVal((written1 as any)[c.key]) : 0;
+        const w2 = (written2 && hasWritten) ? parseVal((written2 as any)[c.key]) : 0;
+
+        const sem1Total = a1 + w1;
+        const sem2Total = a2 + w2;
+        const finalSubjectScore = mode === 'both' ? (sem1Total + sem2Total) / 2 : (mode === 'first_only' ? sem1Total : sem2Total);
+        const minTotalPass = ovr?.minTotalPassPercentage !== undefined ? ovr.minTotalPassPercentage : (c.minTotalPassPercentage !== undefined ? c.minTotalPassPercentage : (isReligion ? 70 : 50));
+
+        if (hasWritten) {
+          const subjectTotalPercent = subjectMax > 0 ? (finalSubjectScore / subjectMax) * 100 : 0;
+          const passedSubjectTotal = subjectTotalPercent >= minTotalPass;
+          const rawMinWrittenPass = ovr?.minPassPercentage !== undefined ? ovr.minPassPercentage : c.minPassPercentage;
+          const minWrittenPass = (rawMinWrittenPass === undefined || rawMinWrittenPass === 70 || rawMinWrittenPass === 10 || rawMinWrittenPass === 7.2) ? 30 : rawMinWrittenPass;
+          const targetWritten = mode === 'first_only' ? w1 : w2;
+          const writtenPercent = maxWritten > 0 ? (targetWritten / maxWritten) * 100 : 0;
+          const passedWrittenExam = writtenPercent >= minWrittenPass;
+
+          if (!passedSubjectTotal || !passedWrittenExam) {
+            failingSubjectsCount++;
+            if (isReligion) failedReligion = true;
+            secondSessionSubjectNames.push(label);
+            const reasons: string[] = [];
+            if (!passedSubjectTotal) {
+              reasons.push(`المجموع النهائي ${roundToOneDecimal(finalSubjectScore)} من ${subjectMax} بنسبة ${roundToOneDecimal(subjectTotalPercent)} % ( أقل من ${minTotalPass} % )`);
+            }
+            if (!passedWrittenExam) {
+              reasons.push(`امتحان ${mode === 'first_only' ? 'الفصل الأول' : 'الفصل الثاني'} ${targetWritten} من ${maxWritten} بنسبة ${roundToOneDecimal(writtenPercent)} % ( أقل من ${minWrittenPass} % )`);
+            }
+            failingDetails.push(`مادة ${label} : ${reasons.join(' - ')}`);
+          }
+        } else {
+          const finalAssessScore = mode === 'both' ? (a1 + a2) / 2 : (mode === 'first_only' ? a1 : a2);
+          const assessPercent = maxAssess > 0 ? (finalAssessScore / maxAssess) * 100 : 0;
+          if (assessPercent < minTotalPass) {
+            failingSubjectsCount++;
+            if (isReligion) failedReligion = true;
+            secondSessionSubjectNames.push(label);
+            failingDetails.push(applyTechnicalAssessmentTerms(`مادة ${label} : متوسط التقييمات ${roundToOneDecimal(finalAssessScore)} من ${maxAssess} بنسبة ${roundToOneDecimal(assessPercent)} % ( أقل من ${minTotalPass} % )`, educationType, stage));
+          }
+        }
+      };
+
+      const addedCols = sem2ActiveCols.filter(c => isColAddedToTotal(c, sem2OvrsRaw));
+      addedCols.forEach(c => evalTechSubject(c, sem2OvrsRaw, 'both'));
+
+      const sem1NonAdded = sem1ActiveCols.filter(c => !isColAddedToTotal(c, sem1OvrsRaw));
+      const sem2NonAdded = sem2ActiveCols.filter(c => !isColAddedToTotal(c, sem2OvrsRaw));
+      const sem1NonAddedMap = new Map(sem1NonAdded.map(c => [c.key, c]));
+      const sem2NonAddedKeys = new Set(sem2NonAdded.map(c => c.key));
+
+      sem2NonAdded.forEach(c => {
+        const mode = sem1NonAddedMap.has(c.key) ? 'both' : 'second_only';
+        evalTechSubject(c, sem2OvrsRaw, mode);
+      });
+      sem1NonAdded.forEach(c => {
+        if (!sem2NonAddedKeys.has(c.key)) {
+          evalTechSubject(c, sem1OvrsRaw, 'first_only');
+        }
+      });
+    } else {
+    const activeCustomCols = sem2ActiveCols;
     activeCustomCols.forEach(c => {
       const ovr = defaultSubjectsOverrides?.[c.key];
       const isReligion = c.key === 'religion' || (c.label && c.label.includes('دين'));
@@ -2613,6 +2756,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
         }
       }
     });
+    }
 
     const secondSessionSubjectsText = secondSessionSubjectNames.length > 0 ? secondSessionSubjectNames.join(' - ') : '-';
 
@@ -2908,7 +3052,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
               <span>{lang === 'ar' ? applyTechnicalAssessmentTerms('تحرير إجمالى التقييمات لكل مادة دراسية', educationType, stage) : 'Edit Total Assessments per Subject'}</span>
             </div>
 
-            {onNavigateToDetailedAssessments && (
+            {onNavigateToDetailedAssessments && !isTechSchool && (
               <div className="relative p-[2px] rounded-xl overflow-hidden shrink-0 shadow-sm">
                 <div className="absolute inset-[-150%] animate-[spin_10s_linear_infinite] bg-[conic-gradient(from_0deg,#000000_0%,#ffffff_25%,#000000_50%,#ffffff_75%,#000000_100%)] pointer-events-none" />
                 <button
@@ -3080,23 +3224,25 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                         <ActionMenuButton
                           onClick={() => { setIsActionMenuOpen(false); setIsSelectEditFieldModalOpen(true); }}
                           icon={<Edit className="w-4 h-4" />}
-                          text={(t as any).editSubject || 'تعديل إعدادات مادة دراسية'}
+                          text={applyTechnicalAssessmentTerms((t as any).editSubject || 'تعديل إعدادات مادة دراسية', educationType, stage)}
                           bgGradient="bg-[linear-gradient(to_right,#eab308,#f59e0b,#eab308)]"
                         />
 
                         <ActionMenuButton
                           onClick={() => { setIsActionMenuOpen(false); setIsDeleteFieldModalOpen(true); }}
                           icon={<Trash2 className="w-4 h-4" />}
-                          text={(t as any).deleteSubject || 'حذف مادة دراسية'}
+                          text={applyTechnicalAssessmentTerms((t as any).deleteSubject || 'حذف مادة دراسية', educationType, stage)}
                           bgGradient="bg-[linear-gradient(to_right,#f97316,#ef4444,#f97316)]"
                         />
 
-                        <ActionMenuButton
-                          onClick={() => { setIsActionMenuOpen(false); setIsRestoreDefaultsModalOpen(true); }}
-                          icon={<RotateCcw className="w-4 h-4" />}
-                          text="إستعادة المواد الدراسية الافتراضية"
-                          bgGradient="bg-[linear-gradient(to_right,#0891b2,#06b6d4,#0891b2)]"
-                        />
+                        {!isTechSchool && (
+                          <ActionMenuButton
+                            onClick={() => { setIsActionMenuOpen(false); setIsRestoreDefaultsModalOpen(true); }}
+                            icon={<RotateCcw className="w-4 h-4" />}
+                            text="إستعادة المواد الدراسية الافتراضية"
+                            bgGradient="bg-[linear-gradient(to_right,#0891b2,#06b6d4,#0891b2)]"
+                          />
+                        )}
 
 
 
@@ -3133,7 +3279,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                           return (
                             <>
                               {/* التقييمات تفصيلاً في القائمة الجانبية */}
-                              {onNavigateToDetailedAssessments && (
+                              {onNavigateToDetailedAssessments && !isTechSchool && (
                                 <ActionMenuButton
                                   onClick={() => {
                                     if (isOfficialNoStudents) return;
@@ -5177,7 +5323,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
               <div className="absolute inset-[-100%] animate-[spin_10s_linear_infinite] bg-[conic-gradient(from_0deg,#000000_0%,#ffffff_25%,#000000_50%,#ffffff_75%,#000000_100%)] pointer-events-none" />
               <div className="relative bg-[linear-gradient(135deg,#fef3c7,#fef08a,#fef9c3,#fef3c7)] bg-[length:300%_300%] animate-shine rounded-[26px] w-full h-full border border-white/60">
                 <div className="p-8 max-h-[90vh] overflow-y-auto custom-scrollbar">
-                  <motion.h3 animate={{ rotate: [-2, 2, -2] }} transition={{ repeat: Infinity, duration: 4, ease: "easeInOut" }} className="text-2xl text-center font-bold text-amber-950 mb-2 drop-shadow-sm">{(t as any).editSubject}</motion.h3>
+                  <motion.h3 animate={{ rotate: [-2, 2, -2] }} transition={{ repeat: Infinity, duration: 4, ease: "easeInOut" }} className="text-2xl text-center font-bold text-amber-950 mb-2 drop-shadow-sm">{applyTechnicalAssessmentTerms((t as any).editSubject || 'تعديل إعدادات مادة دراسية', educationType, stage)}</motion.h3>
                   <div className="h-1 w-full bg-[linear-gradient(90deg,#d97706,#fde68a,#ffffff,#fde68a,#d97706)] bg-[length:200%_100%] animate-shine shadow-[0_0_8px_rgba(217,119,6,0.6)] rounded-full mb-6" style={{ animationDuration: "5s" }}></div>
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
@@ -5635,7 +5781,15 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                                 isBranched: editFieldIsBranched,
                                 branches: editFieldIsBranched ? editFieldBranches : []
                               } : col);
-                              localStorage.setItem(`${stage}_${selectedGrade}_assessments_custom_cols`, JSON.stringify(updated));
+                              saveCustomColsForStageGrade({
+                                stage,
+                                selectedGrade,
+                                cols: updated,
+                                semester,
+                                educationType,
+                                defaultOverrides: defaultSubjectsOverrides,
+                                title,
+                              });
                               return updated;
                             });
 
@@ -5658,7 +5812,14 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                                     branches: editFieldIsBranched ? editFieldBranches : []
                                   }
                                 };
-                                localStorage.setItem(`${stage}_${selectedGrade}_assessments_default_overrides`, JSON.stringify(nextOvr));
+                                saveDefaultOverridesForStageGrade({
+                                  stage,
+                                  selectedGrade,
+                                  overrides: nextOvr,
+                                  cols: customCols,
+                                  semester,
+                                  educationType,
+                                });
                                 return nextOvr;
                               });
                             }
@@ -5703,7 +5864,15 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                                   isBranched: editFieldIsBranched,
                                   branches: editFieldIsBranched ? editFieldBranches : []
                                 } : col);
-                                localStorage.setItem(`${stage}_${selectedGrade}_assessments_custom_cols`, JSON.stringify(updated));
+                                saveCustomColsForStageGrade({
+                                  stage,
+                                  selectedGrade,
+                                  cols: updated,
+                                  semester,
+                                  educationType,
+                                  defaultOverrides: defaultSubjectsOverrides,
+                                  title,
+                                });
                                 return updated;
                               });
 
@@ -5730,7 +5899,14 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                                       branches: editFieldIsBranched ? editFieldBranches : []
                                     }
                                   };
-                                  localStorage.setItem(`${stage}_${selectedGrade}_assessments_default_overrides`, JSON.stringify(nextOvr));
+                                  saveDefaultOverridesForStageGrade({
+                                    stage,
+                                    selectedGrade,
+                                    overrides: nextOvr,
+                                    cols: customCols,
+                                    semester,
+                                    educationType,
+                                  });
                                   return nextOvr;
                                 });
                               }
@@ -5849,7 +6025,9 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                       <button 
                         onClick={() => {
                           if (fieldToDelete) {
-                            markSubjectDeleted(stage, selectedGrade, fieldToDelete);
+                            const targetCol = customCols.find(c => c.key === fieldToDelete);
+                            const isAdded = targetCol ? isColAddedToTotal(targetCol, defaultSubjectsOverrides) : true;
+                            markSubjectDeleted(stage, selectedGrade, fieldToDelete, semester, isAdded);
                             setCustomCols(prev => prev.filter(c => c.key !== fieldToDelete));
                           }
                           setIsConfirmDeleteModalOpen(false);
@@ -5909,19 +6087,23 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                       <button
                         type="button"
                         onClick={() => {
-                          clearDeletedSubjects(stage, selectedGrade);
-                          try {
-                            localStorage.removeItem(`${stage}_${selectedGrade}_assessments_default_overrides`);
-                          } catch {}
+                          clearDeletedSubjects(stage, selectedGrade, semester);
+                          clearDefaultOverridesForStageGrade({ stage, selectedGrade, semester, educationType });
                           setDefaultSubjectsOverrides({});
                           const restoredDefaults = getDefaultSubjectCols({ stage, selectedGrade, title });
                           const defaultKeys = new Set(restoredDefaults.map(c => c.key));
                           setCustomCols(prev => {
                             const extraCustom = prev.filter(c => !defaultKeys.has(c.key));
                             const nextCols = [...restoredDefaults, ...extraCustom];
-                            try {
-                              localStorage.setItem(`${stage}_${selectedGrade}_assessments_custom_cols`, JSON.stringify(nextCols));
-                            } catch {}
+                            saveCustomColsForStageGrade({
+                              stage,
+                              selectedGrade,
+                              cols: nextCols,
+                              semester,
+                              educationType,
+                              defaultOverrides: {},
+                              title,
+                            });
                             return nextCols;
                           });
                           setIsRestoreDefaultsModalOpen(false);

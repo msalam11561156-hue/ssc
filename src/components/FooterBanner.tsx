@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useLayoutEffect } from 'react';
 import { motion } from 'motion/react';
 import { Share2, Facebook, Star, Menu, X } from 'lucide-react';
 import { Language } from '../types';
@@ -13,6 +13,60 @@ interface FooterBannerProps {
 export const FooterBanner: React.FC<FooterBannerProps> = ({ lang, isFooterEnabled }) => {
   const [isShareOpen, setIsShareOpen] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const updateScrollDuration = () => {
+      const containerEl = containerRef.current;
+      const contentEl = contentRef.current;
+      if (!containerEl || !contentEl) return;
+
+      const bottomContainerW = containerEl.clientWidth;
+      const bottomContentW = contentEl.scrollWidth || contentEl.offsetWidth;
+      const bottomDist = bottomContainerW + bottomContentW;
+      if (bottomDist <= 0) return;
+
+      const topEl = (document.querySelector('.animate-header-marquee') ||
+        document.querySelector('.animate-splash-marquee')) as HTMLElement | null;
+
+      let topSpeedPxPerSec = bottomContainerW >= 768 ? 70 : 46;
+      if (topEl && topEl.parentElement) {
+        const topContainerW = topEl.parentElement.clientWidth;
+        const topContentW = topEl.scrollWidth || topEl.offsetWidth;
+        const computedDur = parseFloat(window.getComputedStyle(topEl).animationDuration);
+        const topDuration =
+          Number.isFinite(computedDur) && computedDur > 0
+            ? computedDur
+            : topEl.classList.contains('animate-splash-marquee')
+            ? 38
+            : 40;
+        const topDist = topContainerW + topContentW;
+        if (topDist > 0) {
+          topSpeedPxPerSec = topDist / topDuration;
+        }
+      }
+
+      const matchedDuration = Math.max(10, bottomDist / topSpeedPxPerSec);
+      containerEl.style.setProperty('--footer-scroll-duration', `${matchedDuration.toFixed(2)}s`);
+    };
+
+    updateScrollDuration();
+    const rafId = requestAnimationFrame(updateScrollDuration);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateScrollDuration) : null;
+    if (ro && containerRef.current) ro.observe(containerRef.current);
+    if (ro && contentRef.current) ro.observe(contentRef.current);
+    window.addEventListener('resize', updateScrollDuration);
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(updateScrollDuration).catch(() => {});
+    }
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      if (ro) ro.disconnect();
+      window.removeEventListener('resize', updateScrollDuration);
+    };
+  }, [lang, isFooterEnabled]);
 
   const tenSpaces = '\u00A0'.repeat(10);
 
@@ -102,7 +156,7 @@ export const FooterBanner: React.FC<FooterBannerProps> = ({ lang, isFooterEnable
     <>
       <div className="w-full px-2 py-1 sm:pb-2 mt-auto bg-transparent flex items-center justify-between gap-1.5 sm:gap-2 relative shrink-0 z-20" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
         {/* Marquee Banner */}
-        <div className="flex-1 min-w-[140px] overflow-hidden [container-type:inline-size] bg-gradient-to-r from-[#1e3a8a] via-[#2563eb] to-[#3b82f6] bg-[length:200%_auto] animate-gradient-x border-[1.5px] border-slate-900 rounded-lg shadow-sm h-11 sm:h-12 md:h-14 flex items-center relative" dir="ltr">
+        <div ref={containerRef} className="flex-1 min-w-[140px] overflow-hidden [container-type:inline-size] bg-gradient-to-r from-[#1e3a8a] via-[#2563eb] to-[#3b82f6] bg-[length:200%_auto] animate-gradient-x border-[1.5px] border-slate-900 rounded-lg shadow-sm h-11 sm:h-12 md:h-14 flex items-center relative" dir="ltr">
           <style>
             {`
               @keyframes scroll-ltr {
@@ -122,7 +176,7 @@ export const FooterBanner: React.FC<FooterBannerProps> = ({ lang, isFooterEnable
                 }
               }
               .animate-scroll-ltr {
-                animation: scroll-ltr 135s linear infinite;
+                animation: scroll-ltr var(--footer-scroll-duration, 165s) linear infinite;
                 display: inline-block;
                 width: max-content;
                 will-change: transform;
@@ -131,7 +185,7 @@ export const FooterBanner: React.FC<FooterBannerProps> = ({ lang, isFooterEnable
                 transform: translate3d(0, 0, 0);
               }
               .animate-scroll-rtl {
-                animation: scroll-rtl 55s linear infinite;
+                animation: scroll-rtl var(--footer-scroll-duration, 40s) linear infinite;
                 display: inline-block;
                 width: max-content;
                 will-change: transform;
@@ -226,7 +280,7 @@ export const FooterBanner: React.FC<FooterBannerProps> = ({ lang, isFooterEnable
               }
             `}
           </style>
-          <div className={`${scrollAnimation} whitespace-nowrap text-white font-bold text-xs sm:text-sm md:text-base px-3 sm:px-4`}>
+          <div ref={contentRef} className={`${scrollAnimation} whitespace-nowrap text-white font-bold text-xs sm:text-sm md:text-base px-3 sm:px-4`}>
             {bannerText}
           </div>
         </div>

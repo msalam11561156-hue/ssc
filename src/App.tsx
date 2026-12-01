@@ -2428,6 +2428,9 @@ export default function App() {
                         if ((schoolData.stage === 'middle' || schoolData.stage === 'secondary') && schoolData.systemType === 'homeschool' && (targetStep === 5 || targetStep === 6 || targetStep === 9)) {
                           return;
                         }
+                        if (isTechnicalEducation && targetStep === 9) {
+                          return;
+                        }
                         if (targetSem) {
                           setSchoolData(prev => ({ ...prev, semester: targetSem }));
                         }
@@ -2469,7 +2472,7 @@ export default function App() {
                       lang={lang}
                       onBack={() => navigateStep(step5PrevStep)}
                       onSelectAssessments={() => navigateStep(6)}
-                      onSelectDetailedAssessments={() => {
+                      onSelectDetailedAssessments={isTechnicalEducation ? undefined : () => {
                         const subjToOpen = currentDetailedSubject || (() => {
                           try {
                             return localStorage.getItem(`detailed_assessments_last_subject_${schoolData.stage}_${gradeWithDivision}`) ||
@@ -2517,6 +2520,7 @@ export default function App() {
                         navigateStep(4);
                       }}
                       onNavigateToSection={(targetStep, targetSem) => {
+                        if (isTechnicalEducation && targetStep === 9) return;
                         setSchoolData(prev => ({ ...prev, semester: targetSem }));
                         navigateStep(targetStep);
                       }}
@@ -2529,7 +2533,7 @@ export default function App() {
                       onSwitchSemester={(newSem) => {
                         setSchoolData(prev => ({ ...prev, semester: newSem }));
                       }}
-                      onNavigateToDetailedAssessments={schoolData.stage === 'kindergarten' ? undefined : (targetSubject?: string) => {
+                      onNavigateToDetailedAssessments={(schoolData.stage === 'kindergarten' || isTechnicalEducation) ? undefined : (targetSubject?: string) => {
                         const resolvedSubj = targetSubject || currentDetailedSubject || (() => {
                           try {
                             return localStorage.getItem(`detailed_assessments_last_subject_${schoolData.stage}_${gradeWithDivision}`) ||
@@ -2581,6 +2585,9 @@ export default function App() {
                       }}
                       onNavigateToSection={(targetStep, targetSem) => {
                         if ((schoolData.stage === 'middle' || schoolData.stage === 'secondary') && schoolData.systemType === 'homeschool' && (targetStep === 5 || targetStep === 6 || targetStep === 9)) {
+                          return;
+                        }
+                        if (isTechnicalEducation && targetStep === 9) {
                           return;
                         }
                         setSchoolData(prev => ({ ...prev, semester: targetSem }));

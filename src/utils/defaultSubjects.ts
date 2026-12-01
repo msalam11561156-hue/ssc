@@ -1,5 +1,12 @@
 import { getSubjectsConfigForStageGrade } from './exportPdf';
 import { isTechnicalEducationSchool } from '../i18n';
+import {
+  ensureTechDefaultSubjectsCleared,
+  ensureTechNonTotalMigrated,
+  getTechNonTotalColsKey,
+  getTechNonTotalOverridesKey,
+  resolveTechSemKey,
+} from './deletedSubjects';
 
 export interface SubjectColConfig {
   key: string;
@@ -83,38 +90,12 @@ export function getDefaultSubjectCols(params: {
       (selectedGrade.toLowerCase().includes('2nd') && selectedGrade.includes('literary')));
 
   const isTechnicalStage = isTechnicalEducationSchool(undefined, stage);
-  const isTechGrade1 = isTechnicalStage && (
-    selectedGrade === 'الصف الأول' ||
-    selectedGrade === 'الصف الاول' ||
-    selectedGrade?.includes('الأول') ||
-    selectedGrade?.includes('الاول')
-  );
 
   const isMax40 = stage === 'primary';
   let defaultSubjects: SubjectColConfig[] = [];
 
   if (isTechnicalStage) {
-    if (isTechGrade1) {
-      defaultSubjects = [
-        { key: 'arabic', label: 'اللغة العربية', isAddedToTotal: true, maxGrade: 100, maxAssessmentsGrade: 70, maxWrittenGrade: 30, hasWrittenExam: true, minPassPercentage: 25, minTotalPassPercentage: 50, learningOutcomesType: 'grades' },
-        { key: 'english', label: 'اللغة الإنجليزية', isAddedToTotal: true, maxGrade: 100, maxAssessmentsGrade: 70, maxWrittenGrade: 30, hasWrittenExam: true, minPassPercentage: 25, minTotalPassPercentage: 50, learningOutcomesType: 'grades' },
-        { key: 'technical_math', label: 'الرياضيات الفنية', isAddedToTotal: true, maxGrade: 100, maxAssessmentsGrade: 70, maxWrittenGrade: 30, hasWrittenExam: true, minPassPercentage: 25, minTotalPassPercentage: 50, learningOutcomesType: 'grades' },
-        { key: 'technical_science', label: 'العلوم الأساسية', isAddedToTotal: true, maxGrade: 100, maxAssessmentsGrade: 70, maxWrittenGrade: 30, hasWrittenExam: true, minPassPercentage: 25, minTotalPassPercentage: 50, learningOutcomesType: 'grades' },
-        { key: 'tech_grade1_competency', label: 'جدارات المقرر المهنى التخصصى (الصف الأول)', isAddedToTotal: true, maxGrade: 100, maxAssessmentsGrade: 70, maxWrittenGrade: 30, hasWrittenExam: true, minPassPercentage: 25, minTotalPassPercentage: 50, learningOutcomesType: 'grades' },
-        { key: 'religion', label: 'التربية الدينية', isAddedToTotal: false, maxGrade: 100, maxAssessmentsGrade: 70, maxWrittenGrade: 30, hasWrittenExam: true, minPassPercentage: 25, minTotalPassPercentage: 70, learningOutcomesType: 'grades' },
-        { key: 'computer', label: 'الحاسب الآلي وتطبيقاته', isAddedToTotal: false, maxGrade: 100, maxAssessmentsGrade: 100, hasWrittenExam: false, minPassPercentage: 50, minTotalPassPercentage: 50, learningOutcomesType: 'grades' },
-      ];
-    } else {
-      defaultSubjects = [
-        { key: 'arabic', label: 'اللغة العربية', isAddedToTotal: true, maxGrade: 100, maxAssessmentsGrade: 70, maxWrittenGrade: 30, hasWrittenExam: true, minPassPercentage: 25, minTotalPassPercentage: 50, learningOutcomesType: 'grades' },
-        { key: 'english', label: 'اللغة الإنجليزية', isAddedToTotal: true, maxGrade: 100, maxAssessmentsGrade: 70, maxWrittenGrade: 30, hasWrittenExam: true, minPassPercentage: 25, minTotalPassPercentage: 50, learningOutcomesType: 'grades' },
-        { key: 'applied_math', label: 'الرياضيات التطبيقية الفنية', isAddedToTotal: true, maxGrade: 100, maxAssessmentsGrade: 70, maxWrittenGrade: 30, hasWrittenExam: true, minPassPercentage: 25, minTotalPassPercentage: 50, learningOutcomesType: 'grades' },
-        { key: 'advanced_tech', label: 'التكنولوجيا التخصصية المتقدمة', isAddedToTotal: true, maxGrade: 100, maxAssessmentsGrade: 70, maxWrittenGrade: 30, hasWrittenExam: true, minPassPercentage: 25, minTotalPassPercentage: 50, learningOutcomesType: 'grades' },
-        { key: 'tech_grade2_competency', label: 'جدارات المقرر المهنى التطبيقى (الصف الثاني)', isAddedToTotal: true, maxGrade: 100, maxAssessmentsGrade: 70, maxWrittenGrade: 30, hasWrittenExam: true, minPassPercentage: 25, minTotalPassPercentage: 50, learningOutcomesType: 'grades' },
-        { key: 'religion', label: 'التربية الدينية', isAddedToTotal: false, maxGrade: 100, maxAssessmentsGrade: 70, maxWrittenGrade: 30, hasWrittenExam: true, minPassPercentage: 25, minTotalPassPercentage: 70, learningOutcomesType: 'grades' },
-        { key: 'practical_training', label: 'التدريب المهنى والعملى', isAddedToTotal: false, maxGrade: 100, maxAssessmentsGrade: 100, hasWrittenExam: false, minPassPercentage: 50, minTotalPassPercentage: 50, learningOutcomesType: 'grades' },
-      ];
-    }
+    defaultSubjects = [];
   } else if (isKindergarten) {
     defaultSubjects = [
       { key: 'arabic', label: 'اللغة العربية', isAddedToTotal: true, maxGrade: 100, maxAssessmentsGrade: 100, hasWrittenExam: false, minPassPercentage: 50 },
@@ -274,7 +255,7 @@ export function getDefaultSubjectCols(params: {
             : 50,
       };
     }
-    if (stage === 'secondary') {
+    if (stage === 'secondary' || isTechnicalStage) {
       return {
         ...sub,
         minTotalPassPercentage:
@@ -305,4 +286,169 @@ export function getDefaultSubjectCols(params: {
         sub.key === 'religion' || (sub.label && sub.label.includes('دين')) ? 70 : 50,
     };
   });
+}
+
+export function isColAddedToTotal(col: any, defaultOverrides?: Record<string, any>): boolean {
+  if (!col) return true;
+  const ovr = defaultOverrides?.[col.key];
+  return ovr?.isAddedToTotal !== undefined ? ovr.isAddedToTotal : col.isAddedToTotal !== false;
+}
+
+export function saveCustomColsForStageGrade(params: {
+  stage: string;
+  selectedGrade: string;
+  cols: any[];
+  semester?: string;
+  isHomeschool?: boolean;
+  educationType?: string;
+  defaultOverrides?: Record<string, any>;
+  systemType?: string;
+  title?: string;
+}): void {
+  if (typeof window === 'undefined' || !params.stage || !params.selectedGrade) return;
+  const { stage, selectedGrade, cols, semester, isHomeschool, educationType, defaultOverrides, systemType, title } = params;
+  const isTech = isTechnicalEducationSchool(educationType, stage);
+
+  if (!isTech) {
+    try {
+      const isMidOrSec = stage === 'middle' || stage === 'prep' || stage === 'secondary';
+      if (isHomeschool && isMidOrSec && localStorage.getItem(`${stage}_${selectedGrade}_homeschool_assessments_custom_cols`) !== null) {
+        localStorage.setItem(`${stage}_${selectedGrade}_homeschool_assessments_custom_cols`, JSON.stringify(cols));
+      }
+      localStorage.setItem(`${stage}_${selectedGrade}_assessments_custom_cols`, JSON.stringify(cols));
+    } catch {}
+    return;
+  }
+
+  try {
+    const defaultNonAdded = getDefaultSubjectCols({ stage, selectedGrade, systemType, title }).filter(
+      (d) => d.isAddedToTotal === false
+    );
+    ensureTechNonTotalMigrated(stage, selectedGrade, defaultNonAdded);
+
+    const semKey = resolveTechSemKey(semester);
+    const otherSemKey: 'first' | 'second' = semKey === 'first' ? 'second' : 'first';
+
+    const addedCols = cols.filter((c) => isColAddedToTotal(c, defaultOverrides));
+    const nonAddedCols = cols.filter((c) => !isColAddedToTotal(c, defaultOverrides));
+
+    localStorage.setItem(`${stage}_${selectedGrade}_assessments_custom_cols`, JSON.stringify(addedCols));
+    localStorage.setItem(getTechNonTotalColsKey(stage, selectedGrade, semKey), JSON.stringify(nonAddedCols));
+
+    // Ensure the opposite semester also keeps its own non-total storage initialized so it won't lose defaults
+    const otherKey = getTechNonTotalColsKey(stage, selectedGrade, otherSemKey);
+    if (localStorage.getItem(otherKey) === null) {
+      ensureTechNonTotalMigrated(stage, selectedGrade, defaultNonAdded);
+    }
+  } catch {}
+}
+
+export function loadDefaultOverridesForStageGrade(params: {
+  stage: string;
+  selectedGrade: string;
+  semester?: string;
+  educationType?: string;
+}): Record<string, any> {
+  if (typeof window === 'undefined' || !params.stage || !params.selectedGrade) return {};
+  const { stage, selectedGrade, semester, educationType } = params;
+  let shared: Record<string, any> = {};
+  try {
+    const raw = localStorage.getItem(`${stage}_${selectedGrade}_assessments_default_overrides`);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        shared = parsed;
+      }
+    }
+  } catch {}
+
+  if (!isTechnicalEducationSchool(educationType, stage)) {
+    return shared;
+  }
+
+  ensureTechDefaultSubjectsCleared(stage, selectedGrade);
+  shared = {};
+  try {
+    const raw = localStorage.getItem(`${stage}_${selectedGrade}_assessments_default_overrides`);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        shared = parsed;
+      }
+    }
+  } catch {}
+
+  const semKey = resolveTechSemKey(semester);
+  let semOverrides: Record<string, any> = {};
+  try {
+    const rawSem = localStorage.getItem(getTechNonTotalOverridesKey(stage, selectedGrade, semKey));
+    if (rawSem) {
+      const parsed = JSON.parse(rawSem);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        semOverrides = parsed;
+      }
+    }
+  } catch {}
+
+  return { ...shared, ...semOverrides };
+}
+
+export function saveDefaultOverridesForStageGrade(params: {
+  stage: string;
+  selectedGrade: string;
+  overrides: Record<string, any>;
+  cols?: any[];
+  semester?: string;
+  educationType?: string;
+}): void {
+  if (typeof window === 'undefined' || !params.stage || !params.selectedGrade) return;
+  const { stage, selectedGrade, overrides, cols = [], semester, educationType } = params;
+  if (!isTechnicalEducationSchool(educationType, stage)) {
+    try {
+      localStorage.setItem(`${stage}_${selectedGrade}_assessments_default_overrides`, JSON.stringify(overrides));
+    } catch {}
+    return;
+  }
+
+  const semKey = resolveTechSemKey(semester);
+  const nonAddedKeySet = new Set(
+    cols
+      .filter((c) => {
+        const ovr = overrides?.[c.key];
+        return ovr?.isAddedToTotal !== undefined ? !ovr.isAddedToTotal : c.isAddedToTotal === false;
+      })
+      .map((c) => c.key)
+  );
+
+  const sharedOverrides: Record<string, any> = {};
+  const semOverrides: Record<string, any> = {};
+  Object.entries(overrides || {}).forEach(([k, v]) => {
+    if (nonAddedKeySet.has(k)) {
+      semOverrides[k] = v;
+    } else {
+      sharedOverrides[k] = v;
+    }
+  });
+
+  try {
+    localStorage.setItem(`${stage}_${selectedGrade}_assessments_default_overrides`, JSON.stringify(sharedOverrides));
+    localStorage.setItem(getTechNonTotalOverridesKey(stage, selectedGrade, semKey), JSON.stringify(semOverrides));
+  } catch {}
+}
+
+export function clearDefaultOverridesForStageGrade(params: {
+  stage: string;
+  selectedGrade: string;
+  semester?: string;
+  educationType?: string;
+}): void {
+  if (typeof window === 'undefined' || !params.stage || !params.selectedGrade) return;
+  const { stage, selectedGrade, semester, educationType } = params;
+  try {
+    localStorage.removeItem(`${stage}_${selectedGrade}_assessments_default_overrides`);
+    if (isTechnicalEducationSchool(educationType, stage)) {
+      const semKey = resolveTechSemKey(semester);
+      localStorage.removeItem(getTechNonTotalOverridesKey(stage, selectedGrade, semKey));
+    }
+  } catch {}
 }

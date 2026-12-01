@@ -469,7 +469,8 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
       const { customCols: subjCols, defaultSubjectsOverrides: subjOvr } = getSubjectsConfigForStageGrade(
         stage,
         selectedGrade,
-        isHomeschoolResolved
+        isHomeschoolResolved,
+        semester
       );
       if (Array.isArray(subjCols) && subjCols.length > 0) {
         const list = subjCols.map((sc: any) => subjOvr?.[sc.key]?.label || sc.label).filter(Boolean);
@@ -489,7 +490,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
       'تكنولوجيا المعلومات والاتصالات',
       'التربية الفنية'
     ];
-  }, [stage, selectedGrade, title]);
+  }, [stage, selectedGrade, title, semester]);
 
   const [schedDay, setSchedDay] = useState<string>('السبت');
   const [schedDate, setSchedDate] = useState<string>('');
@@ -2752,8 +2753,8 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
               isInternational={isInternational}
               educationType={educationType}
               className="shrink-0"
-              customCols={getSubjectsConfigForStageGrade(stage, selectedGrade).customCols}
-              defaultSubjectsOverrides={getSubjectsConfigForStageGrade(stage, selectedGrade).defaultSubjectsOverrides}
+              customCols={getSubjectsConfigForStageGrade(stage, selectedGrade, undefined, semester).customCols}
+              defaultSubjectsOverrides={getSubjectsConfigForStageGrade(stage, selectedGrade, undefined, semester).defaultSubjectsOverrides}
               stage={stage}
               selectedGrade={selectedGrade}
             />
@@ -3411,7 +3412,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                             (typeof window !== 'undefined' && localStorage.getItem('current_system_type') === 'homeschool')
                           );
                           const isMiddleHomeschool = ((stage === 'middle' || stage === 'prep') || Boolean(title && title.includes('المرحلة الإعدادية'))) && isHomeschoolResolved;
-                          const { customCols: subjCols, defaultSubjectsOverrides: subjOvr } = getSubjectsConfigForStageGrade(stage, selectedGrade, isHomeschoolResolved);
+                          const { customCols: subjCols, defaultSubjectsOverrides: subjOvr } = getSubjectsConfigForStageGrade(stage, selectedGrade, isHomeschoolResolved, semester);
                           const filteredCols = isMiddleHomeschool
                             ? subjCols.filter((sc: any) => {
                                 const override = subjOvr?.[sc.key];
@@ -7351,8 +7352,8 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
         availableClasses={availableClasses}
         numberLang={numberLang}
         lang={lang}
-        customCols={getSubjectsConfigForStageGrade(stage, selectedGrade).customCols}
-        defaultSubjectsOverrides={getSubjectsConfigForStageGrade(stage, selectedGrade).defaultSubjectsOverrides}
+        customCols={getSubjectsConfigForStageGrade(stage, selectedGrade, undefined, semester).customCols}
+        defaultSubjectsOverrides={getSubjectsConfigForStageGrade(stage, selectedGrade, undefined, semester).defaultSubjectsOverrides}
       />
     </div>
   );
