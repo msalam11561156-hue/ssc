@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
-import { Download, X, Monitor, CheckCircle2, HelpCircle } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { Language } from '../types';
 import { useIsMobilePhone } from '../utils/deviceHelper';
 
@@ -10,7 +10,7 @@ interface PWAInstallButtonProps {
 }
 
 export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ lang = 'ar', className = '' }) => {
-  const { isInstalled, install, isIOS } = usePWAInstall();
+  const { isInstalled, install } = usePWAInstall();
   const isMobile = useIsMobilePhone();
   const [showModal, setShowModal] = useState(false);
 
@@ -27,11 +27,8 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ lang = 'ar',
   const buttonText = lang === 'ar' ? 'تثبيت التطبيق' : 'Install App';
 
   const handleClick = async () => {
-    const success = await install();
-    if (!success) {
-      // If browser deferredPrompt wasn't ready, show helpful installation guide modal
-      setShowModal(true);
-    }
+    install();
+    setShowModal(true);
   };
 
   return (
@@ -46,58 +43,33 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ lang = 'ar',
         <span className="whitespace-nowrap">{buttonText}</span>
       </button>
 
-      {/* Installation Guide Modal */}
+      {/* Installation Guide Modal with quick dynamic entrance animation */}
       {showModal && (
-        <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md" dir="rtl">
-          <div className="relative w-full max-w-lg bg-slate-900 border-2 border-amber-400/60 rounded-3xl shadow-2xl p-6 text-white flex flex-col items-center">
-            <button
-              onClick={() => setShowModal(false)}
-              className="absolute top-4 left-4 p-2 rounded-full bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700 transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            <div className="w-14 h-14 rounded-2xl bg-amber-500/20 border border-amber-400/40 text-amber-400 flex items-center justify-center mb-4 shadow-lg shadow-amber-500/10">
-              <Monitor className="w-7 h-7" />
-            </div>
-
-            <h3 className="text-xl font-black text-amber-300 mb-2 text-center">
-              تثبيت تطبيق SMART CONTROL 0.1 على جهازك
-            </h3>
-
-            <p className="text-sm text-slate-300 text-center mb-6 leading-relaxed font-medium">
-              لكي تعمل المنظومة بكفاءة كاملة وسرعة فائقة بدون إنترنت، يمكنك تثبيت التطبيق على جهاز الكمبيوتر أو اللابتوب باتباع إحدى الطرق التالية :
-            </p>
-
-            <div className="w-full flex flex-col gap-3 text-right">
-              <div className="p-3.5 rounded-2xl bg-slate-800/80 border border-slate-700 flex items-start gap-3">
-                <div className="w-7 h-7 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center shrink-0 font-black text-sm mt-0.5">
-                  1
-                </div>
-                <div>
-                  <h4 className="text-sm font-bold text-cyan-300 mb-1">من شريط عنوان المتصفح ( Chrome - Edge )</h4>
-                  <p className="text-xs text-slate-300 leading-normal">
-                    انظر أعلى المتصفح في أقصى يمين أو يسار شريط العنوان ستجد أيقونة تثبيت <span className="text-amber-300 font-bold">- شاشة صغيرة عليها سهم -</span> اضغط عليها ثم اضغط <span className="text-emerald-400 font-bold">تثبيت</span>
-                  </p>
-                </div>
-              </div>
-
-              <div className="p-3.5 rounded-2xl bg-slate-800/80 border border-slate-700 flex items-start gap-3">
-                <div className="w-7 h-7 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0 font-black text-sm mt-0.5">
-                  2
-                </div>
-                <div>
-                  <h4 className="text-sm font-bold text-amber-300 mb-1">من قائمة إعدادات المتصفح ( ⋮ )</h4>
-                  <p className="text-xs text-slate-300 leading-normal">
-                    اضغط على زر القائمة الثلاثية <span className="text-amber-300 font-bold">( ⋮ )</span> في أعلى يمين المتصفح ثم اختر <span className="text-cyan-300 font-bold">تثبيت SMART CONTROL 0.1</span> أو <span className="text-cyan-300 font-bold">حفظ ومشاركة</span> &gt; <span className="text-cyan-300 font-bold">تثبيت التطبيق</span> .
-                  </p>
-                </div>
+        <div className="fixed inset-0 z-[99999] flex items-center justify-center p-3 sm:p-5 bg-slate-950/85 backdrop-blur-md overflow-hidden animate-in fade-in duration-200" dir="rtl">
+          <div className="relative w-[95vw] md:w-[80vw] lg:w-[70vw] max-w-4xl bg-slate-900 border-2 border-amber-400/80 rounded-3xl shadow-2xl p-4 sm:p-5 text-white flex flex-col items-center max-h-[95vh] animate-in zoom-in-75 duration-300 ease-out">
+            
+            {/* Image display area fitting screen without scrollbars, balanced spacing */}
+            <div className="w-full flex justify-center mb-3 mt-1 shrink-0">
+              <div className="border-3 border-amber-400/90 rounded-2xl overflow-hidden shadow-xl shadow-amber-500/20 bg-slate-950 w-full flex items-center justify-center">
+                <img
+                  src="/assets/aistudio/464646__1__e699e53f.jfif"
+                  alt="كيفية تثبيت التطبيق"
+                  className="max-h-[46vh] sm:max-h-[54vh] w-full object-fill block"
+                />
               </div>
             </div>
 
+            {/* Step 3 text updated with SMART CONTROL */}
+            <div className="w-full bg-slate-800/90 border border-amber-400/50 rounded-xl py-2 px-3 mb-3 text-center shrink-0 shadow-md">
+              <p className="text-xs sm:text-sm font-bold text-amber-300 leading-relaxed">
+                3 - بعد التثبيت استعرض أيقونة التطبيق على سطح المكتب ( SMART CONTROL ) للفتح السريع والعمل بدون إنترنت بكفاءة كاملة.
+              </p>
+            </div>
+
+            {/* OK button with height increased by 50% */}
             <button
               onClick={() => setShowModal(false)}
-              className="mt-6 w-full py-3 px-6 rounded-xl bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 hover:from-amber-400 hover:to-yellow-300 text-slate-950 font-black text-sm shadow-lg shadow-amber-500/20 transition-all cursor-pointer"
+              className="w-full max-w-xs py-3 sm:py-3.5 px-6 rounded-xl bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 hover:from-amber-400 hover:to-yellow-300 text-slate-950 font-black text-sm sm:text-base shadow-lg shadow-amber-500/30 transition-all cursor-pointer shrink-0 active:scale-95"
             >
               حسنا
             </button>
