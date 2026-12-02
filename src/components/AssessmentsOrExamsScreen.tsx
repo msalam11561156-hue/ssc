@@ -41,12 +41,13 @@ export const AssessmentsOrExamsScreen: React.FC<AssessmentsOrExamsScreenProps> =
   const isPrimary = stage === 'primary';
   const isMiddle = stage === 'middle' || stage === 'prep';
   const isSecondary = stage === 'secondary';
+  const isTechnical = educationType === 'technical' || Boolean(stage && stage.includes('technical'));
 
   const isNoStudents = Boolean(isOfficial && !hasStudents);
 
   const handleAssessmentsClick = () => {
     if (isNoStudents) return;
-    if (isKg) {
+    if (isKg || isTechnical) {
       onSelectAssessments();
     } else {
       setViewMode('assessments_sub');
@@ -54,7 +55,7 @@ export const AssessmentsOrExamsScreen: React.FC<AssessmentsOrExamsScreenProps> =
   };
 
   const handleDetailedClick = () => {
-    if (isNoStudents) return;
+    if (isNoStudents || isTechnical) return;
     if ((isPrimary || isMiddle || isSecondary) && onSelectDetailedAssessments) {
       onSelectDetailedAssessments();
     } else {
@@ -191,19 +192,21 @@ export const AssessmentsOrExamsScreen: React.FC<AssessmentsOrExamsScreenProps> =
                   </button>
                   
                   {/* زر التقييمات - تفصيلا */}
-                  <button
-                    type="button"
-                    disabled={isNoStudents}
-                    onClick={handleDetailedClick}
-                    className={`w-full flex items-center justify-center gap-3 ${
-                      isNoStudents 
-                        ? 'bg-slate-300 border-slate-400 text-slate-500 cursor-not-allowed opacity-60 shadow-none' 
-                        : 'bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-700 hover:from-blue-700 hover:to-indigo-800 text-white active:scale-[0.98] shadow-lg'
-                    } font-bold py-6 px-4 rounded-xl transition-all border-[1.5px] border-slate-900 text-lg md:text-xl`}
-                  >
-                    <Layers className="w-6 h-6" />
-                    <span className="inline-block transform -translate-y-0.5">{applyTechnicalAssessmentTerms('التقييمات - تفصيلا', educationType, stage)}</span>
-                  </button>
+                  {!isTechnical && (
+                    <button
+                      type="button"
+                      disabled={isNoStudents}
+                      onClick={handleDetailedClick}
+                      className={`w-full flex items-center justify-center gap-3 ${
+                        isNoStudents 
+                          ? 'bg-slate-300 border-slate-400 text-slate-500 cursor-not-allowed opacity-60 shadow-none' 
+                          : 'bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-700 hover:from-blue-700 hover:to-indigo-800 text-white active:scale-[0.98] shadow-lg'
+                      } font-bold py-6 px-4 rounded-xl transition-all border-[1.5px] border-slate-900 text-lg md:text-xl`}
+                    >
+                      <Layers className="w-6 h-6" />
+                      <span className="inline-block transform -translate-y-0.5">{applyTechnicalAssessmentTerms('التقييمات - تفصيلا', educationType, stage)}</span>
+                    </button>
+                  )}
                 </div>
 
                 <div className="pt-10 flex flex-col items-center gap-4 w-full">
@@ -233,7 +236,7 @@ export const AssessmentsOrExamsScreen: React.FC<AssessmentsOrExamsScreenProps> =
 
       {/* Modal نافذة إشعار شاشة التقييمات تفصيلاً */}
       <AnimatePresence>
-        {showDetailedModal && (
+        {!isTechnical && showDetailedModal && (
           <motion.div
             {...FAST_BACKDROP_FADE}
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"

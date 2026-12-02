@@ -327,6 +327,10 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
     if (stage === 'middle' || stage === 'prep') return 'الإعدادية';
     if (stage === 'secondary') return 'الثانوية';
     if (stage === 'kindergarten') return 'رياض الأطفال';
+    if (stage === 'commercial_technical') return 'التعليم الفنى التجارى';
+    if (stage === 'industrial_technical') return 'التعليم الفنى الصناعى';
+    if (stage === 'agricultural_technical') return 'التعليم الفنى الزراعى';
+    if (stage === 'hotel_technical') return 'التعليم الفنى الفندقى';
     return stage || '';
   })();
 
@@ -3232,7 +3236,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                             setIsSubjectPrintMenuOpen(true);
                           }}
                           icon={<Printer className="w-4 h-4" />}
-                          text="تقارير مادة دراسية"
+                          text={applyTechnicalAssessmentTerms('تقارير مادة دراسية', educationType, stage)}
                           bgGradient="bg-[linear-gradient(to_right,#2563eb,#7c3aed,#2563eb)]"
                         />
                         {!isKindergarten && (
@@ -3263,7 +3267,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                             <ActionMenuButton
                               onClick={() => handlePrintOption('control_sheet_actual_and_percentage')}
                               icon={<Printer className="w-4 h-4" />}
-                              text="شيت كنترول الفصل الدراسي الثانى - بالدرجة الفعلية والنسبة المئوية والتقدير للطالب لكل مادة دراسية"
+                              text={applyTechnicalAssessmentTerms('شيت كنترول الفصل الدراسي الثانى - بالدرجة الفعلية والنسبة المئوية والتقدير للطالب لكل مادة دراسية', educationType, stage)}
                               bgGradient="bg-[linear-gradient(to_right,#0284c7,#2563eb,#0284c7)]"
                             />
                           </>
@@ -5927,7 +5931,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                   >
                     <Calendar className="w-6 h-6 text-yellow-300 shrink-0 drop-shadow" strokeWidth={2.5} />
                     <h3 className="text-base sm:text-lg md:text-xl font-black text-white drop-shadow tracking-wide">
-                      جدول امتحانات {stageDisplayName.startsWith('المرحلة') ? stageDisplayName : 'المرحلة ' + stageDisplayName} - {selectedGrade || ''} - {semester === 'first' ? 'الفصل الدراسي الأول' : 'الفصل الدراسي الثاني'} - 2026 - 2027
+                      جدول امتحانات {stageDisplayName.startsWith('المرحلة') || stageDisplayName.startsWith('التعليم الفنى') || stageDisplayName.startsWith('رياض') ? stageDisplayName : 'المرحلة ' + stageDisplayName} - {selectedGrade || ''} - {semester === 'first' ? 'الفصل الدراسي الأول' : 'الفصل الدراسي الثاني'} - 2026 - 2027
                     </h3>
                   </motion.div>
                 </div>
@@ -5939,7 +5943,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                     <div className="flex items-center gap-2 border-b border-slate-900/20 pb-2">
                       <span className="w-2.5 h-2.5 rounded-full bg-teal-600"></span>
                       <span className="font-black text-sm text-slate-900">
-                        {editingScheduleItemId ? 'تعديل مادة في جدول الامتحان :' : 'إضافة مادة إلى جدول الامتحان :'}
+                        {applyTechnicalAssessmentTerms(editingScheduleItemId ? 'تعديل مادة في جدول الامتحان :' : 'إضافة مادة إلى جدول الامتحان :', educationType, stage)}
                       </span>
                     </div>
 
@@ -6046,7 +6050,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                       <div className="flex flex-col gap-1.5 text-right">
                         <label className={`font-black text-xs sm:text-sm flex items-center gap-1.5 ${editingScheduleItemId ? 'text-amber-950' : 'text-slate-900'}`}>
                           <span className={`w-1.5 h-1.5 rounded-full ${editingScheduleItemId ? 'bg-amber-600 animate-pulse' : 'bg-blue-600'}`} />
-                          المادة الدراسية :
+                          {applyTechnicalAssessmentTerms('المادة الدراسية :', educationType, stage)}
                         </label>
                         <select
                           value={schedSubject}
@@ -6104,7 +6108,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                       <div className="flex items-center gap-2 overflow-hidden">
                         <Calendar className="w-4 h-4 text-emerald-700 shrink-0" />
                         <span className="font-bold text-xs sm:text-sm text-slate-900 whitespace-nowrap truncate">
-                          جدول امتحانات المرحلة {stageDisplayName} - {selectedGrade || ''} - {semester === 'first' ? 'الفصل الدراسي الأول' : 'الفصل الدراسي الثاني'} - 2026 - 2027
+                          جدول امتحانات {stageDisplayName.startsWith('المرحلة') || stageDisplayName.startsWith('التعليم الفنى') || stageDisplayName.startsWith('رياض') ? stageDisplayName : 'المرحلة ' + stageDisplayName} - {selectedGrade || ''} - {semester === 'first' ? 'الفصل الدراسي الأول' : 'الفصل الدراسي الثاني'} - 2026 - 2027
                         </span>
                       </div>
                       {examSchedule.length > 0 && (
@@ -6129,7 +6133,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                           <Calendar className="w-7 h-7" />
                         </div>
                         <p className="font-black text-slate-700 text-sm">
-                          لم يتم إضافة أي مواد إلى جدول الامتحان بعد
+                          {applyTechnicalAssessmentTerms('لم يتم إضافة أي مواد إلى جدول الامتحان بعد', educationType, stage)}
                         </p>
                       </div>
                     ) : (
@@ -6143,7 +6147,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                               <th className="py-2.5 px-3 border-l-2 border-slate-900">الفترة</th>
                               <th className="py-2.5 px-3 border-l-2 border-slate-900">من</th>
                               <th className="py-2.5 px-3 border-l-2 border-slate-900">إلى</th>
-                              <th className="py-2.5 px-3 border-l-2 border-slate-900">المادة الدراسية</th>
+                              <th className="py-2.5 px-3 border-l-2 border-slate-900">{applyTechnicalAssessmentTerms('المادة الدراسية', educationType, stage)}</th>
                               <th className="py-2.5 px-3 border-l-2 border-slate-900 w-16">تعديل</th>
                               <th className="py-2.5 px-3 w-16">حذف</th>
                             </tr>

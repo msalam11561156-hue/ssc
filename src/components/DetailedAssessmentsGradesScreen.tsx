@@ -231,7 +231,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
   const isMiddle = stage === 'middle' || (stage as string) === 'prep';
   const isSecondary = stage === 'secondary';
   const isTechnical = isTechnicalEducationSchool(educationType, stage);
-  const isMiddleOrSecondary = isMiddle || isSecondary;
+  const isMiddleOrSecondary = isMiddle || isSecondary || isTechnical;
   const isKindergarten = stage === 'kindergarten';
   const isFirstSemester = semester === 'first' || semester === 'الفصل الدراسي الأول';
 
@@ -787,7 +787,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
 
   const currentSubject = useMemo(() => {
     if (subjects.length === 0) {
-      return { key: '', label: 'لا توجد مواد دراسية مضافة بعد' };
+      return { key: '', label: applyTechnicalAssessmentTerms('لا توجد مواد دراسية مضافة بعد', educationType, stage) };
     }
     return subjects.find(s => s.key === selectedSubjectKey) || subjects[0] || { key: 'arabic', label: 'اللغة العربية' };
   }, [subjects, selectedSubjectKey]);
@@ -842,7 +842,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
     if (isSelectedSubjectOutOf100) {
       const numDetailed = parseFloat(detailedTotal.replace(',', '.'));
       if (!isNaN(numDetailed)) {
-        if (isMiddle || isSecondary) {
+        if (isMiddle || isSecondary || isTechnical) {
           // في المرحلة الإعدادية والثانوية: تحويل الدرجة من 70 إلى 100
           const num100 = Math.round(((numDetailed / 70) * 100) * 10) / 10;
           return Number.isInteger(num100) ? String(num100) : num100.toFixed(1);
@@ -1024,8 +1024,8 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
     const e1 = parseNum(item.firstMonthlyExam);
     const e2 = parseNum(item.secondMonthlyExam);
     
-    if (isSecondary) {
-      // للمرحلة الثانوية العامة - البكالوريا: كراسة الواجب (15) + التقييم الأسبوعي (15) + السلوك والمواظبة (10) + الاختبار الأول (15) + الاختبار الثاني (15) = 70
+    if (isSecondary || isTechnical) {
+      // للمرحلة الثانوية العامة - البكالوريا - والتعليم الفنى: كراسة الواجب (15) + التقييم الأسبوعي (15) + السلوك والمواظبة (10) + الاختبار الأول (15) + الاختبار الثاني (15) = 70
       const sum = h + w + b + e1 + e2;
       return (Math.round(sum * 10) / 10).toString();
     }
@@ -1115,7 +1115,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
         else if (field === 'classActivities') max = 20;
         else if (field === 'behavior') max = 20;
         else if (field === 'total') max = 100;
-      } else if (isSecondary) {
+      } else if (isSecondary || isTechnical) {
         if (field === 'homework' || field === 'weeklyAssessment') max = 15;
         else if (field === 'behavior') max = 10;
         else if (field === 'firstMonthlyExam' || field === 'secondMonthlyExam') max = 15;
@@ -1469,7 +1469,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
               else if (field === 'classActivities') max = 20;
               else if (field === 'behavior') max = 20;
               else if (field === 'total') max = 100;
-            } else if (isSecondary) {
+            } else if (isSecondary || isTechnical) {
               if (field === 'homework' || field === 'weeklyAssessment') max = 15;
               else if (field === 'behavior') max = 10;
               else if (field === 'firstMonthlyExam' || field === 'secondMonthlyExam') max = 15;
@@ -1724,7 +1724,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                 <thead>
                   <tr style="background: #e2e8f0; font-size: 12px;">
                     <th style="width: 35px;">م</th>
-                    <th>المادة الدراسية</th>
+                    <th>{applyTechnicalAssessmentTerms('المادة الدراسية', educationType, stage)}</th>
                     <th style="width: 70px;">العظمى</th>
                     <th style="width: 80px;">الدرجة</th>
                     <th style="width: 140px;">${isKindergarten ? 'التقييم' : 'التقدير / المستوى'}</th>
@@ -1817,9 +1817,9 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
               type="button"
               onClick={() => setIsSubjectDropdownOpen(true)}
               className="h-11 px-4 sm:px-5 rounded-lg border-2 border-slate-900 bg-gradient-to-r from-teal-600 via-emerald-600 to-teal-700 hover:from-teal-700 hover:to-emerald-800 text-white font-bold text-xs sm:text-sm flex items-center justify-center shadow-sm transition-all active:scale-95 whitespace-nowrap self-stretch"
-              title="إختر المادة الدراسية للرصد والتحرير"
+              title={applyTechnicalAssessmentTerms('إختر المادة الدراسية للرصد والتحرير', educationType, stage)}
             >
-              <span>إختر المادة الدراسية</span>
+              <span>{applyTechnicalAssessmentTerms('إختر المادة الدراسية', educationType, stage)}</span>
             </button>
 
             {/* مربع البحث */}
@@ -2188,8 +2188,8 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                       {!isMiddleOrSecondary && (
                         <th className="py-2.5 px-2 border-2 border-slate-900 text-slate-950 font-black text-center">{formatNumberDigits(5, numberLang)}</th>
                       )}
-                      <th className="py-2.5 px-2 border-2 border-slate-900 text-slate-950 font-black text-center">{formatNumberDigits(isSecondary ? 15 : (isMiddle ? 10 : 5), numberLang)}</th>
-                      <th className="py-2.5 px-2 border-2 border-slate-900 text-slate-950 font-black text-center">{formatNumberDigits(isSecondary ? 15 : (isMiddle ? 20 : 10), numberLang)}</th>
+                      <th className="py-2.5 px-2 border-2 border-slate-900 text-slate-950 font-black text-center">{formatNumberDigits((isSecondary || isTechnical) ? 15 : (isMiddle ? 10 : 5), numberLang)}</th>
+                      <th className="py-2.5 px-2 border-2 border-slate-900 text-slate-950 font-black text-center">{formatNumberDigits((isSecondary || isTechnical) ? 15 : (isMiddle ? 20 : 10), numberLang)}</th>
                       <th className="py-2.5 px-2 border-2 border-slate-900 text-slate-950 font-black text-center">{formatNumberDigits(isMiddleOrSecondary ? 10 : 5, numberLang)}</th>
                       <th className="py-2.5 px-2 border-2 border-slate-900 text-slate-950 font-black text-center">{formatNumberDigits(15, numberLang)}</th>
                       <th className="py-2.5 px-2 border-2 border-slate-900 text-slate-950 font-black text-center">{formatNumberDigits(15, numberLang)}</th>
@@ -2318,7 +2318,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                         {isExemptFromSelectedSubject ? (
                           <>
                             {fieldKeys.map((fieldKey, fieldIdx) => (
-                              <td key={fieldKey} className="p-0 border-2 border-slate-900 bg-slate-200/70" title="الطالب معفى من دراسة هذه المادة">
+                              <td key={fieldKey} className="p-0 border-2 border-slate-900 bg-slate-200/70" title={applyTechnicalAssessmentTerms('الطالب معفى من دراسة هذه المادة', educationType, stage)}>
                                 <input
                                   id={`detailed-cell-${rowIndex}-${fieldIdx}`}
                                   type="text"
@@ -2613,7 +2613,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                                 onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
                                 className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
                                 dir="ltr"
-                                title={isSecondary ? "كراسة الواجب (الدرجة العظمى 15)" : "كراسة الواجب (الدرجة العظمى 10)"}
+                                title={(isSecondary || isTechnical) ? "كراسة الواجب (الدرجة العظمى 15)" : "كراسة الواجب (الدرجة العظمى 10)"}
                               />
                             </td>
 
@@ -2629,7 +2629,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                                 onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
                                 className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
                                 dir="ltr"
-                                title={isSecondary ? "التقييم الأسبوعي (الدرجة العظمى 15)" : "التقييم الأسبوعي (الدرجة العظمى 20)"}
+                                title={(isSecondary || isTechnical) ? "التقييم الأسبوعي (الدرجة العظمى 15)" : "التقييم الأسبوعي (الدرجة العظمى 20)"}
                               />
                             </td>
 
@@ -3443,7 +3443,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                   ];
                   return subjects.length === 0 ? (
                     <div className="py-6 px-4 text-center text-slate-700 font-bold text-base bg-slate-50 border-2 border-dashed border-slate-300 rounded-2xl">
-                      لا توجد مواد دراسية مضافة بعد لهذه المرحلة
+                      {applyTechnicalAssessmentTerms('لا توجد مواد دراسية مضافة بعد لهذه المرحلة', educationType, stage)}
                     </div>
                   ) : (
                     subjects.map((subj, sIdx) => (
@@ -3563,7 +3563,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                                 <li>الاختبار الثاني : 20 درجة</li>
                                 <li>المجموع : 100 درجة</li>
                               </>
-                            ) : isSecondary ? (
+                            ) : (isSecondary || isTechnical) ? (
                               <>
                                 <li>كراسة الواجب : 15 درجة</li>
                                 <li>التقييم الأسبوعي : 15 درجة</li>
@@ -3625,7 +3625,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                     style={{ animationDuration: '12s' }}
                   >
                     <div className="p-3 bg-amber-50 rounded-[10px] text-amber-900 text-xs sm:text-sm">
-                      <strong>آلية احتساب المجموع :</strong> يُحسب المجموع تلقائياً وفقاً للمعادلة {isSecondary2Modern ? '( التقييم الأسبوعي [ 20 ] + المشروع البحثي [ 15 ] + الحصة والواجبات [ 15 ] + السلوك والمواظبة [ 10 ] + الاختبار الأول [ 20 ] + الاختبار الثاني [ 20 ] ) ليصبح المجموع من 100 درجة.' : isPESubject ? '( المجال البدنى والمهارى [ 50 ] + المجال المعرفى [ 20 ] + المجال الوجدانى والسلوكى [ 20 ] + الزى الرياضى والمواظبة [ 10 ] ) ليصبح المجموع من 100 درجة.' : isNoWrittenExceptPe ? '( الأداء العملى والمهارى [ 60 ] + الأنشطة الصفية [ 20 ] + السلوك والمواظبة [ 20 ] ) ليصبح المجموع من 100 درجة.' : isSecondary ? '( كراسة الواجب [ 15 ] + التقييم الأسبوعي [ 15 ] + السلوك والمواظبة [ 10 ] + الإختبار الأول [ 15 ] + الإختبار الثانى [ 15 ] ) ليصبح المجموع من 70 درجة.' : isMiddle ? '( كراسة الواجب [ 10 ] + التقييم الأسبوعي [ 20 ] + السلوك والمواظبة [ 10 ] + الإختبار الأول [ 15 ] + الإختبار الثانى [ 15 ] ) ليصبح المجموع من 70 درجة.' : '( كراسة الحصة [ 5 ] + كراسة الواجب [ 5 ] + التقييم الأسبوعي [ 10 ] + السلوك والمواظبة [ 5 ] + أعلى درجات الاختبارين [ 15 ] ) ليصبح المجموع من 40 درجة.'}
+                      <strong>آلية احتساب المجموع :</strong> يُحسب المجموع تلقائياً وفقاً للمعادلة {isSecondary2Modern ? '( التقييم الأسبوعي [ 20 ] + المشروع البحثي [ 15 ] + الحصة والواجبات [ 15 ] + السلوك والمواظبة [ 10 ] + الاختبار الأول [ 20 ] + الاختبار الثاني [ 20 ] ) ليصبح المجموع من 100 درجة.' : isPESubject ? '( المجال البدنى والمهارى [ 50 ] + المجال المعرفى [ 20 ] + المجال الوجدانى والسلوكى [ 20 ] + الزى الرياضى والمواظبة [ 10 ] ) ليصبح المجموع من 100 درجة.' : isNoWrittenExceptPe ? '( الأداء العملى والمهارى [ 60 ] + الأنشطة الصفية [ 20 ] + السلوك والمواظبة [ 20 ] ) ليصبح المجموع من 100 درجة.' : (isSecondary || isTechnical) ? '( كراسة الواجب [ 15 ] + التقييم الأسبوعي [ 15 ] + السلوك والمواظبة [ 10 ] + الإختبار الأول [ 15 ] + الإختبار الثانى [ 15 ] ) ليصبح المجموع من 70 درجة.' : isMiddle ? '( كراسة الواجب [ 10 ] + التقييم الأسبوعي [ 20 ] + السلوك والمواظبة [ 10 ] + الإختبار الأول [ 15 ] + الإختبار الثانى [ 15 ] ) ليصبح المجموع من 70 درجة.' : '( كراسة الحصة [ 5 ] + كراسة الواجب [ 5 ] + التقييم الأسبوعي [ 10 ] + السلوك والمواظبة [ 5 ] + أعلى درجات الاختبارين [ 15 ] ) ليصبح المجموع من 40 درجة.'}
                     </div>
                   </div>
 
@@ -3687,7 +3687,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                   ];
                   return subjects.length === 0 ? (
                     <div className="py-6 px-4 text-center text-slate-700 font-bold text-base bg-slate-50 border-2 border-dashed border-slate-300 rounded-2xl">
-                      لا توجد مواد دراسية مضافة بعد لهذه المرحلة
+                      {applyTechnicalAssessmentTerms('لا توجد مواد دراسية مضافة بعد لهذه المرحلة', educationType, stage)}
                     </div>
                   ) : (
                     subjects.map((subj, sIdx) => (

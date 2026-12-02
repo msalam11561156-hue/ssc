@@ -157,6 +157,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
   }, [lastDetailedSubjectKey]);
 
   const handleNavigateToDetailed = () => {
+    if (isTechnicalEducationSchool(educationType, stage)) return;
     let target = lastActiveSubjectKey.current || lastDetailedSubjectKey || (() => {
       try {
         return localStorage.getItem(`detailed_assessments_last_subject_${stage}_${selectedGrade}`) ||
@@ -300,6 +301,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
     );
     const isKindergarten = stage === 'kindergarten';
     const isMiddle = stage === 'prep' || stage === 'middle';
+    const isTechnicalStageInit = isTechnicalEducationSchool(educationType, stage);
     const isSecondary1 = stage === 'secondary' && (
       ['الصف الأول', 'الصف الاول', 'الصف الأول الثانوي', 'الصف الاول الثانوى', '1st Grade'].includes(selectedGrade) ||
       selectedGrade?.includes('الأول') ||
@@ -420,6 +422,8 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
         { key: 'national_education', label: 'التربية الوطنية', isAddedToTotal: false, maxGrade: 100, actualMaxGrade: 25, maxAssessmentsGrade: 70, maxWrittenGrade: 30, hasWrittenExam: true, minPassPercentage: 25, minTotalPassPercentage: 50, learningOutcomesType: 'grades' as const },
         { key: 'educational_vocational_activity', label: 'النشاط التربوى والمهنى', isAddedToTotal: false, maxGrade: 100, actualMaxGrade: 20, maxAssessmentsGrade: 100, hasWrittenExam: false, minPassPercentage: 50, minTotalPassPercentage: 50, learningOutcomesType: 'grades' as const }
       ];
+    } else if (isTechnicalStageInit) {
+      defaultSubjects = getDefaultSubjectCols({ stage, selectedGrade, title });
     } else if (stage === 'secondary') {
       const cfg = getSubjectsConfigForStageGrade(stage, selectedGrade);
       defaultSubjects = cfg.customCols || [];
@@ -436,7 +440,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
           minPassPercentage: sub.minPassPercentage !== undefined ? sub.minPassPercentage : 50
         };
       }
-      if (isPrimary1To3 || isPrimary4To6 || isMiddle || isSecondary1 || isSecondary2Scientific || isSecondary2Literary) {
+      if (isPrimary1To3 || isPrimary4To6 || isMiddle || isSecondary1 || isSecondary2Scientific || isSecondary2Literary || isTechnicalStageInit) {
         return {
           ...sub,
           minTotalPassPercentage: (sub as any).minTotalPassPercentage !== undefined ? (sub as any).minTotalPassPercentage : ((sub.key === 'religion' || (sub.label && sub.label.includes('دين'))) ? 70 : 50)
@@ -715,6 +719,32 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
         })), stage, selectedGrade);
       }
 
+      if (isTechnicalStageInit) {
+        const defaultTech = getDefaultSubjectCols({ stage, selectedGrade, title });
+        defaultTech.forEach(def => {
+          if (deletedKeys.includes(def.key)) return;
+          const idx = parsed.findIndex((c: any) => c.key === def.key);
+          if (idx === -1) {
+            parsed.push(def);
+          } else {
+            parsed[idx] = {
+              ...def,
+              ...parsed[idx],
+              label: parsed[idx].label || def.label,
+              isAddedToTotal: parsed[idx].isAddedToTotal !== undefined ? parsed[idx].isAddedToTotal : def.isAddedToTotal,
+              maxGrade: parsed[idx].maxGrade !== undefined ? parsed[idx].maxGrade : def.maxGrade,
+              maxAssessmentsGrade: parsed[idx].maxAssessmentsGrade !== undefined ? parsed[idx].maxAssessmentsGrade : def.maxAssessmentsGrade,
+              maxWrittenGrade: parsed[idx].maxWrittenGrade !== undefined ? parsed[idx].maxWrittenGrade : def.maxWrittenGrade,
+              hasWrittenExam: parsed[idx].hasWrittenExam !== undefined ? parsed[idx].hasWrittenExam : def.hasWrittenExam,
+              minPassPercentage: (parsed[idx].minPassPercentage === undefined || parsed[idx].minPassPercentage === 30 || parsed[idx].minPassPercentage === 10 || parsed[idx].minPassPercentage === 70 || parsed[idx].minPassPercentage === 7.2) ? def.minPassPercentage : parsed[idx].minPassPercentage,
+              minTotalPassPercentage: parsed[idx].minTotalPassPercentage !== undefined ? parsed[idx].minTotalPassPercentage : def.minTotalPassPercentage,
+              learningOutcomesType: parsed[idx].learningOutcomesType || def.learningOutcomesType
+            };
+          }
+        });
+        return filterDeletedSubjects(parsed, stage, selectedGrade);
+      }
+
       // Ensure arabic and english are included if missing (legacy support), unless explicitly deleted
       if (!deletedKeys.includes('arabic') && !parsed.some((c: any) => c.key === 'arabic') && mappedDefaults.some(c => c.key === 'arabic')) {
         parsed.unshift(mappedDefaults.find(c => c.key === 'arabic'));
@@ -798,6 +828,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
       selectedGrade?.includes('السادس')
     );
     const isMiddle = stage === 'prep' || stage === 'middle';
+    const isTechnicalStageEffect = isTechnicalEducationSchool(educationType, stage);
     const isSecondary1 = stage === 'secondary' && (
       ['الصف الأول', 'الصف الاول', 'الصف الأول الثانوي', 'الصف الاول الثانوى', '1st Grade'].includes(selectedGrade) ||
       selectedGrade?.includes('الأول') ||
@@ -1061,10 +1092,33 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
             };
           }
         });
+      } else if (isTechnicalStageEffect) {
+        const defaultTech = getDefaultSubjectCols({ stage, selectedGrade, title });
+        defaultTech.forEach(def => {
+          if (deletedKeys.includes(def.key)) return;
+          const idx = parsed.findIndex((c: any) => c.key === def.key);
+          if (idx === -1) {
+            parsed.push(def);
+          } else {
+            parsed[idx] = {
+              ...def,
+              ...parsed[idx],
+              label: parsed[idx].label || def.label,
+              isAddedToTotal: parsed[idx].isAddedToTotal !== undefined ? parsed[idx].isAddedToTotal : def.isAddedToTotal,
+              maxGrade: parsed[idx].maxGrade !== undefined ? parsed[idx].maxGrade : def.maxGrade,
+              maxAssessmentsGrade: parsed[idx].maxAssessmentsGrade !== undefined ? parsed[idx].maxAssessmentsGrade : def.maxAssessmentsGrade,
+              maxWrittenGrade: parsed[idx].maxWrittenGrade !== undefined ? parsed[idx].maxWrittenGrade : def.maxWrittenGrade,
+              hasWrittenExam: parsed[idx].hasWrittenExam !== undefined ? parsed[idx].hasWrittenExam : def.hasWrittenExam,
+              minPassPercentage: (parsed[idx].minPassPercentage === undefined || parsed[idx].minPassPercentage === 30 || parsed[idx].minPassPercentage === 10 || parsed[idx].minPassPercentage === 70 || parsed[idx].minPassPercentage === 7.2) ? def.minPassPercentage : parsed[idx].minPassPercentage,
+              minTotalPassPercentage: parsed[idx].minTotalPassPercentage !== undefined ? parsed[idx].minTotalPassPercentage : def.minTotalPassPercentage,
+              learningOutcomesType: parsed[idx].learningOutcomesType || def.learningOutcomesType
+            };
+          }
+        });
       }
       setCustomCols(filterDeletedSubjects(parsed.map((c: any) => ({
         ...c,
-        minPassPercentage: (stage !== 'kindergarten' && c.hasWrittenExam !== false && (c.minPassPercentage === undefined || c.minPassPercentage === 10 || c.minPassPercentage === 7.2 || c.minPassPercentage === 70)) ? (stage === 'secondary' ? 25 : 30) : c.minPassPercentage,
+        minPassPercentage: (stage !== 'kindergarten' && c.hasWrittenExam !== false && (c.minPassPercentage === undefined || c.minPassPercentage === 10 || c.minPassPercentage === 7.2 || c.minPassPercentage === 70)) ? ((stage === 'secondary' || isTechnicalStageEffect) ? 25 : 30) : c.minPassPercentage,
         minTotalPassPercentage: c.minTotalPassPercentage !== undefined ? c.minTotalPassPercentage : ((stage !== 'kindergarten' && (c.key === 'religion' || (c.label && c.label.includes('دين')))) ? 70 : 50)
       })), stage, selectedGrade));
     } else {
@@ -1120,6 +1174,8 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
         nextFallbackCols = defaultSecondary2Scientific;
       } else if (isSecondary2Literary) {
         nextFallbackCols = defaultSecondary2Literary;
+      } else if (isTechnicalStageEffect) {
+        nextFallbackCols = getDefaultSubjectCols({ stage, selectedGrade, title });
       }
       setCustomCols(filterDeletedSubjects(nextFallbackCols, stage, selectedGrade));
     }
@@ -1172,9 +1228,10 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
   const isMax40 = stage === 'primary';
   const isMiddle = stage === 'middle' || stage === 'prep';
   const isHomeschool = Boolean(title && (title.includes('منازل') || title.toLowerCase().includes('homeschool'))) || (typeof window !== 'undefined' && localStorage.getItem('current_system_type') === 'homeschool');
+  const isTechnicalStage = isTechnicalEducationSchool(educationType, stage);
   const isMiddleOrSecStage = stage === 'middle' || stage === 'prep' || stage === 'secondary';
   const isMiddleHomeschool = (isMiddleOrSecStage || Boolean(title && (title.includes('المرحلة الإعدادية') || title.includes('المرحلة الثانوية') || title.includes('ثانوي')))) && isHomeschool;
-  const isMiddleOrSecondaryOrTechnical = stage === 'middle' || stage === 'prep' || stage === 'secondary' || stage.includes('technical');
+  const isMiddleOrSecondaryOrTechnical = stage === 'middle' || stage === 'prep' || stage === 'secondary' || isTechnicalStage || stage.includes('technical');
   const showTotalAndEval = !isMax40 && !isMiddleOrSecondaryOrTechnical;
   const subjectMax = isMax40 ? 40 : 100;
   const isFirstSemester = semester === 'first' || semester === 'الفصل الدراسي الأول';
@@ -1275,7 +1332,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
   const [newFieldMaxWrittenGrade, setNewFieldMaxWrittenGrade] = useState(getDefaultWrittenGrade(stage));
   const [newFieldHasPracticalExam, setNewFieldHasPracticalExam] = useState(false);
   const [newFieldMaxPracticalGrade, setNewFieldMaxPracticalGrade] = useState('');
-  const [newFieldMinPassPercentage, setNewFieldMinPassPercentage] = useState(stage === 'kindergarten' ? '50' : '30');
+  const [newFieldMinPassPercentage, setNewFieldMinPassPercentage] = useState(stage === 'kindergarten' ? '50' : ((stage === 'secondary' || isTechnicalEducationSchool(educationType, stage)) ? '25' : '30'));
   const [newFieldMinTotalPassPercentage, setNewFieldMinTotalPassPercentage] = useState('50');
   const [newFieldActualMaxGrade, setNewFieldActualMaxGrade] = useState('100');
   const [newFieldLearningOutcomes, setNewFieldLearningOutcomes] = useState<'pass_fail' | 'grades'>('grades');
@@ -1311,7 +1368,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
       setNewFieldMinPassPercentage('50');
     } else {
       setNewFieldHasWrittenExam(true);
-      setNewFieldMinPassPercentage('30');
+      setNewFieldMinPassPercentage((stage === 'secondary' || isTechnicalEducationSchool(educationType, stage)) ? '25' : '30');
     }
     setNewFieldMinTotalPassPercentage('50');
     setNewFieldActualMaxGrade('100');
@@ -1502,7 +1559,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
       return forAdded ? isAdded : !isAdded;
     });
 
-    const hasMercyStage = stage === 'primary' || stage === 'middle' || stage === 'prep' || stage === 'secondary';
+    const hasMercyStage = stage === 'primary' || stage === 'middle' || stage === 'prep' || stage === 'secondary' || isTechnicalStage;
     const mercyBoosts = semKey === 'second' && hasMercyStage
       ? getPrimaryStudentMercyBoosts(student, stage, customCols, defaultSubjectsOverrides, gradingSettings, selectedGrade)
       : {};
@@ -2468,7 +2525,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
       return isNaN(num) ? 0 : num;
     };
 
-    const hasMercyStage = stage === 'primary' || stage === 'middle' || stage === 'prep' || stage === 'secondary';
+    const hasMercyStage = stage === 'primary' || stage === 'middle' || stage === 'prep' || stage === 'secondary' || isTechnicalStage;
     const mercyBoosts = ('id' in studentOrGrades && hasMercyStage)
       ? getPrimaryStudentMercyBoosts(studentOrGrades as StudentData, stage, customCols, defaultSubjectsOverrides, gradingSettings, selectedGrade)
       : {};
@@ -2506,7 +2563,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
         return;
       }
 
-      if (stage === 'primary' || stage === 'middle' || stage === 'prep' || stage === 'secondary') {
+      if (stage === 'primary' || stage === 'middle' || stage === 'prep' || stage === 'secondary' || isTechnicalStage) {
         const isMiddleStage = stage === 'middle' || stage === 'prep';
         const actualPctMap: Record<string, number> = isMiddleStage
           ? {
@@ -2557,7 +2614,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
           // 2. مع حصوله على النسبة المئوية للدرجة الأدنى لنجاح الطالب فى الامتحان التحريرى للمادة فى الفصل الدراسي الثانى
           const rawMinWrittenPass = ovr?.minPassPercentage !== undefined ? ovr.minPassPercentage : c.minPassPercentage;
           const minWrittenPass = (rawMinWrittenPass === undefined || rawMinWrittenPass === 70 || rawMinWrittenPass === 10 || rawMinWrittenPass === 7.2)
-            ? (stage === 'secondary' ? 25 : 30)
+            ? ((stage === 'secondary' || isTechnicalStage) ? 25 : 30)
             : rawMinWrittenPass;
           const written2Percent = maxWritten > 0 ? (w2 / maxWritten) * 100 : 0;
           const passedWrittenExam = written2Percent >= minWrittenPass;
@@ -2580,7 +2637,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
             if (!passedWrittenExam) {
               reasons.push(`امتحان الفصل الثاني ${w2} من ${maxWritten} بنسبة ${roundToOneDecimal(written2Percent)} % ( أقل من ${minWrittenPass} % )`);
             }
-            failingDetails.push(`مادة ${c.label} : ${reasons.join(' - ')}`);
+            failingDetails.push(applyTechnicalAssessmentTerms(`مادة ${c.label} : ${reasons.join(' - ')}`, educationType, stage));
           }
         } else {
           // المواد التي ليس لها امتحان تحريري:
@@ -2596,7 +2653,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
             if ((isMiddleStage || isSecondary2Scientific || isSecondary2Literary || customActualMax !== undefined) && actualPct !== undefined) {
               const actualScore = roundToOneDecimal((a1 + a2) * actualPct);
               const actualMax = roundToOneDecimal((maxAssess * 2) * actualPct);
-              failingDetails.push(`مادة ${c.label} : المجموع النهائي ${actualScore} من ${actualMax} بنسبة ${roundToOneDecimal(assessPercent)} % ( أقل من ${minAssessPercent} % )`);
+              failingDetails.push(applyTechnicalAssessmentTerms(`مادة ${c.label} : المجموع النهائي ${actualScore} من ${actualMax} بنسبة ${roundToOneDecimal(assessPercent)} % ( أقل من ${minAssessPercent} % )`, educationType, stage));
             } else {
               failingDetails.push(applyTechnicalAssessmentTerms(`مادة ${c.label} : متوسط التقييمات ${roundToOneDecimal(finalAssessScore)} من ${maxAssess} بنسبة ${roundToOneDecimal(assessPercent)} % ( أقل من ${minAssessPercent} % )`, educationType, stage));
             }
@@ -2612,7 +2669,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
           }
           failingSubjectsCount++;
           secondSessionSubjectNames.push(c.label);
-          failingDetails.push(`مادة ${c.label} : النسبة ${roundToOneDecimal(percentage)} % ( أقل من ${minPass} % )`);
+          failingDetails.push(applyTechnicalAssessmentTerms(`مادة ${c.label} : النسبة ${roundToOneDecimal(percentage)} % ( أقل من ${minPass} % )`, educationType, stage));
         }
       }
     });
@@ -2699,7 +2756,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
       label: isFemale ? 'ناجحة' : ((t as any).pass || 'ناجح'), 
       bg: 'bg-[#00b050]', 
       text: 'text-white',
-      notes: isFemale ? 'ناجحة لاجتيازها جميع المواد بنجاح' : 'ناجح لاجتيازه جميع المواد بنجاح',
+      notes: applyTechnicalAssessmentTerms(isFemale ? 'ناجحة لاجتيازها جميع المواد بنجاح' : 'ناجح لاجتيازه جميع المواد بنجاح', educationType, stage),
       secondSessionSubjectsText: '-',
       secondSessionSubjectsCount: 0,
       detailsLines: []
@@ -2708,7 +2765,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
 
   const showFinalResult = isKindergarten && !isFirstSemester;
   const isPrimary = stage === 'primary';
-  const hasMercyStage = stage === 'primary' || stage === 'middle' || stage === 'prep' || stage === 'secondary';
+  const hasMercyStage = stage === 'primary' || stage === 'middle' || stage === 'prep' || stage === 'secondary' || isTechnicalStage;
   const showNotesCol = isPrimary && !isPrimary1To3 && !isFirstSemester;
 
   const finalResultLabel = isKindergarten ? 'نتيجة التلميذ' : ((t as any).finalResult || 'نتيجة الطالب');
@@ -2727,8 +2784,8 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
       { key: 'studentRank', label: isKindergarten ? 'ترتيب التلميذ' : 'ترتيب الطالب', isReadonly: true, isAddedToTotal: false }
     ] : []),
     ...(showNotesCol && showFinalResult ? [
-      { key: 'notesCount', label: isKindergarten ? 'عدد مواد برامج علاجية' : 'عدد مواد الدور الثانى', isReadonly: true, isAddedToTotal: false },
-      { key: 'notes', label: isKindergarten ? 'مواد برامج علاجية' : 'مواد الدور الثانى', isReadonly: true, isAddedToTotal: false }
+      { key: 'notesCount', label: applyTechnicalAssessmentTerms(isKindergarten ? 'عدد مواد برامج علاجية' : 'عدد مواد الدور الثانى', educationType, stage), isReadonly: true, isAddedToTotal: false },
+      { key: 'notes', label: applyTechnicalAssessmentTerms(isKindergarten ? 'مواد برامج علاجية' : 'مواد الدور الثانى', educationType, stage), isReadonly: true, isAddedToTotal: false }
     ] : [])
   ];
 
@@ -2911,7 +2968,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
               <span>{lang === 'ar' ? applyTechnicalAssessmentTerms('تحرير إجمالى التقييمات لكل مادة دراسية', educationType, stage) : 'Edit Total Assessments per Subject'}</span>
             </div>
 
-            {onNavigateToDetailedAssessments && (
+            {!isTechnicalStage && onNavigateToDetailedAssessments && (
               <div className="relative p-[2px] rounded-xl overflow-hidden shrink-0 shadow-sm">
                 <div className="absolute inset-[-150%] animate-[spin_10s_linear_infinite] bg-[conic-gradient(from_0deg,#000000_0%,#ffffff_25%,#000000_50%,#ffffff_75%,#000000_100%)] pointer-events-none" />
                 <button
@@ -3076,28 +3133,28 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                             setIsAddFieldModalOpen(true);
                           }}
                           icon={<Plus className="w-4 h-4" />}
-                          text={(t as any).addNewField || 'إضافة مادة دراسية'}
+                          text={applyTechnicalAssessmentTerms((t as any).addNewField || 'إضافة مادة دراسية', educationType, stage)}
                           bgGradient="bg-[linear-gradient(to_right,#0ea5e9,#3b82f6,#0ea5e9)]"
                         />
 
                         <ActionMenuButton
                           onClick={() => { setIsActionMenuOpen(false); setIsSelectEditFieldModalOpen(true); }}
                           icon={<Edit className="w-4 h-4" />}
-                          text={(t as any).editSubject || 'تعديل إعدادات مادة دراسية'}
+                          text={applyTechnicalAssessmentTerms((t as any).editSubject || 'تعديل إعدادات مادة دراسية', educationType, stage)}
                           bgGradient="bg-[linear-gradient(to_right,#eab308,#f59e0b,#eab308)]"
                         />
 
                         <ActionMenuButton
                           onClick={() => { setIsActionMenuOpen(false); setIsDeleteFieldModalOpen(true); }}
                           icon={<Trash2 className="w-4 h-4" />}
-                          text={(t as any).deleteSubject || 'حذف مادة دراسية'}
+                          text={applyTechnicalAssessmentTerms((t as any).deleteSubject || 'حذف مادة دراسية', educationType, stage)}
                           bgGradient="bg-[linear-gradient(to_right,#f97316,#ef4444,#f97316)]"
                         />
 
                         <ActionMenuButton
                           onClick={() => { setIsActionMenuOpen(false); setIsRestoreDefaultsModalOpen(true); }}
                           icon={<RotateCcw className="w-4 h-4" />}
-                          text="إستعادة المواد الدراسية الافتراضية"
+                          text={applyTechnicalAssessmentTerms('إستعادة المواد الدراسية الافتراضية', educationType, stage)}
                           bgGradient="bg-[linear-gradient(to_right,#0891b2,#06b6d4,#0891b2)]"
                         />
 
@@ -3136,7 +3193,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                           return (
                             <>
                               {/* التقييمات تفصيلاً في القائمة الجانبية */}
-                              {onNavigateToDetailedAssessments && (
+                              {!isTechnicalStage && onNavigateToDetailedAssessments && (
                                 <ActionMenuButton
                                   onClick={() => {
                                     if (isOfficialNoStudents) return;
@@ -3378,7 +3435,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                             setIsSubjectPrintMenuOpen(true);
                           }}
                           icon={<Printer className="w-4 h-4" />}
-                          text="تقارير مادة دراسية"
+                          text={applyTechnicalAssessmentTerms('تقارير مادة دراسية', educationType, stage)}
                           bgGradient="bg-[linear-gradient(to_right,#2563eb,#7c3aed,#2563eb)]"
                         />
                         {!isKindergarten && (
@@ -3409,7 +3466,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                             <ActionMenuButton
                               onClick={() => handlePrintOption('control_sheet_actual_and_percentage')}
                               icon={<Printer className="w-4 h-4" />}
-                              text="شيت كنترول الفصل الدراسي الثانى - بالدرجة الفعلية والنسبة المئوية والتقدير للطالب لكل مادة دراسية"
+                              text={applyTechnicalAssessmentTerms('شيت كنترول الفصل الدراسي الثانى - بالدرجة الفعلية والنسبة المئوية والتقدير للطالب لكل مادة دراسية', educationType, stage)}
                               bgGradient="bg-[linear-gradient(to_right,#0284c7,#2563eb,#0284c7)]"
                             />
                           </>
@@ -3878,7 +3935,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                               educational_vocational_activity: 20
                             }
                           : {};
-                        const isSplitAssessSubjectHeader = (isMiddle || stage === 'primary' || (stage === 'secondary' && (col as any).hasWrittenExam === false)) && isSecondSemester && (splitAssessSubjectMaxMap[col.key] !== undefined || (stage === 'secondary' && (col as any).hasWrittenExam === false));
+                        const isSplitAssessSubjectHeader = (isMiddle || stage === 'primary' || ((stage === 'secondary' || isTechnicalStage) && (col as any).hasWrittenExam === false)) && isSecondSemester && (splitAssessSubjectMaxMap[col.key] !== undefined || ((stage === 'secondary' || isTechnicalStage) && (col as any).hasWrittenExam === false));
                         if (isSplitAssessSubjectHeader) {
                           const assessMaxGrade = (col as any).maxAssessmentsGrade !== undefined ? (col as any).maxAssessmentsGrade : (col.max ?? 100);
                           const actualMaxGrade = (col as any).actualMaxGrade !== undefined ? (col as any).actualMaxGrade : (splitAssessSubjectMaxMap[col.key] !== undefined ? splitAssessSubjectMaxMap[col.key] : assessMaxGrade);
@@ -3900,7 +3957,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                                     setHoveredActualGradeTooltip({
                                       x: rect.left + rect.width / 2,
                                       y: rect.top,
-                                      text: 'الدرجة الفعلية للمادة فى الفصلين الدراسيين'
+                                      text: applyTechnicalAssessmentTerms('الدرجة الفعلية للمادة فى الفصلين الدراسيين', educationType, stage)
                                     });
                                   }}
                                   onMouseEnter={(e) => {
@@ -3908,7 +3965,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                                     setHoveredActualGradeTooltip({
                                       x: rect.left + rect.width / 2,
                                       y: rect.top,
-                                      text: 'الدرجة الفعلية للمادة فى الفصلين الدراسيين'
+                                      text: applyTechnicalAssessmentTerms('الدرجة الفعلية للمادة فى الفصلين الدراسيين', educationType, stage)
                                     });
                                   }}
                                   onMouseLeave={() => setHoveredActualGradeTooltip(null)}
@@ -4203,7 +4260,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                           const fullNotes = finalResultData?.notes || '';
                           const subjectsText = finalResultData?.secondSessionSubjectsText || '-';
                           const displayText = subjectsText.length > 40 ? subjectsText.slice(0, 40) + '...' : subjectsText;
-                          const subjectsTitle = subjectsText !== '-' ? `( ${subjectsText} )` : (isKindergarten ? '( لا توجد مواد برامج علاجية )' : '( لا توجد مواد دور ثان )');
+                          const subjectsTitle = subjectsText !== '-' ? `( ${subjectsText} )` : applyTechnicalAssessmentTerms(isKindergarten ? '( لا توجد مواد برامج علاجية )' : '( لا توجد مواد دور ثان )', educationType, stage);
                           const hasFailingDetails = Boolean(subjectsText !== '-' && (fullNotes || finalResultData?.detailsLines?.length));
                           return (
                             <td 
@@ -4226,9 +4283,13 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                                       const secretNo = extractStudentSecretNumber(student, semester);
                                       const studentName = (student.name || '').trim();
                                       const secondSessionCount = finalResultData?.secondSessionSubjectsCount ?? (finalResultData?.detailsLines?.length || 0);
-                                      const headerTitle = isKindergarten
-                                        ? `مواد برامج علاجية ( ${secondSessionCount} )`
-                                        : `مواد الدور الثانى ( ${secondSessionCount} )`;
+                                      const headerTitle = applyTechnicalAssessmentTerms(
+                                        isKindergarten
+                                          ? `مواد برامج علاجية ( ${secondSessionCount} )`
+                                          : `مواد الدور الثانى ( ${secondSessionCount} )`,
+                                        educationType,
+                                        stage
+                                      );
                                       setHoveredNotesTooltip((prev) => {
                                         if (prev && prev.text === fullNotes && prev.subjectsTitle === subjectsTitle && prev.headerTitle === headerTitle && prev.studentName === studentName && prev.seatNumber === seatNo && prev.secretNumber === secretNo) {
                                           return null;
@@ -4248,8 +4309,8 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                                         };
                                       });
                                     }}
-                                    title={isKindergarten ? "معلومات وتفاصيل مواد برامج علاجية" : "معلومات وتفاصيل مواد الدور الثاني"}
-                                    aria-label={isKindergarten ? "معلومات وتفاصيل مواد برامج علاجية" : "معلومات وتفاصيل مواد الدور الثاني"}
+                                    title={applyTechnicalAssessmentTerms(isKindergarten ? "معلومات وتفاصيل مواد برامج علاجية" : "معلومات وتفاصيل مواد الدور الثاني", educationType, stage)}
+                                    aria-label={applyTechnicalAssessmentTerms(isKindergarten ? "معلومات وتفاصيل مواد برامج علاجية" : "معلومات وتفاصيل مواد الدور الثاني", educationType, stage)}
                                     className="absolute left-3 top-1/2 -translate-y-1/2 w-[30px] h-[30px] rounded-full flex items-center justify-center z-10 cursor-pointer select-none transition-all duration-200 ease-out bg-gradient-to-b from-[#FFF275] via-[#FFCA00] via-45% to-[#E58300] border-2 border-[#FFFBEB] shadow-[0_3px_7px_rgba(180,83,9,0.45),0_1px_2px_rgba(0,0,0,0.25),inset_0_1.5px_2px_rgba(255,255,255,0.9),inset_0_-2.5px_4px_rgba(146,64,14,0.65)] hover:scale-115 hover:brightness-110 hover:shadow-[0_0_14px_rgba(245,158,11,0.9),0_4px_8px_rgba(180,83,9,0.5),inset_0_1.5px_2px_rgba(255,255,255,0.95),inset_0_-2.5px_4px_rgba(146,64,14,0.65)] active:scale-95 active:translate-y-0.5 active:shadow-[0_1px_2px_rgba(180,83,9,0.4),inset_0_2.5px_4px_rgba(146,64,14,0.85)] overflow-hidden group/btn"
                                   >
                                     {/* 3D Glass Dome Specular Highlight */}
@@ -4277,7 +4338,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                               key={col.key}
                               style={{ minWidth: `${colWidth}px`, width: `${colWidth}px` }}
                               className="p-0 border-2 border-slate-900 bg-slate-200/70 relative group/cell"
-                              title="الطالب معفى من دراسة هذه المادة"
+                              title={applyTechnicalAssessmentTerms("الطالب معفى من دراسة هذه المادة", educationType, stage)}
                             >
                               <input
                                 id={`grade-cell-${index}-${col.key}`}
@@ -4334,7 +4395,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                               educational_vocational_activity: 0.1
                             }
                           : {};
-                        const isSplitAssessSubjectCell = (isMiddle || stage === 'primary' || (stage === 'secondary' && (col as any).hasWrittenExam === false)) && isSecondSemester && (splitAssessSubjectPercentageMap[col.key] !== undefined || (stage === 'secondary' && (col as any).hasWrittenExam === false));
+                        const isSplitAssessSubjectCell = (isMiddle || stage === 'primary' || ((stage === 'secondary' || isTechnicalStage) && (col as any).hasWrittenExam === false)) && isSecondSemester && (splitAssessSubjectPercentageMap[col.key] !== undefined || ((stage === 'secondary' || isTechnicalStage) && (col as any).hasWrittenExam === false));
                         if (isSplitAssessSubjectCell) {
                           const assess1 = student.assessments?.['first'] || student.assessments?.['الفصل الدراسي الأول'];
                           const assess2 = student.assessments?.[semester] || student.assessments?.['second'] || student.assessments?.['الفصل الدراسي الثاني'];
@@ -4491,7 +4552,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                   <div className="h-1 w-full bg-[linear-gradient(90deg,#6366f1,#c7d2fe,#ffffff,#c7d2fe,#6366f1)] bg-[length:200%_100%] animate-shine shadow-[0_0_8px_rgba(99,102,241,0.6)] rounded-full mb-6" style={{ animationDuration: "5s" }}></div>
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
-                      <label className="block text-sm font-bold text-black opacity-80">{(t as any).fieldName}</label>
+                      <label className="block text-sm font-bold text-black opacity-80">{applyTechnicalAssessmentTerms((t as any).fieldName || 'اسم المادة', educationType, stage)}</label>
                       <div className="flex items-center gap-2">
                         {newFieldNameEn.trim() && (
                           <span className="text-xs font-bold text-emerald-800 bg-emerald-100/90 border border-emerald-300 px-2 py-0.5 rounded-md truncate max-w-[140px]" dir="ltr">
@@ -4507,13 +4568,13 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                         maxLength={isKindergarten ? 100 : 30}
                         value={newFieldName}
                         onChange={(e) => setNewFieldName(e.target.value.slice(0, isKindergarten ? 100 : 30))}
-                        placeholder="اكتب اسم المادة باللغة العربية"
+                        placeholder={applyTechnicalAssessmentTerms("اكتب اسم المادة باللغة العربية", educationType, stage)}
                         className="w-full bg-white/70 backdrop-blur-sm border border-slate-900 rounded-xl pr-4 pl-12 py-3.5 text-indigo-900 focus:outline-none focus:border-indigo-500 font-bold transition-colors shadow-inner relative z-10"
                       />
                       <button
                         type="button"
                         onClick={() => {
-                          const ar = newFieldName.trim() || 'مادة دراسية جديدة';
+                          const ar = newFieldName.trim() || applyTechnicalAssessmentTerms('مادة دراسية جديدة', educationType, stage);
                           const currentEn = newFieldNameEn.trim() || getStoredSubjectEn('', ar);
                           setTempSubjectNameEn(currentEn);
                           setSubjectEnModal({
@@ -4524,8 +4585,8 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                         }}
                         title={
                           newFieldNameEn.trim()
-                            ? `اسم المادة بالإنجليزية: ${newFieldNameEn}`
-                            : 'إضافة / تعديل اسم المادة باللغة الإنجليزية'
+                            ? applyTechnicalAssessmentTerms(`اسم المادة بالإنجليزية: ${newFieldNameEn}`, educationType, stage)
+                            : applyTechnicalAssessmentTerms('إضافة / تعديل اسم المادة باللغة الإنجليزية', educationType, stage)
                         }
                         className={`absolute left-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-lg border border-slate-900 flex items-center justify-center transition-all shadow-sm active:scale-95 ${
                           newFieldNameEn.trim()
@@ -4591,7 +4652,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
 
                           <div className="mt-3">
                             <label className="block text-sm font-bold text-black mb-1.5 opacity-80">
-                              {((t as any).actualSubjectGrade || 'الدرجة الفعلية للمادة')}
+                              {applyTechnicalAssessmentTerms((t as any).actualSubjectGrade || 'الدرجة الفعلية للمادة', educationType, stage)}
                             </label>
                             <input
                               type="text"
@@ -4638,7 +4699,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                       ) : (
                         <>
                           <div>
-            <label className="block text-sm font-bold text-black mb-1.5 opacity-80">{(t as any).maxAssessmentsGrade}</label>
+            <label className="block text-sm font-bold text-black mb-1.5 opacity-80">{applyTechnicalAssessmentTerms((t as any).maxAssessmentsGrade || 'الدرجة العظمى للتقييمات', educationType, stage)}</label>
             <input
                 type="text"
                 inputMode="decimal"
@@ -4656,7 +4717,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                     onChange={(e) => setNewFieldHasWrittenExam(e.target.checked)}
                     className="w-5 h-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                   />
-                  <span className="text-sm font-bold text-black opacity-80">المادة لها إمتحان تحريرى</span>
+                  <span className="text-sm font-bold text-black opacity-80">{applyTechnicalAssessmentTerms('المادة لها إمتحان تحريرى', educationType, stage)}</span>
                 </label>
               </div>
           <div className={!newFieldHasWrittenExam ? "opacity-50 pointer-events-none" : ""}>
@@ -4684,7 +4745,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                     }}
                     className="w-5 h-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
                   />
-                  <span className="text-sm font-bold text-black opacity-80">المادة لها امتحان عملى</span>
+                  <span className="text-sm font-bold text-black opacity-80">{applyTechnicalAssessmentTerms('المادة لها امتحان عملى', educationType, stage)}</span>
                 </label>
               </div>
               <div className={`mb-3 ${!newFieldHasPracticalExam ? "opacity-50" : ""}`}>
@@ -4703,7 +4764,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
               </div>
                             <div className={!newFieldHasWrittenExam ? "opacity-50 pointer-events-none" : ""}>
             <label className="block text-sm font-bold text-black mb-1.5 opacity-80">
-              {((t as any).minPassPercentage || 'النسبة المئوية للدرجة الأدنى لنجاح الطالب فى الامتحان التحريرى للمادة فى الفصل الدراسي الثانى')}
+              {applyTechnicalAssessmentTerms((t as any).minPassPercentage || 'النسبة المئوية للدرجة الأدنى لنجاح الطالب فى الامتحان التحريرى للمادة فى الفصل الدراسي الثانى', educationType, stage)}
             </label>
             <div className="relative flex items-center">
                 <input
@@ -4719,7 +4780,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
 
                             <div className="mt-1">
                               <label className="block text-sm font-bold text-black mb-1.5 opacity-80">
-                                النسبة المئوية للدرجة الأدنى لنجاح الطالب فى كل الدرجات المخصصة للمادة
+                                {applyTechnicalAssessmentTerms('النسبة المئوية للدرجة الأدنى لنجاح الطالب فى كل الدرجات المخصصة للمادة', educationType, stage)}
                               </label>
                               <div className="relative flex items-center">
                                 <input
@@ -4735,7 +4796,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
 
                           <div className="mt-3">
                             <label className="block text-sm font-bold text-black mb-1.5 opacity-80">
-                              {((t as any).actualSubjectGrade || 'الدرجة الفعلية للمادة')}
+                              {applyTechnicalAssessmentTerms((t as any).actualSubjectGrade || 'الدرجة الفعلية للمادة', educationType, stage)}
                             </label>
                             <input
                               type="text"
@@ -4806,19 +4867,19 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                             <div className="flex items-center gap-2">
                               <GitFork className="w-5 h-5 text-indigo-700 transform rotate-180" />
                               <span className="font-bold text-indigo-950 text-base">
-                                المادة متشعبة الى مواد أخرى اختيارية للطلاب
+                                {applyTechnicalAssessmentTerms('المادة متشعبة الى مواد أخرى اختيارية للطلاب', educationType, stage)}
                               </span>
                             </div>
                           </label>
                           {newFieldIsBranched && (
                             <span className="min-h-[34px] inline-flex items-center text-xs font-bold px-3.5 py-1.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-300">
-                              {newFieldBranches.length} {newFieldBranches.length === 1 ? 'مادة فرعية' : 'مواد فرعية'}
+                              {newFieldBranches.length} {applyTechnicalAssessmentTerms(newFieldBranches.length === 1 ? 'مادة فرعية' : 'مواد فرعية', educationType, stage)}
                             </span>
                           )}
                         </div>
 
                         <p className="text-xs text-indigo-900/70 mt-1.5 font-medium leading-relaxed pr-7">
-                          اختر هذا الخيار في حال تشعب المادة إلى مقررات بديلة يدرس كل طالب مادة معينة منها مثال : اللغة الأجنبية الثانية ( الفرنسية - الألمانية - الأسبانية - الإيطالية )
+                          {applyTechnicalAssessmentTerms('اختر هذا الخيار في حال تشعب المادة إلى مقررات بديلة يدرس كل طالب مادة معينة منها مثال : اللغة الأجنبية الثانية ( الفرنسية - الألمانية - الأسبانية - الإيطالية )', educationType, stage)}
                         </p>
 
                         {newFieldIsBranched && (
@@ -4839,7 +4900,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                                     handleAddBranch();
                                   }
                                 }}
-                                placeholder="اكتب هنا اسم المادة الفرعية واضغط على زر إضافة"
+                                placeholder={applyTechnicalAssessmentTerms("اكتب هنا اسم المادة الفرعية واضغط على زر إضافة", educationType, stage)}
                                 className="flex-1 bg-white border border-indigo-300 rounded-xl px-3.5 py-2 text-indigo-950 text-sm font-bold focus:outline-none focus:border-indigo-600 shadow-inner"
                               />
                               <button
@@ -4848,7 +4909,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                                 className="px-4 py-2 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white rounded-xl text-sm font-bold flex items-center justify-center gap-1.5 shadow-sm transition-transform active:scale-95 cursor-pointer"
                               >
                                 <Plus className="w-4 h-4" />
-                                <span>إضافة مادة فرعية</span>
+                                <span>{applyTechnicalAssessmentTerms('إضافة مادة فرعية', educationType, stage)}</span>
                               </button>
                             </div>
 
@@ -4888,7 +4949,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                                       type="button"
                                       onClick={() => handleRemoveBranch(bIdx)}
                                       className="w-4 h-4 rounded-full hover:bg-red-200 text-red-600 flex items-center justify-center transition-colors cursor-pointer"
-                                      title="حذف المادة الفرعية"
+                                      title={applyTechnicalAssessmentTerms("حذف المادة الفرعية", educationType, stage)}
                                     >
                                       <X className="w-3 h-3" />
                                     </button>
@@ -4897,7 +4958,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                               </div>
                             ) : (
                               <p className="text-xs text-amber-700 font-bold bg-amber-50 border border-amber-200 rounded-lg p-2 text-center">
-                                لم يتم إضافة فروع للمادة بعد. يرجى كتابة اسم المادة الفرعية والضغط على زر الإضافة أو اختيار من المقترحات.
+                                {applyTechnicalAssessmentTerms('لم يتم إضافة فروع للمادة بعد. يرجى كتابة اسم المادة الفرعية والضغط على زر الإضافة أو اختيار من المقترحات.', educationType, stage)}
                               </p>
                             )}
                           </motion.div>
@@ -5000,7 +5061,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                                 setNewFieldMaxWrittenGrade(getDefaultWrittenGrade(stage));
                                 setNewFieldHasPracticalExam(false);
                                 setNewFieldMaxPracticalGrade('');
-                                setNewFieldMinPassPercentage('30');
+                                setNewFieldMinPassPercentage((stage === 'secondary' || isTechnicalStage) ? '25' : '30');
                                 setNewFieldMinTotalPassPercentage('50');
                                 setNewFieldLearningOutcomes('grades');
                                 setNewFieldIsAddedToTotal(true);
@@ -5038,10 +5099,10 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
               <div className="absolute inset-[-100%] animate-[spin_10s_linear_infinite] bg-[conic-gradient(from_0deg,#000000_0%,#ffffff_25%,#000000_50%,#ffffff_75%,#000000_100%)] pointer-events-none" />
               <div className="relative bg-[linear-gradient(135deg,#fef3c7,#fef08a,#fef9c3,#fef3c7)] bg-[length:300%_300%] animate-shine rounded-[26px] w-full h-full border border-white/60 relative z-10">
                 <div className="p-6 md:p-8">
-                  <motion.h3 animate={{ rotate: [-2, 2, -2] }} transition={{ repeat: Infinity, duration: 4, ease: "easeInOut" }} className="text-2xl text-center font-bold text-amber-950 mb-5 drop-shadow-sm relative z-10">{(t as any).selectSubjectToEdit}</motion.h3>
+                  <motion.h3 animate={{ rotate: [-2, 2, -2] }} transition={{ repeat: Infinity, duration: 4, ease: "easeInOut" }} className="text-2xl text-center font-bold text-amber-950 mb-5 drop-shadow-sm relative z-10">{applyTechnicalAssessmentTerms((t as any).selectSubjectToEdit || 'اختر المادة لتعديلها', educationType, stage)}</motion.h3>
                   <div className="flex flex-col gap-2.5 max-h-[55vh] overflow-y-auto pr-2 pl-1 custom-scrollbar mb-6 relative z-10">
                     {editableCols.length === 0 ? (
-                      <p className="text-center text-amber-400 py-4 font-bold">لا توجد مواد قابلة للتعديل</p>
+                      <p className="text-center text-amber-400 py-4 font-bold">{applyTechnicalAssessmentTerms('لا توجد مواد قابلة للتعديل', educationType, stage)}</p>
                     ) : (
                       editableCols.map(c => {
                         const targetCol = customCols.find(col => col.key === c.key) || c;
@@ -5075,9 +5136,9 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                                   ? ovr.minPassPercentage.toString() 
                                   : (targetCol?.minPassPercentage !== undefined 
                                       ? targetCol.minPassPercentage.toString() 
-                                      : (isKindergarten ? "50" : "30"));
+                                      : (isKindergarten ? "50" : ((stage === 'secondary' || isTechnicalStage) ? "25" : "30")));
                                 if (hasExam && (minPass === "70" || minPass === "10" || minPass === "7.2")) {
-                                  minPass = "30";
+                                  minPass = (stage === 'secondary' || isTechnicalStage) ? "25" : "30";
                                 }
 
                                 const isRel = c.key === 'religion' || label.includes('دين');
@@ -5143,7 +5204,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                               {isSubjectBranched && (
                                 <span className="min-h-[30px] inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 shrink-0">
                                   <GitFork className="w-3 h-3 transform rotate-180 text-amber-800" />
-                                  <span>متشعبة</span>
+                                  <span>{isTechnicalStage ? 'متشعب' : 'متشعبة'}</span>
                                 </span>
                               )}
                             </button>
@@ -5183,11 +5244,11 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
               <div className="absolute inset-[-100%] animate-[spin_10s_linear_infinite] bg-[conic-gradient(from_0deg,#000000_0%,#ffffff_25%,#000000_50%,#ffffff_75%,#000000_100%)] pointer-events-none" />
               <div className="relative bg-[linear-gradient(135deg,#fef3c7,#fef08a,#fef9c3,#fef3c7)] bg-[length:300%_300%] animate-shine rounded-[26px] w-full h-full border border-white/60">
                 <div className="p-8 max-h-[90vh] overflow-y-auto custom-scrollbar">
-                  <motion.h3 animate={{ rotate: [-2, 2, -2] }} transition={{ repeat: Infinity, duration: 4, ease: "easeInOut" }} className="text-2xl text-center font-bold text-amber-950 mb-2 drop-shadow-sm">{(t as any).editSubject}</motion.h3>
+                  <motion.h3 animate={{ rotate: [-2, 2, -2] }} transition={{ repeat: Infinity, duration: 4, ease: "easeInOut" }} className="text-2xl text-center font-bold text-amber-950 mb-2 drop-shadow-sm">{applyTechnicalAssessmentTerms((t as any).editSubject || 'تعديل إعدادات مادة دراسية', educationType, stage)}</motion.h3>
                   <div className="h-1 w-full bg-[linear-gradient(90deg,#d97706,#fde68a,#ffffff,#fde68a,#d97706)] bg-[length:200%_100%] animate-shine shadow-[0_0_8px_rgba(217,119,6,0.6)] rounded-full mb-6" style={{ animationDuration: "5s" }}></div>
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
-                      <label className="block text-sm font-bold text-black opacity-80">{(t as any).fieldName}</label>
+                      <label className="block text-sm font-bold text-black opacity-80">{applyTechnicalAssessmentTerms((t as any).fieldName || 'اسم المادة', educationType, stage)}</label>
                       <div className="flex items-center gap-2">
                         {editFieldNameEn.trim() && (
                           <span className="text-xs font-bold text-emerald-800 bg-emerald-100/90 border border-emerald-300 px-2 py-0.5 rounded-md truncate max-w-[140px]" dir="ltr">
@@ -5203,13 +5264,13 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                         maxLength={isKindergarten ? 100 : 30}
                         value={editFieldName}
                         onChange={(e) => setEditFieldName(e.target.value.slice(0, isKindergarten ? 100 : 30))}
-                        placeholder="اكتب اسم المادة باللغة العربية"
+                        placeholder={applyTechnicalAssessmentTerms("اكتب اسم المادة باللغة العربية", educationType, stage)}
                         className="w-full bg-white/70 backdrop-blur-sm border border-slate-900 rounded-xl pr-4 pl-12 py-3.5 text-amber-900 focus:outline-none focus:border-amber-500 font-bold transition-colors shadow-inner relative z-10"
                       />
                       <button
                         type="button"
                         onClick={() => {
-                          const ar = editFieldName.trim() || 'المادة الدراسية';
+                          const ar = editFieldName.trim() || applyTechnicalAssessmentTerms('المادة الدراسية', educationType, stage);
                           const currentEn = editFieldNameEn.trim() || (fieldToEdit ? getStoredSubjectEn(fieldToEdit, ar) : '');
                           setTempSubjectNameEn(currentEn);
                           setSubjectEnModal({
@@ -5220,8 +5281,8 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                         }}
                         title={
                           editFieldNameEn.trim()
-                            ? `اسم المادة بالإنجليزية: ${editFieldNameEn}`
-                            : 'إضافة / تعديل اسم المادة باللغة الإنجليزية'
+                            ? applyTechnicalAssessmentTerms(`اسم المادة بالإنجليزية: ${editFieldNameEn}`, educationType, stage)
+                            : applyTechnicalAssessmentTerms('إضافة / تعديل اسم المادة باللغة الإنجليزية', educationType, stage)
                         }
                         className={`absolute left-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-lg border border-slate-900 flex items-center justify-center transition-all shadow-sm active:scale-95 ${
                           editFieldNameEn.trim()
@@ -5287,7 +5348,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
 
                           <div className="mt-3">
                             <label className="block text-sm font-bold text-black mb-1.5 opacity-80">
-                              {((t as any).actualSubjectGrade || 'الدرجة الفعلية للمادة')}
+                              {applyTechnicalAssessmentTerms((t as any).actualSubjectGrade || 'الدرجة الفعلية للمادة', educationType, stage)}
                             </label>
                             <input
                               type="text"
@@ -5334,7 +5395,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                       ) : (
                         <>
                           <div>
-            <label className="block text-sm font-bold text-black mb-1.5 opacity-80">{(t as any).maxAssessmentsGrade}</label>
+            <label className="block text-sm font-bold text-black mb-1.5 opacity-80">{applyTechnicalAssessmentTerms((t as any).maxAssessmentsGrade || 'الدرجة العظمى للتقييمات', educationType, stage)}</label>
             <input
                 type="text"
                 inputMode="decimal"
@@ -5352,7 +5413,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                     onChange={(e) => setEditFieldHasWrittenExam(e.target.checked)}
                     className="w-5 h-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                   />
-                  <span className="text-sm font-bold text-black opacity-80">المادة لها إمتحان تحريرى</span>
+                  <span className="text-sm font-bold text-black opacity-80">{applyTechnicalAssessmentTerms('المادة لها إمتحان تحريرى', educationType, stage)}</span>
                 </label>
               </div>
           <div className={!editFieldHasWrittenExam ? "opacity-50 pointer-events-none" : ""}>
@@ -5380,7 +5441,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                     }}
                     className="w-5 h-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
                   />
-                  <span className="text-sm font-bold text-black opacity-80">المادة لها امتحان عملى</span>
+                  <span className="text-sm font-bold text-black opacity-80">{applyTechnicalAssessmentTerms('المادة لها امتحان عملى', educationType, stage)}</span>
                 </label>
               </div>
               <div className={`mb-3 ${!editFieldHasPracticalExam ? "opacity-50" : ""}`}>
@@ -5399,7 +5460,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
               </div>
                           <div className={!editFieldHasWrittenExam ? "opacity-50 pointer-events-none" : ""}>
                             <label className="block text-sm font-bold text-black mb-1.5 opacity-80">
-                              {((t as any).minPassPercentage || 'النسبة المئوية للدرجة الأدنى لنجاح الطالب فى الامتحان التحريرى للمادة فى الفصل الدراسي الثانى')}
+                              {applyTechnicalAssessmentTerms((t as any).minPassPercentage || 'النسبة المئوية للدرجة الأدنى لنجاح الطالب فى الامتحان التحريرى للمادة فى الفصل الدراسي الثانى', educationType, stage)}
                             </label>
                             <div className="relative flex items-center">
                               <input
@@ -5415,7 +5476,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
 
                           <div className="mt-1">
                             <label className="block text-sm font-bold text-black mb-1.5 opacity-80">
-                              النسبة المئوية للدرجة الأدنى لنجاح الطالب فى كل الدرجات المخصصة للمادة
+                              {applyTechnicalAssessmentTerms('النسبة المئوية للدرجة الأدنى لنجاح الطالب فى كل الدرجات المخصصة للمادة', educationType, stage)}
                             </label>
                             <div className="relative flex items-center">
                               <input
@@ -5431,7 +5492,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
 
                           <div className="mt-3">
                             <label className="block text-sm font-bold text-black mb-1.5 opacity-80">
-                              {((t as any).actualSubjectGrade || 'الدرجة الفعلية للمادة')}
+                              {applyTechnicalAssessmentTerms((t as any).actualSubjectGrade || 'الدرجة الفعلية للمادة', educationType, stage)}
                             </label>
                             <input
                               type="text"
@@ -5502,19 +5563,19 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                             <div className="flex items-center gap-2">
                               <GitFork className="w-5 h-5 text-amber-800 transform rotate-180" />
                               <span className="font-bold text-amber-950 text-base">
-                                المادة متشعبة الى مواد أخرى اختيارية للطلاب
+                                {applyTechnicalAssessmentTerms('المادة متشعبة الى مواد أخرى اختيارية للطلاب', educationType, stage)}
                               </span>
                             </div>
                           </label>
                           {editFieldIsBranched && (
                             <span className="min-h-[34px] inline-flex items-center text-xs font-bold px-3.5 py-1.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
-                              {editFieldBranches.length} {editFieldBranches.length === 1 ? 'مادة فرعية' : 'مواد فرعية'}
+                              {editFieldBranches.length} {applyTechnicalAssessmentTerms(editFieldBranches.length === 1 ? 'مادة فرعية' : 'مواد فرعية', educationType, stage)}
                             </span>
                           )}
                         </div>
 
                         <p className="text-xs text-amber-900/70 mt-1.5 font-medium leading-relaxed pr-7">
-                          اختر هذا الخيار في حال تشعب المادة إلى مقررات بديلة يدرس كل طالب مادة معينة منها مثال : اللغة الأجنبية الثانية ( الفرنسية - الألمانية - الأسبانية - الإيطالية )
+                          {applyTechnicalAssessmentTerms('اختر هذا الخيار في حال تشعب المادة إلى مقررات بديلة يدرس كل طالب مادة معينة منها مثال : اللغة الأجنبية الثانية ( الفرنسية - الألمانية - الأسبانية - الإيطالية )', educationType, stage)}
                         </p>
 
                         {editFieldIsBranched && (
@@ -5535,7 +5596,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                                     handleAddEditBranch();
                                   }
                                 }}
-                                placeholder="اكتب هنا اسم المادة الفرعية واضغط على زر إضافة"
+                                placeholder={applyTechnicalAssessmentTerms("اكتب هنا اسم المادة الفرعية واضغط على زر إضافة", educationType, stage)}
                                 className="flex-1 bg-white border border-amber-300 rounded-xl px-3.5 py-2 text-amber-950 text-sm font-bold focus:outline-none focus:border-amber-600 shadow-inner"
                               />
                               <button
@@ -5544,7 +5605,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                                 className="px-4 py-2 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 text-white rounded-xl text-sm font-bold flex items-center justify-center gap-1.5 shadow-sm transition-transform active:scale-95 cursor-pointer"
                               >
                                 <Plus className="w-4 h-4" />
-                                <span>إضافة مادة فرعية</span>
+                                <span>{applyTechnicalAssessmentTerms('إضافة مادة فرعية', educationType, stage)}</span>
                               </button>
                             </div>
 
@@ -5584,7 +5645,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                                       type="button"
                                       onClick={() => handleRemoveEditBranch(bIdx)}
                                       className="w-4 h-4 rounded-full hover:bg-red-200 text-red-600 flex items-center justify-center transition-colors cursor-pointer"
-                                      title="حذف المادة الفرعية"
+                                      title={applyTechnicalAssessmentTerms("حذف المادة الفرعية", educationType, stage)}
                                     >
                                       <X className="w-3 h-3" />
                                     </button>
@@ -5593,7 +5654,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                               </div>
                             ) : (
                               <p className="text-xs text-amber-800 font-bold bg-amber-100/60 border border-amber-200 rounded-lg p-2 text-center">
-                                لم يتم إضافة فروع للمادة بعد. يرجى كتابة اسم المادة الفرعية والضغط على زر الإضافة أو اختيار من المقترحات.
+                                {applyTechnicalAssessmentTerms('لم يتم إضافة فروع للمادة بعد. يرجى كتابة اسم المادة الفرعية والضغط على زر الإضافة أو اختيار من المقترحات.', educationType, stage)}
                               </p>
                             )}
                           </motion.div>
@@ -5685,7 +5746,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                               const maxP = editFieldHasPracticalExam && editFieldMaxPracticalGrade.trim() && !isNaN(parseFloat(editFieldMaxPracticalGrade))
                                 ? parseFloat(editFieldMaxPracticalGrade)
                                 : undefined;
-                              const minP = editFieldHasWrittenExam && editFieldMinPassPercentage.trim() && !isNaN(parseFloat(editFieldMinPassPercentage)) ? parseFloat(editFieldMinPassPercentage) : (editFieldHasWrittenExam ? 30 : undefined);
+                              const minP = editFieldHasWrittenExam && editFieldMinPassPercentage.trim() && !isNaN(parseFloat(editFieldMinPassPercentage)) ? parseFloat(editFieldMinPassPercentage) : (editFieldHasWrittenExam ? ((stage === 'secondary' || isTechnicalStage) ? 25 : 30) : undefined);
                               const isRel = fieldToEdit === 'religion' || editFieldName.includes('دين');
                               const minTotalP = editFieldMinTotalPassPercentage.trim() && !isNaN(parseFloat(editFieldMinTotalPassPercentage)) ? parseFloat(editFieldMinTotalPassPercentage) : (isRel ? 70 : 50);
                               const maxTotal = (stage === 'primary' && fieldToEdit === 'arabic') ? 100 : (maxA + (maxW || 0) + (maxP || 0));
@@ -5769,10 +5830,10 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
               <div className="absolute inset-[-100%] animate-[spin_10s_linear_infinite] bg-[conic-gradient(from_0deg,#000000_0%,#ffffff_25%,#000000_50%,#ffffff_75%,#000000_100%)] pointer-events-none" />
               <div className="relative bg-[linear-gradient(135deg,#ffe4e6,#ffedd5,#fee2e2,#ffe4e6)] bg-[length:300%_300%] animate-shine rounded-[26px] w-full h-full border border-white/60 relative z-10">
                 <div className="p-6 md:p-8">
-                  <motion.h3 animate={{ rotate: [-2, 2, -2] }} transition={{ repeat: Infinity, duration: 4, ease: "easeInOut" }} className="text-2xl text-center font-bold text-rose-950 mb-5 drop-shadow-sm relative z-10">{(t as any).selectSubjectToDelete}</motion.h3>
+                  <motion.h3 animate={{ rotate: [-2, 2, -2] }} transition={{ repeat: Infinity, duration: 4, ease: "easeInOut" }} className="text-2xl text-center font-bold text-rose-950 mb-5 drop-shadow-sm relative z-10">{applyTechnicalAssessmentTerms((t as any).selectSubjectToDelete || 'اختر المادة الدراسية للحذف', educationType, stage)}</motion.h3>
                   <div className="flex flex-col gap-2.5 max-h-[55vh] overflow-y-auto pr-2 pl-1 custom-scrollbar mb-6 relative z-10">
                     {deletableCols.length === 0 ? (
-                      <p className="text-center text-rose-400 py-4 font-bold">لا توجد مواد قابلة للحذف</p>
+                      <p className="text-center text-rose-400 py-4 font-bold">{applyTechnicalAssessmentTerms('لا توجد مواد قابلة للحذف', educationType, stage)}</p>
                     ) : (
                       deletableCols.map(c => (
                         <div key={c.key} className="relative p-[2px] rounded-xl overflow-hidden group shadow-sm shrink-0">
@@ -5828,7 +5889,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                   <div className="w-20 h-20 rounded-full bg-white/80 flex items-center justify-center mx-auto mb-6 text-rose-500 shadow-inner border border-rose-100 relative z-10">
                     <Trash2 className="w-10 h-10 drop-shadow-sm" />
                   </div>
-                  <motion.h3 animate={{ rotate: [-2, 2, -2] }} transition={{ repeat: Infinity, duration: 4, ease: "easeInOut" }} className="text-2xl text-center font-bold text-rose-950 mb-3 drop-shadow-sm relative z-10 whitespace-nowrap">{(t as any).confirmDeleteSubject}</motion.h3>
+                  <motion.h3 animate={{ rotate: [-2, 2, -2] }} transition={{ repeat: Infinity, duration: 4, ease: "easeInOut" }} className="text-xl sm:text-2xl text-center font-bold text-rose-950 mb-3 drop-shadow-sm relative z-10">{applyTechnicalAssessmentTerms((t as any).confirmDeleteSubject || 'تأكيد حذف المادة الدراسية', educationType, stage)}</motion.h3>
                   {fieldToDelete && (
                     <div className="relative p-[3px] rounded-xl overflow-hidden mb-8 shadow-sm relative z-10 mx-auto w-full">
                       <div className="absolute inset-[-100%] animate-[spin_4s_linear_infinite] bg-[conic-gradient(from_0deg,transparent_0_50%,rgba(0,0,0,0.3)_100%)] pointer-events-none" />
@@ -5894,10 +5955,10 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                     <RotateCcw className="w-10 h-10 drop-shadow-sm" />
                   </div>
                   <h3 className="text-2xl text-center font-bold text-slate-900 mb-3 drop-shadow-sm relative z-10">
-                    إستعادة المواد الدراسية الافتراضية
+                    {applyTechnicalAssessmentTerms('إستعادة المواد الدراسية الافتراضية', educationType, stage)}
                   </h3>
                   <p className="text-sm font-semibold text-slate-700 mb-7 leading-relaxed relative z-10">
-                    سيتم استعادة جميع المواد الدراسية الافتراضية المحذوفة وإعادتها للترتيب والإعدادات الأصلية لهذا الصف مع الإبقاء على درجات الطلاب المسجلة.
+                    {applyTechnicalAssessmentTerms('سيتم استعادة جميع المواد الدراسية الافتراضية المحذوفة وإعادتها للترتيب والإعدادات الأصلية لهذا الصف مع الإبقاء على درجات الطلاب المسجلة.', educationType, stage)}
                   </p>
                   <div className="flex justify-center gap-3 relative z-10">
                     <div className="flex-1 relative p-[3px] rounded-xl overflow-hidden group">
@@ -6199,7 +6260,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
               {/* Header Title: كتابة 'مواد الدور الثاني' في أعلى مربع التلميح وتحته المرحلة - الصف - الفصل الدراسي الثانى - اسم الطالب - رقم الجلوس - الرقم السري */}
               <div className="flex flex-col items-center justify-center border-b border-amber-400/30 pb-3 mb-4 gap-2 text-center">
                 <div className="bg-amber-400/20 border border-amber-400/50 text-amber-200 px-6 py-1.5 rounded-xl text-base md:text-lg font-black shadow-sm text-center tracking-wide">
-                  {hoveredNotesTooltip.headerTitle || (isKindergarten ? `مواد برامج علاجية ( ${hoveredNotesTooltip.lines?.length || 0} )` : `مواد الدور الثانى ( ${hoveredNotesTooltip.lines?.length || 0} )`)}
+                  {hoveredNotesTooltip.headerTitle || applyTechnicalAssessmentTerms(isKindergarten ? `مواد برامج علاجية ( ${hoveredNotesTooltip.lines?.length || 0} )` : `مواد الدور الثانى ( ${hoveredNotesTooltip.lines?.length || 0} )`, educationType, stage)}
                 </div>
                 {(() => {
                   const stageLabel = (() => {
@@ -6406,7 +6467,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                       </div>
                       <div>
                         <h3 className="text-base font-extrabold text-slate-900">
-                          تحرير اسم المادة باللغة الإنجليزية
+                          {applyTechnicalAssessmentTerms('تحرير اسم المادة باللغة الإنجليزية', educationType, stage)}
                         </h3>
                         <p className="text-xs font-bold text-purple-700">
                           {subjectEnModal.arName}
@@ -6443,7 +6504,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                   </div>
 
                   <p className="text-[11px] font-bold text-slate-500 leading-relaxed text-right">
-                    سيتم حفظ واستخدام اسم المادة باللغة الإنجليزية في الشهادات والتقارير المطبوعة باللغة الإنجليزية.
+                    {applyTechnicalAssessmentTerms('سيتم حفظ واستخدام اسم المادة باللغة الإنجليزية في الشهادات والتقارير المطبوعة باللغة الإنجليزية.', educationType, stage)}
                   </p>
 
                   <div className="flex items-center gap-3 pt-1">

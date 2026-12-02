@@ -48,7 +48,7 @@ export const GradingSettingsModal: React.FC<GradingSettingsModalProps> = ({
   mercyOnly = false,
 }) => {
   const isFirstSemester = semester === 'first' || semester === 'الفصل الدراسي الأول';
-  const hasMercyRules = mercyOnly || ((stage === 'primary' || stage === 'middle' || stage === 'prep' || stage === 'secondary') && !isFirstSemester);
+  const hasMercyRules = mercyOnly || ((stage === 'primary' || stage === 'middle' || stage === 'prep' || stage === 'secondary' || isTechnicalEducationSchool(undefined, stage)) && !isFirstSemester);
   const [currentSettings, setCurrentSettings] = useState<GradingSettings>(() => getGradingSettings(stage, selectedGrade));
   const [isUnlocked, setIsUnlocked] = useState<boolean>(false);
 

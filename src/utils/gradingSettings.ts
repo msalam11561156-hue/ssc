@@ -1,4 +1,5 @@
 import { StudentData, AssessmentGrades } from '../types';
+import { isTechnicalEducationSchool } from '../i18n';
 
 export interface GradingSettings {
   showName: boolean;
@@ -202,7 +203,8 @@ export const getPrimaryStudentMercyBoosts = (
     stage === 'primary' ||
     stage === 'middle' ||
     stage === 'prep' ||
-    stage === 'secondary';
+    stage === 'secondary' ||
+    isTechnicalEducationSchool(undefined, stage);
   if (!student || !isSupportedStage || !settings) return result;
   if (settings.isMercyEnabled === false) return result;
 

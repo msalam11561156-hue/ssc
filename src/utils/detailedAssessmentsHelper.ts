@@ -81,7 +81,7 @@ export const distributeTotalToDetailedAssessment = (
   isSecondary2Modern?: boolean
 ): DetailedAssessmentItem => {
   const str = String(totalVal ?? '').trim();
-  const isSecondary = stage === 'secondary';
+  const isSecondary = stage === 'secondary' || isTechnicalEducationSchool(undefined, stage);
   const isMiddle = stage === 'middle' || stage === 'prep' || (maxAssessmentsGrade === 70 && !isSecondary);
 
   const roundClean = (v: number): string => {
@@ -496,7 +496,7 @@ export async function exportSubjectDetailedAssessmentsPdf(
   const spacer2Width = 15;
 
   const isMiddleStage = stage === 'middle' || stage === 'prep';
-  const isSecondaryStage = stage === 'secondary';
+  const isSecondaryStage = stage === 'secondary' || isTechnicalEducationSchool(educationType, stage);
   const isMiddleOrSecondaryStage = isMiddleStage || isSecondaryStage;
   const showSeat = options.showSeatNumber !== false;
 

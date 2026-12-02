@@ -616,24 +616,31 @@ function drawCenteredText(
   text = formatPdfText(text);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
-  const m = ctx.measureText(text);
+
+  let currentFontSize = 24;
+  const fontMatch = ctx.font.match(/(\d+(\.\d+)?)px/);
+  if (fontMatch) {
+    currentFontSize = parseFloat(fontMatch[1]);
+  }
+  const baseFontFamily = ctx.font.replace(/(\d+(\.\d+)?)px/, '__SIZE__px');
+
+  let m = ctx.measureText(text);
+  if (maxWidth !== undefined) {
+    while (m.width > maxWidth && currentFontSize > 9) {
+      currentFontSize -= 0.5;
+      ctx.font = baseFontFamily.replace('__SIZE__', String(currentFontSize));
+      m = ctx.measureText(text);
+    }
+  }
+
   const asc = m.actualBoundingBoxAscent ?? 0;
   const desc = m.actualBoundingBoxDescent ?? 0;
-  const shouldSquash = maxWidth !== undefined && m.width > maxWidth;
   if (asc > 0 || desc > 0) {
     const drawY = centerY + (asc - desc) / 2;
-    if (shouldSquash) {
-      ctx.fillText(text, centerX, drawY, maxWidth);
-    } else {
-      ctx.fillText(text, centerX, drawY);
-    }
+    ctx.fillText(text, centerX, drawY);
   } else {
     ctx.textBaseline = 'middle';
-    if (shouldSquash) {
-      ctx.fillText(text, centerX, centerY + 2, maxWidth);
-    } else {
-      ctx.fillText(text, centerX, centerY + 2);
-    }
+    ctx.fillText(text, centerX, centerY + 2);
   }
 }
 
@@ -3296,7 +3303,7 @@ function evaluateStudentSingleSubjectSummary(
 
     const gradingSettings = getGradingSettings(stage, selectedGrade);
     const hasMercyStage =
-      stage === 'primary' || stage === 'middle' || stage === 'prep' || stage === 'secondary';
+      stage === 'primary' || stage === 'middle' || stage === 'prep' || stage === 'secondary' || isTechnicalEducationSchool(undefined, stage);
     const mercyBoosts = hasMercyStage
       ? getPrimaryStudentMercyBoosts(
           student,
@@ -5831,7 +5838,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
     const absenceSem2 =
       rawAbsenceObj && typeof rawAbsenceObj === 'object' ? String(rawAbsenceObj['second'] ?? '') : '';
 
-    cellValues.serial = String(globalIdx + 1);
+    cellValues.serial = reportType === 'calling_list' ? String(_rIdx + 1) : String(globalIdx + 1);
     cellValues.name = student.name || '';
     cellValues.nationalId = student.nationalId || '';
     const ageOnOct1 = calculateAgeOnOct1_2026(student.nationalId);
