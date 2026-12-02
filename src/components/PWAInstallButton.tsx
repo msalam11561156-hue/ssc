@@ -48,28 +48,28 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ lang = 'ar',
         <div className="fixed inset-0 z-[99999] flex items-center justify-center p-3 sm:p-5 bg-slate-950/85 backdrop-blur-md overflow-hidden animate-in fade-in duration-200" dir="rtl">
           <div className="relative w-[95vw] md:w-[80vw] lg:w-[70vw] max-w-4xl bg-slate-900 border-2 border-amber-400/80 rounded-3xl shadow-2xl p-4 sm:p-5 text-white flex flex-col items-center max-h-[95vh] animate-in zoom-in-75 duration-300 ease-out">
             
-            {/* Image display area fitting screen without scrollbars, balanced spacing */}
+            {/* Image display area fitting screen without scrollbars, balanced spacing with another 10% height increase */}
             <div className="w-full flex justify-center mb-3 mt-1 shrink-0">
-              <div className="border-3 border-amber-400/90 rounded-2xl overflow-hidden shadow-xl shadow-amber-500/20 bg-slate-950 w-full flex items-center justify-center">
+              <div className="border-3 border-amber-400/90 rounded-2xl overflow-hidden shadow-xl shadow-amber-500/20 bg-slate-950 w-full flex items-center justify-center h-[56vh] sm:h-[66vh]">
                 <img
                   src="/assets/aistudio/464646__1__e699e53f.jfif"
                   alt="كيفية تثبيت التطبيق"
-                  className="max-h-[46vh] sm:max-h-[54vh] w-full object-fill block"
+                  className="w-full h-full object-fill block"
                 />
               </div>
             </div>
 
-            {/* Step 3 text updated with SMART CONTROL */}
+            {/* Text updated with requested wording */}
             <div className="w-full bg-slate-800/90 border border-amber-400/50 rounded-xl py-2 px-3 mb-3 text-center shrink-0 shadow-md">
               <p className="text-xs sm:text-sm font-bold text-amber-300 leading-relaxed">
-                3 - بعد التثبيت استعرض أيقونة التطبيق على سطح المكتب ( SMART CONTROL ) للفتح السريع والعمل بدون إنترنت بكفاءة كاملة.
+                بعد التثبيت استعرض أيقونة التطبيق ( SMART CONTROL ) على سطح المكتب للفتح السريع والعمل بدون إنترنت بكفاءة كاملة.
               </p>
             </div>
 
-            {/* OK button with height increased by 50% */}
+            {/* OK button with white border */}
             <button
               onClick={() => setShowModal(false)}
-              className="w-full max-w-xs py-3 sm:py-3.5 px-6 rounded-xl bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 hover:from-amber-400 hover:to-yellow-300 text-slate-950 font-black text-sm sm:text-base shadow-lg shadow-amber-500/30 transition-all cursor-pointer shrink-0 active:scale-95"
+              className="w-full max-w-xs py-3 sm:py-3.5 px-6 rounded-xl border-2 border-white bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 hover:from-amber-400 hover:to-yellow-300 text-slate-950 font-black text-sm sm:text-base shadow-lg shadow-amber-500/30 transition-all cursor-pointer shrink-0 active:scale-95"
             >
               حسنا
             </button>
