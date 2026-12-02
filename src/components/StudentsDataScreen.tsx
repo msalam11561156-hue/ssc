@@ -10,7 +10,7 @@ import { ActionMenuButton } from './ActionMenuButton';
 import { BrandHeader } from './BrandHeader';
 import { ScrollFadeMenuCard } from './ScrollFadeContainer';
 import { ensureCellVisible } from '../utils/cellNavigation';
-import { exportStudentsDataToPdf, exportExamScheduleToPdf, getSubjectsConfigForStageGrade, PdfReportType, RowBgTheme, CustomControlSheetOptions } from '../utils/exportPdf';
+import { exportStudentsDataToPdf, exportExamScheduleToPdf, exportControlSheetWord, getSubjectsConfigForStageGrade, PdfReportType, RowBgTheme, CustomControlSheetOptions } from '../utils/exportPdf';
 import { RowThemeSelector, getTableRowColorStyle } from './RowThemeSelector';
 import { PasswordModal } from './PasswordModal';
 import { getDeviceId } from '../utils/activationManager';
@@ -35,6 +35,7 @@ import {
 } from '../utils/customClasses';
 import { validateAllStudentsComplete } from '../utils/validateBlankControlSheet';
 import { IncompleteStudentsAlertModal } from './IncompleteStudentsAlertModal';
+import { ControlSheetExportModal } from './ControlSheetExportModal';
 
 const GradingSettingsModal = lazy(() => import('./GradingSettingsModal').then(m => ({ default: m.GradingSettingsModal })));
 const SeatNumbersModal = lazy(() => import('./SeatNumbersModal').then(m => ({ default: m.SeatNumbersModal })));
@@ -469,8 +470,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
       const { customCols: subjCols, defaultSubjectsOverrides: subjOvr } = getSubjectsConfigForStageGrade(
         stage,
         selectedGrade,
-        isHomeschoolResolved,
-        semester
+        isHomeschoolResolved
       );
       if (Array.isArray(subjCols) && subjCols.length > 0) {
         const list = subjCols.map((sc: any) => subjOvr?.[sc.key]?.label || sc.label).filter(Boolean);
@@ -490,7 +490,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
       'تكنولوجيا المعلومات والاتصالات',
       'التربية الفنية'
     ];
-  }, [stage, selectedGrade, title, semester]);
+  }, [stage, selectedGrade, title]);
 
   const [schedDay, setSchedDay] = useState<string>('السبت');
   const [schedDate, setSchedDate] = useState<string>('');
@@ -912,6 +912,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
   const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
   const [isToolsMenuOpen, setIsToolsMenuOpen] = useState(false);
   const [isPrintMenuOpen, setIsPrintMenuOpen] = useState(false);
+  const [isControlSheetExportModalOpen, setIsControlSheetExportModalOpen] = useState(false);
   const [isSeatNumbersModalOpen, setIsSeatNumbersModalOpen] = useState(false);
   const [isSeatNumbersEnglish, setIsSeatNumbersEnglish] = useState(false);
   const [isSubjectPrintMenuOpen, setIsSubjectPrintMenuOpen] = useState(false);
@@ -1149,6 +1150,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
       reportType === 'control_sheet' ||
       reportType === 'control_sheet_actual_and_percentage' ||
       reportType === 'control_sheet_excel_automation' ||
+      reportType === 'control_sheet_semester_excel' ||
       reportType === 'blank_control_sheet' ||
       reportType === 'custom_control_sheet'
     ) {
@@ -2753,8 +2755,8 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
               isInternational={isInternational}
               educationType={educationType}
               className="shrink-0"
-              customCols={getSubjectsConfigForStageGrade(stage, selectedGrade, undefined, semester).customCols}
-              defaultSubjectsOverrides={getSubjectsConfigForStageGrade(stage, selectedGrade, undefined, semester).defaultSubjectsOverrides}
+              customCols={getSubjectsConfigForStageGrade(stage, selectedGrade).customCols}
+              defaultSubjectsOverrides={getSubjectsConfigForStageGrade(stage, selectedGrade).defaultSubjectsOverrides}
               stage={stage}
               selectedGrade={selectedGrade}
             />
@@ -3248,9 +3250,12 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                           bgGradient="bg-[linear-gradient(to_right,#db2777,#9333ea,#db2777)]"
                         />
                         <ActionMenuButton
-                          onClick={() => handlePrintOption('control_sheet')}
+                          onClick={() => {
+                            setIsPrintMenuOpen(false);
+                            setIsControlSheetExportModalOpen(true);
+                          }}
                           icon={<Printer className="w-4 h-4" />}
-                          text={semester === 'first' ? 'شيت كنترول الفصل الدراسي الأول' : 'شيت كنترول الفصل الدراسي الثانى'}
+                          text={semester === 'first' ? 'تصدير شيت كنترول الفصل الدراسي الأول' : 'تصدير شيت كنترول الفصل الدراسي الثانى'}
                           bgGradient="bg-[linear-gradient(to_right,#0284c7,#0d9488,#0284c7)]"
                         />
                         {semester === 'second' && stage !== 'kindergarten' && (
@@ -3412,7 +3417,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                             (typeof window !== 'undefined' && localStorage.getItem('current_system_type') === 'homeschool')
                           );
                           const isMiddleHomeschool = ((stage === 'middle' || stage === 'prep') || Boolean(title && title.includes('المرحلة الإعدادية'))) && isHomeschoolResolved;
-                          const { customCols: subjCols, defaultSubjectsOverrides: subjOvr } = getSubjectsConfigForStageGrade(stage, selectedGrade, isHomeschoolResolved, semester);
+                          const { customCols: subjCols, defaultSubjectsOverrides: subjOvr } = getSubjectsConfigForStageGrade(stage, selectedGrade, isHomeschoolResolved);
                           const filteredCols = isMiddleHomeschool
                             ? subjCols.filter((sc: any) => {
                                 const override = subjOvr?.[sc.key];
@@ -7314,6 +7319,21 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
             onSelectAllStudents={() => handlePrintOption('all_students_certificates' as any)}
           />
         )}
+        <ControlSheetExportModal
+          isOpen={isControlSheetExportModalOpen}
+          onClose={() => setIsControlSheetExportModalOpen(false)}
+          lang={lang}
+          semester={semester}
+          onExportWord={() => {
+            exportControlSheetWord(data, semester, stage || '', selectedGrade || '', schoolName || '');
+          }}
+          onExportExcel={() => {
+            handlePrintOption('control_sheet_semester_excel' as any);
+          }}
+          onExportPdf={() => {
+            handlePrintOption('control_sheet');
+          }}
+        />
       </Suspense>
       <AnimatePresence>
         {downloadSuccess && (
@@ -7352,8 +7372,8 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
         availableClasses={availableClasses}
         numberLang={numberLang}
         lang={lang}
-        customCols={getSubjectsConfigForStageGrade(stage, selectedGrade, undefined, semester).customCols}
-        defaultSubjectsOverrides={getSubjectsConfigForStageGrade(stage, selectedGrade, undefined, semester).defaultSubjectsOverrides}
+        customCols={getSubjectsConfigForStageGrade(stage, selectedGrade).customCols}
+        defaultSubjectsOverrides={getSubjectsConfigForStageGrade(stage, selectedGrade).defaultSubjectsOverrides}
       />
     </div>
   );

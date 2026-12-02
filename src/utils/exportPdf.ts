@@ -1,19 +1,11 @@
-import { StudentData, ExamScheduleItem } from '../types';
+import { StudentData, ExamScheduleItem, DetailedAssessmentItem } from '../types';
 import { applyEntityTerms, isInternationalSchool, isTechnicalEducationSchool } from '../i18n';
 import { getGradingSettings, getPrimaryStudentMercyBoosts, roundToOneDecimal, formatToOneDecimal, isStudentExemptFromSubject } from './gradingSettings';
 import { getStoredSubjectEn } from './subjectLanguage';
 import { sortStudents, SortCriterion } from './studentSorting';
 import { getActiveFooterTagline } from './adFilter';
 import { formatNumberDigits, NumberLang } from './numberLangHelper';
-import {
-  getDeletedSubjectKeys,
-  filterDeletedSubjects,
-  ensureTechDefaultSubjectsCleared,
-  ensureTechNonTotalMigrated,
-  getTechNonTotalColsKey,
-  getTechNonTotalOverridesKey,
-  resolveTechSemKey,
-} from './deletedSubjects';
+import { getDeletedSubjectKeys, filterDeletedSubjects } from './deletedSubjects';
 import qrCodeUrl from '../assets/images/asd11.jpg';
 import ministryLogoUrl from '../assets/images/ministry_logo.png';
 
@@ -222,6 +214,7 @@ export type PdfReportType =
   | 'custom_control_sheet'
   | 'control_sheet_actual_and_percentage'
   | 'control_sheet_excel_automation'
+  | 'control_sheet_semester_excel'
   | 'kg_student_evaluations_report'
   | 'kg_parent_notice'
   | 'student_semester_grades_certificate'
@@ -1737,12 +1730,7 @@ export const getMiddleActualMaxGrade = (key: string, item?: any): number => {
   return item?.maxGrade || 100;
 };
 
-export function getSubjectsConfigForStageGrade(
-  stage?: string,
-  selectedGrade?: string,
-  isHomeschool?: boolean,
-  semester?: string
-) {
+export function getSubjectsConfigForStageGrade(stage?: string, selectedGrade?: string, isHomeschool?: boolean) {
   const isKindergarten = stage === 'kindergarten';
   const isPrimary1To3 =
     stage === 'primary' &&
@@ -1820,10 +1808,36 @@ export function getSubjectsConfigForStageGrade(
     );
 
   const isTechnicalStage = isTechnicalEducationSchool(undefined, stage);
+  const isTechGrade1 = isTechnicalStage && (
+    selectedGrade === 'الصف الأول' ||
+    selectedGrade === 'الصف الاول' ||
+    selectedGrade?.includes('الأول') ||
+    selectedGrade?.includes('الاول')
+  );
 
   let defaultSubjects: any[] = [];
   if (isTechnicalStage) {
-    defaultSubjects = [];
+    if (isTechGrade1) {
+      defaultSubjects = [
+        { key: 'arabic', label: 'اللغة العربية', isAddedToTotal: true, maxGrade: 100, maxAssessmentsGrade: 70, maxWrittenGrade: 30, hasWrittenExam: true, minPassPercentage: 25, minTotalPassPercentage: 50, learningOutcomesType: 'grades' },
+        { key: 'english', label: 'اللغة الإنجليزية', isAddedToTotal: true, maxGrade: 100, maxAssessmentsGrade: 70, maxWrittenGrade: 30, hasWrittenExam: true, minPassPercentage: 25, minTotalPassPercentage: 50, learningOutcomesType: 'grades' },
+        { key: 'technical_math', label: 'الرياضيات الفنية', isAddedToTotal: true, maxGrade: 100, maxAssessmentsGrade: 70, maxWrittenGrade: 30, hasWrittenExam: true, minPassPercentage: 25, minTotalPassPercentage: 50, learningOutcomesType: 'grades' },
+        { key: 'technical_science', label: 'العلوم الأساسية', isAddedToTotal: true, maxGrade: 100, maxAssessmentsGrade: 70, maxWrittenGrade: 30, hasWrittenExam: true, minPassPercentage: 25, minTotalPassPercentage: 50, learningOutcomesType: 'grades' },
+        { key: 'tech_grade1_competency', label: 'جدارات المقرر المهنى التخصصى (الصف الأول)', isAddedToTotal: true, maxGrade: 100, maxAssessmentsGrade: 70, maxWrittenGrade: 30, hasWrittenExam: true, minPassPercentage: 25, minTotalPassPercentage: 50, learningOutcomesType: 'grades' },
+        { key: 'religion', label: 'التربية الدينية', isAddedToTotal: false, maxGrade: 100, maxAssessmentsGrade: 70, maxWrittenGrade: 30, hasWrittenExam: true, minPassPercentage: 25, minTotalPassPercentage: 70, learningOutcomesType: 'grades' },
+        { key: 'computer', label: 'الحاسب الآلي وتطبيقاته', isAddedToTotal: false, maxGrade: 100, maxAssessmentsGrade: 100, hasWrittenExam: false, minPassPercentage: 50, minTotalPassPercentage: 50, learningOutcomesType: 'grades' },
+      ];
+    } else {
+      defaultSubjects = [
+        { key: 'arabic', label: 'اللغة العربية', isAddedToTotal: true, maxGrade: 100, maxAssessmentsGrade: 70, maxWrittenGrade: 30, hasWrittenExam: true, minPassPercentage: 25, minTotalPassPercentage: 50, learningOutcomesType: 'grades' },
+        { key: 'english', label: 'اللغة الإنجليزية', isAddedToTotal: true, maxGrade: 100, maxAssessmentsGrade: 70, maxWrittenGrade: 30, hasWrittenExam: true, minPassPercentage: 25, minTotalPassPercentage: 50, learningOutcomesType: 'grades' },
+        { key: 'applied_math', label: 'الرياضيات التطبيقية الفنية', isAddedToTotal: true, maxGrade: 100, maxAssessmentsGrade: 70, maxWrittenGrade: 30, hasWrittenExam: true, minPassPercentage: 25, minTotalPassPercentage: 50, learningOutcomesType: 'grades' },
+        { key: 'advanced_tech', label: 'التكنولوجيا التخصصية المتقدمة', isAddedToTotal: true, maxGrade: 100, maxAssessmentsGrade: 70, maxWrittenGrade: 30, hasWrittenExam: true, minPassPercentage: 25, minTotalPassPercentage: 50, learningOutcomesType: 'grades' },
+        { key: 'tech_grade2_competency', label: 'جدارات المقرر المهنى التطبيقى (الصف الثاني)', isAddedToTotal: true, maxGrade: 100, maxAssessmentsGrade: 70, maxWrittenGrade: 30, hasWrittenExam: true, minPassPercentage: 25, minTotalPassPercentage: 50, learningOutcomesType: 'grades' },
+        { key: 'religion', label: 'التربية الدينية', isAddedToTotal: false, maxGrade: 100, maxAssessmentsGrade: 70, maxWrittenGrade: 30, hasWrittenExam: true, minPassPercentage: 25, minTotalPassPercentage: 70, learningOutcomesType: 'grades' },
+        { key: 'practical_training', label: 'التدريب المهنى والعملى', isAddedToTotal: false, maxGrade: 100, maxAssessmentsGrade: 100, hasWrittenExam: false, minPassPercentage: 50, minTotalPassPercentage: 50, learningOutcomesType: 'grades' },
+      ];
+    }
   } else if (isKindergarten) {
     defaultSubjects = [
       { key: 'arabic', label: 'اللغة العربية', isAddedToTotal: true, maxGrade: 100, maxAssessmentsGrade: 100, hasWrittenExam: false, minPassPercentage: 50 },
@@ -2007,211 +2021,80 @@ export function getSubjectsConfigForStageGrade(
     }));
   }
 
-  const semKeyForTech = isTechnicalStage ? resolveTechSemKey(semester) : undefined;
-  const deletedKeys = getDeletedSubjectKeys(stage, selectedGrade, semKeyForTech);
+  const deletedKeys = getDeletedSubjectKeys(stage, selectedGrade);
   let customCols = defaultSubjects.filter((c: any) => !deletedKeys.includes(c.key));
   let defaultSubjectsOverrides: Record<string, any> = {};
 
   try {
     if (stage && selectedGrade) {
-      if (isTechnicalStage && semKeyForTech) {
-        ensureTechDefaultSubjectsCleared(stage, selectedGrade);
-        const addedDefaults = defaultSubjects.filter((d) => d.isAddedToTotal !== false);
-        const nonAddedDefaults = defaultSubjects.filter((d) => d.isAddedToTotal === false);
-        ensureTechNonTotalMigrated(stage, selectedGrade, nonAddedDefaults);
-
-        const savedAddedRaw = localStorage.getItem(`${stage}_${selectedGrade}_assessments_custom_cols`);
-        const savedNonAddedRaw = localStorage.getItem(
-          getTechNonTotalColsKey(stage, selectedGrade, semKeyForTech)
-        );
-
-        let mergedAdded: any[] = addedDefaults.filter((d) => !deletedKeys.includes(d.key));
-        if (savedAddedRaw !== null) {
-          try {
-            const parsedAdded = JSON.parse(savedAddedRaw);
-            if (Array.isArray(parsedAdded) && (parsedAdded.length > 0 || deletedKeys.length > 0)) {
-              const onlyAdded = parsedAdded.filter((c: any) => c && c.isAddedToTotal !== false);
-              addedDefaults.forEach((def) => {
-                if (deletedKeys.includes(def.key)) return;
-                const idx = onlyAdded.findIndex((c: any) => c.key === def.key);
-                if (idx === -1) {
-                  onlyAdded.push({
-                    ...def,
-                    labelEn: def.labelEn || getStoredSubjectEn(def.key, def.label),
-                  });
-                } else {
-                  onlyAdded[idx] = {
-                    ...def,
-                    ...onlyAdded[idx],
-                    label: onlyAdded[idx].label || def.label,
-                    labelEn:
-                      onlyAdded[idx].labelEn ||
-                      def.labelEn ||
-                      getStoredSubjectEn(onlyAdded[idx].key, onlyAdded[idx].label),
-                    isAddedToTotal:
-                      onlyAdded[idx].isAddedToTotal !== undefined
-                        ? onlyAdded[idx].isAddedToTotal
-                        : def.isAddedToTotal,
-                    maxGrade: onlyAdded[idx].maxGrade ?? def.maxGrade,
-                    actualMaxGrade: onlyAdded[idx].actualMaxGrade ?? def.actualMaxGrade,
-                    maxAssessmentsGrade: onlyAdded[idx].maxAssessmentsGrade ?? def.maxAssessmentsGrade,
-                    maxWrittenGrade: onlyAdded[idx].maxWrittenGrade ?? def.maxWrittenGrade,
-                    hasWrittenExam:
-                      onlyAdded[idx].hasWrittenExam !== undefined
-                        ? onlyAdded[idx].hasWrittenExam
-                        : def.hasWrittenExam,
-                    minPassPercentage:
-                      onlyAdded[idx].minPassPercentage !== undefined
-                        ? onlyAdded[idx].minPassPercentage
-                        : def.minPassPercentage,
-                    minTotalPassPercentage:
-                      onlyAdded[idx].minTotalPassPercentage !== undefined
-                        ? onlyAdded[idx].minTotalPassPercentage
-                        : def.minTotalPassPercentage,
-                    learningOutcomesType:
-                      onlyAdded[idx].learningOutcomesType !== undefined
-                        ? onlyAdded[idx].learningOutcomesType
-                        : def.learningOutcomesType,
-                  };
-                }
-              });
-              mergedAdded = onlyAdded;
-            }
-          } catch {}
-        }
-
-        let mergedNonAdded: any[] = nonAddedDefaults.filter((d) => !deletedKeys.includes(d.key));
-        if (savedNonAddedRaw !== null) {
-          try {
-            const parsedNonAdded = JSON.parse(savedNonAddedRaw);
-            if (Array.isArray(parsedNonAdded)) {
-              const onlyNonAdded = parsedNonAdded.filter((c: any) => c && c.isAddedToTotal === false);
-              nonAddedDefaults.forEach((def) => {
-                if (deletedKeys.includes(def.key)) return;
-                const idx = onlyNonAdded.findIndex((c: any) => c.key === def.key);
-                if (idx === -1) {
-                  onlyNonAdded.push({
-                    ...def,
-                    labelEn: def.labelEn || getStoredSubjectEn(def.key, def.label),
-                  });
-                } else {
-                  onlyNonAdded[idx] = {
-                    ...def,
-                    ...onlyNonAdded[idx],
-                    label: onlyNonAdded[idx].label || def.label,
-                    labelEn:
-                      onlyNonAdded[idx].labelEn ||
-                      def.labelEn ||
-                      getStoredSubjectEn(onlyNonAdded[idx].key, onlyNonAdded[idx].label),
-                    isAddedToTotal: false,
-                    maxGrade: onlyNonAdded[idx].maxGrade ?? def.maxGrade,
-                    actualMaxGrade: onlyNonAdded[idx].actualMaxGrade ?? def.actualMaxGrade,
-                    maxAssessmentsGrade:
-                      onlyNonAdded[idx].maxAssessmentsGrade ?? def.maxAssessmentsGrade,
-                    maxWrittenGrade: onlyNonAdded[idx].maxWrittenGrade ?? def.maxWrittenGrade,
-                    hasWrittenExam:
-                      onlyNonAdded[idx].hasWrittenExam !== undefined
-                        ? onlyNonAdded[idx].hasWrittenExam
-                        : def.hasWrittenExam,
-                    minPassPercentage:
-                      onlyNonAdded[idx].minPassPercentage !== undefined
-                        ? onlyNonAdded[idx].minPassPercentage
-                        : def.minPassPercentage,
-                    minTotalPassPercentage:
-                      onlyNonAdded[idx].minTotalPassPercentage !== undefined
-                        ? onlyNonAdded[idx].minTotalPassPercentage
-                        : def.minTotalPassPercentage,
-                    learningOutcomesType:
-                      onlyNonAdded[idx].learningOutcomesType !== undefined
-                        ? onlyNonAdded[idx].learningOutcomesType
-                        : def.learningOutcomesType,
-                  };
-                }
-              });
-              mergedNonAdded = onlyNonAdded;
-            }
-          } catch {}
-        }
-
-        customCols = [...mergedAdded, ...mergedNonAdded];
-
-        const savedOvr = localStorage.getItem(`${stage}_${selectedGrade}_assessments_default_overrides`);
-        const savedSemOvr = localStorage.getItem(
-          getTechNonTotalOverridesKey(stage, selectedGrade, semKeyForTech)
-        );
-        const sharedOvrObj = savedOvr ? JSON.parse(savedOvr) || {} : {};
-        const semOvrObj = savedSemOvr ? JSON.parse(savedSemOvr) || {} : {};
-        defaultSubjectsOverrides = { ...sharedOvrObj, ...semOvrObj };
-      } else {
-        const savedCols = localStorage.getItem(`${stage}_${selectedGrade}_assessments_custom_cols`);
-        if (savedCols) {
-          let parsed = JSON.parse(savedCols);
-          if (Array.isArray(parsed) && (parsed.length > 0 || deletedKeys.length > 0)) {
-            if (isKindergarten) {
-              parsed = parsed.filter(
-                (c: any) =>
-                  c.key !== 'discover' &&
-                  c.key !== 'math' &&
-                  c.label?.trim() !== 'الرياضيات' &&
-                  !c.label?.includes('الرياضيات') &&
-                  !c.label?.includes('رياضيات')
-              );
-            } else if (isPrimary1To3) {
-              parsed = parsed.filter((c: any) => c.key !== 'discover' && c.key !== 'values');
-            } else if (isPrimary4To6) {
-              parsed = parsed.filter(
-                (c: any) => c.key !== 'discover' && c.key !== 'values' && c.key !== 'skills'
-              );
-            } else if (isMiddle) {
-              parsed = parsed.filter((c: any) => c.key !== 'computer');
-            }
-
-            defaultSubjects.forEach((def) => {
-              if (deletedKeys.includes(def.key)) return;
-              const idx = parsed.findIndex((c: any) => c.key === def.key);
-              if (idx === -1) {
-                parsed.push({
-                  ...def,
-                  labelEn: def.labelEn || getStoredSubjectEn(def.key, def.label),
-                });
-              } else {
-                parsed[idx] = {
-                  ...def,
-                  ...parsed[idx],
-                  label: parsed[idx].label || def.label,
-                  labelEn: parsed[idx].labelEn || def.labelEn || getStoredSubjectEn(parsed[idx].key, parsed[idx].label),
-                  isAddedToTotal: def.isAddedToTotal,
-                  maxGrade: def.maxGrade,
-                  actualMaxGrade: def.actualMaxGrade,
-                  maxAssessmentsGrade: def.maxAssessmentsGrade,
-                  maxWrittenGrade: def.maxWrittenGrade,
-                  hasWrittenExam: def.hasWrittenExam,
-                  minPassPercentage:
-                    parsed[idx].minPassPercentage === undefined ||
-                    parsed[idx].minPassPercentage === 30 ||
-                    parsed[idx].minPassPercentage === 10 ||
-                    parsed[idx].minPassPercentage === 70 ||
-                    parsed[idx].minPassPercentage === 7.2
-                      ? def.minPassPercentage
-                      : parsed[idx].minPassPercentage,
-                  minTotalPassPercentage:
-                    parsed[idx].minTotalPassPercentage !== undefined
-                      ? parsed[idx].minTotalPassPercentage
-                      : def.minTotalPassPercentage,
-                  learningOutcomesType:
-                    parsed[idx].learningOutcomesType !== undefined
-                      ? parsed[idx].learningOutcomesType
-                      : def.learningOutcomesType,
-                };
-              }
-            });
-            customCols = parsed;
+      const savedCols = localStorage.getItem(`${stage}_${selectedGrade}_assessments_custom_cols`);
+      if (savedCols) {
+        let parsed = JSON.parse(savedCols);
+        if (Array.isArray(parsed) && (parsed.length > 0 || deletedKeys.length > 0)) {
+          if (isKindergarten) {
+            parsed = parsed.filter(
+              (c: any) =>
+                c.key !== 'discover' &&
+                c.key !== 'math' &&
+                c.label?.trim() !== 'الرياضيات' &&
+                !c.label?.includes('الرياضيات') &&
+                !c.label?.includes('رياضيات')
+            );
+          } else if (isPrimary1To3) {
+            parsed = parsed.filter((c: any) => c.key !== 'discover' && c.key !== 'values');
+          } else if (isPrimary4To6) {
+            parsed = parsed.filter(
+              (c: any) => c.key !== 'discover' && c.key !== 'values' && c.key !== 'skills'
+            );
+          } else if (isMiddle) {
+            parsed = parsed.filter((c: any) => c.key !== 'computer');
           }
+
+          defaultSubjects.forEach((def) => {
+            if (deletedKeys.includes(def.key)) return;
+            const idx = parsed.findIndex((c: any) => c.key === def.key);
+            if (idx === -1) {
+              parsed.push({
+                ...def,
+                labelEn: def.labelEn || getStoredSubjectEn(def.key, def.label),
+              });
+            } else {
+              parsed[idx] = {
+                ...def,
+                ...parsed[idx],
+                label: parsed[idx].label || def.label,
+                labelEn: parsed[idx].labelEn || def.labelEn || getStoredSubjectEn(parsed[idx].key, parsed[idx].label),
+                isAddedToTotal: def.isAddedToTotal,
+                maxGrade: def.maxGrade,
+                actualMaxGrade: def.actualMaxGrade,
+                maxAssessmentsGrade: def.maxAssessmentsGrade,
+                maxWrittenGrade: def.maxWrittenGrade,
+                hasWrittenExam: def.hasWrittenExam,
+                minPassPercentage:
+                  parsed[idx].minPassPercentage === undefined ||
+                  parsed[idx].minPassPercentage === 30 ||
+                  parsed[idx].minPassPercentage === 10 ||
+                  parsed[idx].minPassPercentage === 70 ||
+                  parsed[idx].minPassPercentage === 7.2
+                    ? def.minPassPercentage
+                    : parsed[idx].minPassPercentage,
+                minTotalPassPercentage:
+                  parsed[idx].minTotalPassPercentage !== undefined
+                    ? parsed[idx].minTotalPassPercentage
+                    : def.minTotalPassPercentage,
+                learningOutcomesType:
+                  parsed[idx].learningOutcomesType !== undefined
+                    ? parsed[idx].learningOutcomesType
+                    : def.learningOutcomesType,
+              };
+            }
+          });
+          customCols = parsed;
         }
-        const savedOvr = localStorage.getItem(`${stage}_${selectedGrade}_assessments_default_overrides`);
-        if (savedOvr) {
-          defaultSubjectsOverrides = JSON.parse(savedOvr) || {};
-        }
+      }
+      const savedOvr = localStorage.getItem(`${stage}_${selectedGrade}_assessments_default_overrides`);
+      if (savedOvr) {
+        defaultSubjectsOverrides = JSON.parse(savedOvr) || {};
       }
     }
   } catch {}
@@ -2223,7 +2106,7 @@ export function getSubjectsConfigForStageGrade(
     return c;
   });
 
-  customCols = filterDeletedSubjects(customCols, stage, selectedGrade, semKeyForTech);
+  customCols = filterDeletedSubjects(customCols, stage, selectedGrade);
 
   return { customCols, defaultSubjectsOverrides, isKindergarten };
 }
@@ -2249,17 +2132,8 @@ export function evaluateStudentSemesterSummary(
 ): StudentSemesterSummary {
   const { customCols, defaultSubjectsOverrides, isKindergarten } = getSubjectsConfigForStageGrade(
     stage,
-    selectedGrade,
-    undefined,
-    targetSem
+    selectedGrade
   );
-  const isTechEval = isTechnicalEducationSchool(undefined, stage);
-  const sem1CfgForTech = isTechEval && targetSem === 'second'
-    ? getSubjectsConfigForStageGrade(stage, selectedGrade, undefined, 'first')
-    : null;
-  const sem2CfgForTech = isTechEval && targetSem === 'second'
-    ? { customCols, defaultSubjectsOverrides }
-    : null;
 
   const rawGender = student.gender || '';
   const g = typeof rawGender === 'string' ? rawGender.trim().toLowerCase() : '';
@@ -2538,23 +2412,15 @@ export function evaluateStudentSemesterSummary(
 
     let semTotal = 0;
     let hasValue = false;
-    const semOverrides =
-      !forAdded && isTechEval && semKey === 'first' && sem1CfgForTech
-        ? sem1CfgForTech.defaultSubjectsOverrides
-        : defaultSubjectsOverrides;
-    const baseColsForSem =
-      !forAdded && isTechEval && semKey === 'first' && sem1CfgForTech
-        ? sem1CfgForTech.customCols.filter((c) => !isStudentExemptFromSubject(student, c.key))
-        : activeCols;
-    const targetSubjects = baseColsForSem.filter((c) => {
-      const ovr = semOverrides?.[c.key];
+    const targetSubjects = activeCols.filter((c) => {
+      const ovr = defaultSubjectsOverrides?.[c.key];
       const isAdded =
         ovr?.isAddedToTotal !== undefined ? ovr.isAddedToTotal : c.isAddedToTotal !== false;
       return forAdded ? isAdded : !isAdded;
     });
 
     targetSubjects.forEach((c) => {
-      const ovr = semOverrides?.[c.key];
+      const ovr = defaultSubjectsOverrides?.[c.key];
       const hasWritten =
         (ovr?.hasWrittenExam !== undefined ? ovr.hasWrittenExam : c.hasWrittenExam) !== false;
       const boost = semKey === 'second' ? mercyBoosts[c.key] : undefined;
@@ -2945,146 +2811,6 @@ export function evaluateStudentSemesterSummary(
       failedSubjects: isFail ? failedSubjectNames.join(' - ') : '-',
     };
   } else {
-    const isSubjAdded = (c: any, ovrMap?: Record<string, any>) => {
-      const ovr = ovrMap?.[c.key];
-      return ovr?.isAddedToTotal !== undefined ? ovr.isAddedToTotal : c.isAddedToTotal !== false;
-    };
-    const isSubjWritten = (c: any, ovrMap?: Record<string, any>) => {
-      const ovr = ovrMap?.[c.key];
-      return (ovr?.hasWrittenExam !== undefined ? ovr.hasWrittenExam : c.hasWrittenExam) !== false;
-    };
-
-    if (isTechEval && sem1CfgForTech && sem2CfgForTech) {
-      const sem1ActiveCols = sem1CfgForTech.customCols.filter(
-        (c) => !isStudentExemptFromSubject(student, c.key)
-      );
-      const sem2ActiveCols = activeCols;
-      const sem1WrittenCols = sem1ActiveCols.filter((c) =>
-        isSubjWritten(c, sem1CfgForTech.defaultSubjectsOverrides)
-      );
-      const sem2WrittenCols = sem2ActiveCols.filter((c) =>
-        isSubjWritten(c, sem2CfgForTech.defaultSubjectsOverrides)
-      );
-
-      const isAssess1Complete = isMiddleHomeschool || sem1ActiveCols.every((c) => isRecorded(assess1, c.key));
-      const isAssess2Complete = isMiddleHomeschool || sem2ActiveCols.every((c) => isRecorded(assess2, c.key));
-      const isWritten1Complete =
-        sem1WrittenCols.length === 0 || sem1WrittenCols.every((c) => isRecorded(written1, c.key));
-      const isWritten2Complete =
-        sem2WrittenCols.length === 0 || sem2WrittenCols.every((c) => isRecorded(written2, c.key));
-
-      if (!isAssess1Complete || !isAssess2Complete || !isWritten1Complete || !isWritten2Complete) {
-        return {
-          status: 'incomplete',
-          finalResult: '-',
-          evaluation,
-          percentage,
-          addedTotal,
-          nonAddedTotal,
-          failedCount: '-',
-          failedSubjects: '-',
-        };
-      }
-
-      const evalTechCol = (
-        c: any,
-        ovrMap: Record<string, any>,
-        mode: 'both' | 'first_only' | 'second_only'
-      ) => {
-        if (mercyBoosts[c.key]) return;
-        const ovr = ovrMap?.[c.key];
-        const label = ovr?.label || c.label;
-        const isReligion = c.key === 'religion' || Boolean(label && label.includes('دين'));
-        const hasWritten = isSubjWritten(c, ovrMap);
-        const maxAssess =
-          ovr?.maxAssessmentsGrade !== undefined
-            ? ovr.maxAssessmentsGrade
-            : c.maxAssessmentsGrade !== undefined
-            ? c.maxAssessmentsGrade
-            : c.maxGrade !== undefined
-            ? c.maxGrade
-            : 70;
-        const maxWritten = hasWritten
-          ? ovr?.maxWrittenGrade !== undefined
-            ? ovr.maxWrittenGrade
-            : c.maxWrittenGrade !== undefined
-            ? c.maxWrittenGrade
-            : 30
-          : 0;
-        const subjectMax = maxAssess + maxWritten;
-        const minTotalPass =
-          ovr?.minTotalPassPercentage !== undefined
-            ? ovr.minTotalPassPercentage
-            : c.minTotalPassPercentage !== undefined
-            ? c.minTotalPassPercentage
-            : isReligion
-            ? 70
-            : 50;
-        const rawMinWrittenPass =
-          ovr?.minPassPercentage !== undefined ? ovr.minPassPercentage : c.minPassPercentage;
-        const minWrittenPass =
-          rawMinWrittenPass === undefined ||
-          rawMinWrittenPass === 70 ||
-          rawMinWrittenPass === 10 ||
-          rawMinWrittenPass === 7.2
-            ? 30
-            : rawMinWrittenPass;
-
-        const a1 = assess1 ? parseVal((assess1 as any)[c.key]) : 0;
-        const a2 = assess2 ? parseVal((assess2 as any)[c.key]) : 0;
-        const w1 = written1 && hasWritten ? parseVal((written1 as any)[c.key]) : 0;
-        const w2 = written2 && hasWritten ? parseVal((written2 as any)[c.key]) : 0;
-
-        const sem1Total = a1 + w1;
-        const sem2Total = a2 + w2;
-        const finalSubjectScore =
-          mode === 'both'
-            ? (sem1Total + sem2Total) / 2
-            : mode === 'first_only'
-            ? sem1Total
-            : sem2Total;
-        const targetWritten = mode === 'first_only' ? w1 : w2;
-
-        if (hasWritten) {
-          const subjectTotalPercent = subjectMax > 0 ? (finalSubjectScore / subjectMax) * 100 : 0;
-          const writtenPercent = maxWritten > 0 ? (targetWritten / maxWritten) * 100 : 0;
-          if (subjectTotalPercent < minTotalPass || writtenPercent < minWrittenPass) {
-            failedSubjectNames.push(label);
-          }
-        } else {
-          const assessScore =
-            mode === 'both' ? (a1 + a2) / 2 : mode === 'first_only' ? a1 : a2;
-          const assessPercent = maxAssess > 0 ? (assessScore / maxAssess) * 100 : 0;
-          if (assessPercent < minTotalPass) {
-            failedSubjectNames.push(label);
-          }
-        }
-      };
-
-      const addedCols = sem2ActiveCols.filter((c) =>
-        isSubjAdded(c, sem2CfgForTech.defaultSubjectsOverrides)
-      );
-      addedCols.forEach((c) => evalTechCol(c, sem2CfgForTech.defaultSubjectsOverrides, 'both'));
-
-      const sem1NonAdded = sem1ActiveCols.filter(
-        (c) => !isSubjAdded(c, sem1CfgForTech.defaultSubjectsOverrides)
-      );
-      const sem2NonAdded = sem2ActiveCols.filter(
-        (c) => !isSubjAdded(c, sem2CfgForTech.defaultSubjectsOverrides)
-      );
-      const sem1NonAddedMap = new Map(sem1NonAdded.map((c) => [c.key, c]));
-      const sem2NonAddedKeys = new Set(sem2NonAdded.map((c) => c.key));
-
-      sem2NonAdded.forEach((c) => {
-        const mode = sem1NonAddedMap.has(c.key) ? 'both' : 'second_only';
-        evalTechCol(c, sem2CfgForTech.defaultSubjectsOverrides, mode);
-      });
-      sem1NonAdded.forEach((c) => {
-        if (!sem2NonAddedKeys.has(c.key)) {
-          evalTechCol(c, sem1CfgForTech.defaultSubjectsOverrides, 'first_only');
-        }
-      });
-    } else {
     const isAssess1Complete = isMiddleHomeschool || activeCols.every((c) => isRecorded(assess1, c.key));
     const isAssess2Complete = isMiddleHomeschool || activeCols.every((c) => isRecorded(assess2, c.key));
     const isWritten1Complete =
@@ -3183,7 +2909,6 @@ export function evaluateStudentSemesterSummary(
         }
       }
     });
-    }
 
     const failingSubjectsCount = failedSubjectNames.length;
     if (stage === 'primary') {
@@ -3270,9 +2995,7 @@ function evaluateStudentSingleSubjectSummary(
 ): StudentSemesterSummary {
   const { customCols, defaultSubjectsOverrides, isKindergarten } = getSubjectsConfigForStageGrade(
     stage,
-    selectedGrade,
-    undefined,
-    targetSem
+    selectedGrade
   );
 
   const rawGender = student.gender || '';
@@ -3553,20 +3276,11 @@ function evaluateStudentSingleSubjectSummary(
       failedSubjects: isFail ? label : '-',
     };
   } else {
-    const isTechSingleSubj = isTechnicalEducationSchool(undefined, stage);
-    const techIsNonAddedSingle =
-      isTechSingleSubj &&
-      (ovr?.isAddedToTotal !== undefined ? ovr.isAddedToTotal === false : targetCol.isAddedToTotal === false);
-    const techInSem1Also = !techIsNonAddedSingle || (() => {
-      const cfg1 = getSubjectsConfigForStageGrade(stage, selectedGrade, undefined, 'first');
-      return cfg1.customCols.some((c) => c.key === targetCol.key && (cfg1.defaultSubjectsOverrides?.[c.key]?.isAddedToTotal !== undefined ? cfg1.defaultSubjectsOverrides[c.key].isAddedToTotal === false : c.isAddedToTotal === false));
-    })();
-
     if (
-      (techInSem1Also && !isRecorded(assess1, targetCol.key)) ||
+      !isRecorded(assess1, targetCol.key) ||
       !isRecorded(assess2, targetCol.key) ||
       (hasWritten &&
-        ((techInSem1Also && !isRecorded(written1, targetCol.key)) || !isRecorded(written2, targetCol.key)))
+        (!isRecorded(written1, targetCol.key) || !isRecorded(written2, targetCol.key)))
     ) {
       return {
         status: 'incomplete',
@@ -3602,10 +3316,9 @@ function evaluateStudentSingleSubjectSummary(
 
     const sem1Total = a1 + w1;
     const sem2Total = a2 + w2;
-    const baseScore = techInSem1Also ? (sem1Total + sem2Total) / 2 : sem2Total;
     const finalSubjectScore = boost
-      ? baseScore + boost.boostAmount / ((boost.actualPct || 0.5) * 2)
-      : baseScore;
+      ? (sem1Total + sem2Total) / 2 + boost.boostAmount / ((boost.actualPct || 0.5) * 2)
+      : (sem1Total + sem2Total) / 2;
     const pct = subjectMax > 0 ? (finalSubjectScore / subjectMax) * 100 : 0;
 
     let passedSubj = false;
@@ -3798,6 +3511,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
 
   const isCustomControlSheet = reportType === 'custom_control_sheet';
   const isExcelAutomationControlSheet = reportType === 'control_sheet_excel_automation';
+  const isSemesterExcelControlSheet = reportType === 'control_sheet_semester_excel';
   const semester = isCustomControlSheet || isExcelAutomationControlSheet ? 'second' : propSemester;
 
   let rawStudents = [...inputStudents];
@@ -4101,22 +3815,9 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
   const subjectKey = options.subjectKey || 'arabic';
   const subjectLabelDisplay = (() => {
     if (options.subjectLabel) return options.subjectLabel;
-    const subjLookupSem: 'first' | 'second' =
-      reportType === 'subject_passed_first_semester' ||
-      reportType === 'subject_failed_first_semester'
-        ? 'first'
-        : reportType === 'subject_passed_second_semester' ||
-          reportType === 'subject_failed_second_semester' ||
-          reportType === 'subject_second_round'
-        ? 'second'
-        : semester === 'first'
-        ? 'first'
-        : 'second';
     const { customCols, defaultSubjectsOverrides } = getSubjectsConfigForStageGrade(
       stage,
-      selectedGrade,
-      undefined,
-      subjLookupSem
+      selectedGrade
     );
     const found = customCols.find((c) => c.key === subjectKey);
     return defaultSubjectsOverrides?.[subjectKey]?.label || found?.label || subjectKey;
@@ -4134,6 +3835,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
     reportType === 'custom_control_sheet' ||
     reportType === 'control_sheet_actual_and_percentage' ||
     reportType === 'control_sheet_excel_automation' ||
+    reportType === 'control_sheet_semester_excel' ||
     isSubjectReport;
 
   let targetEvalSem: 'first' | 'second' =
@@ -4141,7 +3843,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
     reportType === 'failed_first_semester' ||
     reportType === 'subject_passed_first_semester' ||
     reportType === 'subject_failed_first_semester' ||
-    ((reportType === 'control_sheet' || reportType === 'custom_control_sheet') && semester === 'first')
+    ((reportType === 'control_sheet' || reportType === 'custom_control_sheet' || reportType === 'control_sheet_semester_excel') && semester === 'first')
       ? 'first'
       : 'second';
 
@@ -4402,7 +4104,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
   const isBlankControlSheet = reportType === 'blank_control_sheet';
   const isActualAndPctControlSheet =
     reportType === 'control_sheet_actual_and_percentage' || isExcelAutomationControlSheet;
-  const isControlSheet = reportType === 'control_sheet' || isBlankControlSheet || isCustomControlSheet || isActualAndPctControlSheet;
+  const isControlSheet = reportType === 'control_sheet' || isBlankControlSheet || isCustomControlSheet || isActualAndPctControlSheet || isSemesterExcelControlSheet;
   const customOpts = propCustomOptions;
   const includeMainData = isCustomControlSheet ? (customOpts?.includeMainData ?? true) : true;
   const includeStudentData = isCustomControlSheet ? (customOpts?.includeStudentData ?? true) : !isBlankControlSheet;
@@ -4557,7 +4259,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
 
   const statsSubjectsConfig =
     reportType === 'statistics_and_charts'
-      ? getSubjectsConfigForStageGrade(stage, selectedGrade, isHomeschoolResolved, semester)
+      ? getSubjectsConfigForStageGrade(stage, selectedGrade, isHomeschoolResolved)
       : null;
   const statsSubjectsList: {
     key: string;
@@ -4722,21 +4424,8 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
 
   const controlSheetSubjectsConfig =
     isControlSheet
-      ? getSubjectsConfigForStageGrade(stage, selectedGrade, isHomeschoolResolved, semester)
+      ? getSubjectsConfigForStageGrade(stage, selectedGrade, isHomeschoolResolved)
       : null;
-  const controlSheetSem1NonAddedKeys = new Set<string>(
-    isControlSheet && isTechPdf && semester === 'second'
-      ? (() => {
-          const cfg1 = getSubjectsConfigForStageGrade(stage, selectedGrade, isHomeschoolResolved, 'first');
-          return (cfg1.customCols || [])
-            .filter((c: any) => {
-              const ovr1 = cfg1.defaultSubjectsOverrides?.[c.key];
-              return ovr1?.isAddedToTotal !== undefined ? ovr1.isAddedToTotal === false : c.isAddedToTotal === false;
-            })
-            .map((c: any) => c.key);
-        })()
-      : []
-  );
   const controlSheetAddedSubjects: {
     key: string;
     label: string;
@@ -4967,9 +4656,9 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
   }
 
   const callingListBranchedSubjects: Array<{ key: string; label: string; branches: string[] }> = [];
-  if (reportType === 'calling_list' || reportType === 'answer_sheets_covers' || reportType === 'question_sheets_covers') {
-    const deletedKeysForCalling = getDeletedSubjectKeys(stage, selectedGrade, semester);
-    const cfg = getSubjectsConfigForStageGrade(stage, selectedGrade, isHomeschoolResolved, semester);
+  if (reportType === 'calling_list') {
+    const deletedKeysForCalling = getDeletedSubjectKeys(stage, selectedGrade);
+    const cfg = getSubjectsConfigForStageGrade(stage, selectedGrade, isHomeschoolResolved);
     const colsSource =
       options.customCols && Array.isArray(options.customCols) && options.customCols.length > 0
         ? options.customCols
@@ -6431,12 +6120,6 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
           const sem2Abs = isMiddleHomeschool ? w2.isAbsent : effectiveHasWritten ? w2.isAbsent : a2.isAbsent;
           const boost = mercyBoosts[sub.key];
 
-          const isTerm2OnlyNonAddedTech =
-            isTechPdf &&
-            !sub.isAdded &&
-            semester === 'second' &&
-            !controlSheetSem1NonAddedKeys.has(sub.key);
-
           if (sem2Abs) {
             cellValues[`subj_actual_${sub.key}`] = 'غ';
             cellValues[`subj_pct_${sub.key}`] = '-';
@@ -6444,7 +6127,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
             failedControlSheetSubjKeys.add(`subj_actual_${sub.key}`);
             failedControlSheetSubjKeys.add(`subj_pct_${sub.key}`);
             failedControlSheetSubjKeys.add(`subj_eval_${sub.key}`);
-          } else if ((g1Rec && g2Rec) || (isTerm2OnlyNonAddedTech && g2Rec)) {
+          } else if (g1Rec && g2Rec) {
             const sem1Sum = isMiddleHomeschool
               ? w1.num
               : isSec2ModernControl && sub.isAdded
@@ -6455,12 +6138,10 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
               : isSec2ModernControl && sub.isAdded
               ? w2.num
               : a2.num + (effectiveHasWritten ? w2.num : 0);
-            const rawSum = isTerm2OnlyNonAddedTech ? sem2Sum : (sem1Sum + sem2Sum) / 2;
+            const rawSum = (sem1Sum + sem2Sum) / 2;
             const actualMax = sub.actualMaxVal ?? sub.maxVal;
             const actualScore = boost
               ? boost.boostedActualGrade
-              : isTerm2OnlyNonAddedTech
-              ? roundToOneDecimal(sub.maxVal > 0 ? (sem2Sum * actualMax) / sub.maxVal : sem2Sum)
               : isSec2ModernControl && sub.isAdded
               ? roundToOneDecimal(rawSum)
               : stage === 'primary'
@@ -6727,6 +6408,666 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
       .replace(/[\\/:*?"<>|]/g, '_')
       .replace(/\s+/g, '_');
     excelLink.download = `شيت_كنترول_EXCEL_لأعمال_الأتمته_${cleanTitleForFile}.xlsx`;
+    document.body.appendChild(excelLink);
+    excelLink.click();
+    document.body.removeChild(excelLink);
+    setTimeout(() => URL.revokeObjectURL(excelUrl), 5000);
+    return;
+  }
+
+  if (isSemesterExcelControlSheet) {
+    const xlsxMod = await import('xlsx-js-style');
+    const XLSX = (xlsxMod as any).default || xlsxMod;
+    const {
+      distributeTotalToDetailedAssessment,
+      checkIsSecondary2Modern,
+      isSubjectWithoutWrittenExam,
+    } = await import('./detailedAssessmentsHelper');
+
+    const isSec2Modern = checkIsSecondary2Modern(stage, selectedGrade);
+    const isMiddleStage = stage === 'middle' || stage === 'prep';
+    const isSecondaryStage = stage === 'secondary';
+    const isMiddleOrSecondaryStage = isMiddleStage || isSecondaryStage;
+
+    type ExcelColDef = {
+      header0: string;
+      header1: string;
+      header2: string;
+      isTextCol: boolean;
+      isNumericCol: boolean;
+      getValue: (student: StudentData, cellValues: Record<string, string>, idx: number) => string | number;
+      minWidth: number;
+      category: 'info' | 'added_subject' | 'total' | 'non_added_subject' | 'result';
+    };
+
+    const colDefs: ExcelColDef[] = [];
+
+    // 1. Basic Student Info
+    colDefs.push({
+      header0: 'م',
+      header1: '',
+      header2: '',
+      isTextCol: false,
+      isNumericCol: true,
+      getValue: (_s, _cv, i) => i + 1,
+      minWidth: 6,
+      category: 'info',
+    });
+
+    colDefs.push({
+      header0: effectiveLabels.studentName || 'اسم الطالب',
+      header1: '',
+      header2: '',
+      isTextCol: true,
+      isNumericCol: false,
+      getValue: (s, cv) => cv.name || s.name || '',
+      minWidth: 26,
+      category: 'info',
+    });
+
+    colDefs.push({
+      header0: effectiveLabels.nationalId || 'الرقم القومي',
+      header1: '',
+      header2: '',
+      isTextCol: true,
+      isNumericCol: false,
+      getValue: (s, cv) => cv.nationalId || s.nationalId || '',
+      minWidth: 16,
+      category: 'info',
+    });
+
+    colDefs.push({
+      header0: 'السن فى 1 - 10 - 26',
+      header1: 'يوم',
+      header2: '',
+      isTextCol: false,
+      isNumericCol: true,
+      getValue: (_s, cv) => cv.age_day || '',
+      minWidth: 6,
+      category: 'info',
+    });
+    colDefs.push({
+      header0: 'السن فى 1 - 10 - 26',
+      header1: 'شهر',
+      header2: '',
+      isTextCol: false,
+      isNumericCol: true,
+      getValue: (_s, cv) => cv.age_month || '',
+      minWidth: 6,
+      category: 'info',
+    });
+    colDefs.push({
+      header0: 'السن فى 1 - 10 - 26',
+      header1: 'سنة',
+      header2: '',
+      isTextCol: false,
+      isNumericCol: true,
+      getValue: (_s, cv) => cv.age_year || '',
+      minWidth: 6,
+      category: 'info',
+    });
+
+    colDefs.push({
+      header0: effectiveLabels.gender || 'النوع',
+      header1: '',
+      header2: '',
+      isTextCol: true,
+      isNumericCol: false,
+      getValue: (_s, cv) => cv.gender || '',
+      minWidth: 8,
+      category: 'info',
+    });
+
+    colDefs.push({
+      header0: effectiveLabels.enrollmentStatus || 'حالة القيد',
+      header1: '',
+      header2: '',
+      isTextCol: true,
+      isNumericCol: false,
+      getValue: (_s, cv) => cv.enrollmentStatus || '',
+      minWidth: 10,
+      category: 'info',
+    });
+
+    if (showExemptionStatus) {
+      colDefs.push({
+        header0: effectiveLabels.exemptionStatus || 'حالة الإعفاء',
+        header1: '',
+        header2: '',
+        isTextCol: true,
+        isNumericCol: false,
+        getValue: (_s, cv) => cv.exemptionStatus || '',
+        minWidth: 10,
+        category: 'info',
+      });
+    }
+
+    colDefs.push({
+      header0: labels.religion || 'الديانة',
+      header1: '',
+      header2: '',
+      isTextCol: true,
+      isNumericCol: false,
+      getValue: (_s, cv) => cv.religion || '',
+      minWidth: 8,
+      category: 'info',
+    });
+
+    colDefs.push({
+      header0: 'الفصل',
+      header1: '',
+      header2: '',
+      isTextCol: true,
+      isNumericCol: false,
+      getValue: (_s, cv) => cv.studentClass || '',
+      minWidth: 10,
+      category: 'info',
+    });
+
+    colDefs.push({
+      header0: labels.seatNumber || 'رقم الجلوس',
+      header1: '',
+      header2: '',
+      isTextCol: true,
+      isNumericCol: false,
+      getValue: (_s, cv) => cv.seatNumber || '',
+      minWidth: 12,
+      category: 'info',
+    });
+
+    colDefs.push({
+      header0: labels.secretNumber || 'الرقم السري',
+      header1: '',
+      header2: '',
+      isTextCol: true,
+      isNumericCol: false,
+      getValue: (_s, cv) => cv.secretNumber || '',
+      minWidth: 12,
+      category: 'info',
+    });
+
+    colDefs.push({
+      header0: labels.committeeNumber || 'رقم اللجنة',
+      header1: '',
+      header2: '',
+      isTextCol: true,
+      isNumericCol: false,
+      getValue: (_s, cv) => cv.committeeNumber || '',
+      minWidth: 10,
+      category: 'info',
+    });
+
+    colDefs.push({
+      header0: 'عدد ايام الغياب',
+      header1: '',
+      header2: '',
+      isTextCol: false,
+      isNumericCol: true,
+      getValue: (_s, cv) => cv.absenceDays || '',
+      minWidth: 10,
+      category: 'info',
+    });
+
+    // Helper for subject sub-columns with student assessment fields
+    const appendSubjectColumns = (
+      sub: {
+        key: string;
+        label: string;
+        maxVal: number;
+        maxAssess: number;
+        maxWritten: number;
+        actualMaxVal: number;
+        actualPct: number;
+        hasWritten: boolean;
+        isAdded: boolean;
+      },
+      category: 'added_subject' | 'non_added_subject'
+    ) => {
+      const isPESubj =
+        stage !== 'kindergarten' &&
+        (sub.key === 'pe' ||
+          sub.key === 'physical_education' ||
+          sub.label?.includes('رياضية') ||
+          sub.label?.includes('بدنية'));
+      const isNoWrittenSubj =
+        stage !== 'kindergarten' &&
+        isSubjectWithoutWrittenExam(
+          { key: sub.key, label: sub.label },
+          controlSheetSubjectsConfig?.customCols,
+          stage
+        );
+
+      type SubField = { fieldKey: string; header1: string; header2: string };
+      let subFields: SubField[] = [];
+
+      if (isSec2Modern) {
+        subFields = [
+          { fieldKey: 'weeklyAssessment', header1: 'التقييم الأسبوعي', header2: '20' },
+          { fieldKey: 'researchProject', header1: 'المشروع البحثي', header2: '15' },
+          { fieldKey: 'homework', header1: 'الحصة والواجبات', header2: '15' },
+          { fieldKey: 'behavior', header1: 'السلوك والمواظبة', header2: '10' },
+          { fieldKey: 'firstMonthlyExam', header1: 'الاختبار الأول', header2: '20' },
+          { fieldKey: 'secondMonthlyExam', header1: 'الاختبار الثاني', header2: '20' },
+          { fieldKey: 'totalAssess', header1: 'مجموع التقييمات', header2: '100' },
+          ...(sub.hasWritten
+            ? [
+                { fieldKey: 'written', header1: 'تحريرى', header2: String(sub.maxWritten) },
+                { fieldKey: 'total', header1: 'مجموع المادة', header2: String(sub.maxVal) },
+              ]
+            : []),
+        ];
+      } else if (isPESubj) {
+        subFields = [
+          { fieldKey: 'physicalSkillDomain', header1: 'المجال البدنى والمهارى', header2: '50' },
+          { fieldKey: 'cognitiveDomain', header1: 'المجال المعرفى', header2: '20' },
+          { fieldKey: 'affectiveBehavioralDomain', header1: 'المجال الوجدانى والسلوكى', header2: '20' },
+          { fieldKey: 'sportsUniformAttendance', header1: 'الزى الرياضى والمواظبة', header2: '10' },
+          { fieldKey: 'total', header1: 'مجموع المادة', header2: '100' },
+        ];
+      } else if (isNoWrittenSubj) {
+        subFields = [
+          { fieldKey: 'practicalPerformance', header1: 'الأداء العملى والمهارى', header2: '60' },
+          { fieldKey: 'classActivities', header1: 'الأنشطة الصفية', header2: '20' },
+          { fieldKey: 'behavior', header1: 'السلوك والمواظبة', header2: '20' },
+          { fieldKey: 'total', header1: 'مجموع المادة', header2: '100' },
+        ];
+      } else if (isMiddleOrSecondaryStage) {
+        subFields = [
+          { fieldKey: 'classNotebook', header1: 'كراسة الحصة', header2: '5' },
+          { fieldKey: 'homework', header1: 'كراسة الواجب', header2: isSecondaryStage ? '15' : '10' },
+          { fieldKey: 'weeklyAssessment', header1: 'التقييم الأسبوعي', header2: isSecondaryStage ? '15' : '20' },
+          { fieldKey: 'behavior', header1: 'السلوك والمواظبة', header2: '10' },
+          { fieldKey: 'firstMonthlyExam', header1: 'اختبار شهر 1', header2: '15' },
+          { fieldKey: 'secondMonthlyExam', header1: 'اختبار شهر 2', header2: '15' },
+          { fieldKey: 'totalAssess', header1: isTechPdf ? 'أعمال السنة' : 'مجموع التقييمات', header2: '70' },
+          ...(sub.hasWritten
+            ? [
+                { fieldKey: 'written', header1: 'تحريرى', header2: String(sub.maxWritten) },
+                { fieldKey: 'total', header1: 'مجموع المادة', header2: String(sub.maxVal) },
+              ]
+            : []),
+        ];
+      } else {
+        // Primary
+        subFields = [
+          { fieldKey: 'classNotebook', header1: 'كراسة الحصة', header2: '5' },
+          { fieldKey: 'homework', header1: 'كراسة الواجب', header2: '5' },
+          { fieldKey: 'weeklyAssessment', header1: 'التقييم الأسبوعي', header2: '10' },
+          { fieldKey: 'behavior', header1: 'السلوك والمواظبة', header2: '5' },
+          { fieldKey: 'firstMonthlyExam', header1: 'اختبار شهر 1', header2: '15' },
+          { fieldKey: 'secondMonthlyExam', header1: 'اختبار شهر 2', header2: '15' },
+          { fieldKey: 'totalAssess', header1: isTechPdf ? 'أعمال السنة' : 'مجموع التقييمات', header2: '40' },
+          ...(sub.hasWritten
+            ? [
+                { fieldKey: 'written', header1: 'تحريرى', header2: String(sub.maxWritten) },
+                { fieldKey: 'total', header1: 'مجموع المادة', header2: String(sub.maxVal) },
+              ]
+            : []),
+        ];
+      }
+
+      subFields.forEach((f) => {
+        colDefs.push({
+          header0: sub.label,
+          header1: f.header1,
+          header2: f.header2,
+          isTextCol: false,
+          isNumericCol: true,
+          minWidth: Math.max(f.header1.length + 3, 10),
+          category,
+          getValue: (student, cv) => {
+            if (isStudentExemptFromSubject(student, sub.key)) {
+              return 'معفى';
+            }
+
+            if (f.fieldKey === 'written') {
+              const wVal =
+                semester === 'second'
+                  ? cv[`subj_sem2_written_${sub.key}`]
+                  : cv[`subj_written_${sub.key}`];
+              return wVal ?? '';
+            }
+
+            if (f.fieldKey === 'total') {
+              const tVal =
+                semester === 'second'
+                  ? (cv[`subj_sem2_total_${sub.key}`] ??
+                     cv[`subj_actual_${sub.key}`] ??
+                     cv[`subj_${sub.key}`])
+                  : cv[`subj_${sub.key}`];
+              return tVal ?? '';
+            }
+
+            // Retrieve detailed assessment item
+            const semKey =
+              semester === 'second' ||
+              semester === 'الفصل الدراسي الثاني' ||
+              semester === 'الفصل الدراسي الثانى'
+                ? 'second'
+                : 'first';
+            const item =
+              student.detailedAssessments?.[semKey]?.[sub.key] ||
+              (semKey === 'first'
+                ? student.detailedAssessments?.['الفصل الدراسي الأول']?.[sub.key] ||
+                  (student.detailedAssessments as any)?.['الفصل الدراسي الاول']?.[sub.key]
+                : student.detailedAssessments?.['الفصل الدراسي الثاني']?.[sub.key] ||
+                  (student.detailedAssessments as any)?.['الفصل الدراسي الثانى']?.[sub.key]);
+
+            const hasEnteredDetailed =
+              item &&
+              Object.values(item).some(
+                (v) => v !== undefined && v !== null && String(v).trim() !== ''
+              );
+
+            let effectiveItem: DetailedAssessmentItem = item || {};
+            if (!hasEnteredDetailed) {
+              const generalVal =
+                student.assessments?.[semKey]?.[sub.key] ??
+                (semKey === 'first'
+                  ? student.assessments?.['الفصل الدراسي الأول']?.[sub.key] ||
+                    (student.assessments as any)?.['الفصل الدراسي الاول']?.[sub.key]
+                  : student.assessments?.['الفصل الدراسي الثاني']?.[sub.key] ||
+                    (student.assessments as any)?.['الفصل الدراسي الثانى']?.[sub.key]);
+
+              if (generalVal !== undefined && generalVal !== null && String(generalVal).trim() !== '') {
+                const maxAssess = isSec2Modern
+                  ? 100
+                  : isNoWrittenSubj || isPESubj
+                  ? 100
+                  : sub.maxAssess || (isMiddleOrSecondaryStage ? 70 : 40);
+                effectiveItem = distributeTotalToDetailedAssessment(
+                  generalVal,
+                  maxAssess,
+                  stage,
+                  isNoWrittenSubj,
+                  isPESubj,
+                  isSec2Modern
+                );
+              }
+            }
+
+            if (f.fieldKey === 'totalAssess') {
+              if (
+                effectiveItem.total !== undefined &&
+                effectiveItem.total !== null &&
+                String(effectiveItem.total).trim() !== ''
+              ) {
+                return effectiveItem.total;
+              }
+              const aVal =
+                semester === 'second'
+                  ? cv[`subj_sem2_assess_${sub.key}`]
+                  : cv[`subj_assess_${sub.key}`];
+              return aVal ?? '';
+            }
+
+            if (f.fieldKey === 'sportsUniformAttendance') {
+              return effectiveItem.sportsUniformAttendance ?? effectiveItem.behavior ?? '';
+            }
+
+            const val = (effectiveItem as any)[f.fieldKey];
+            return val !== undefined && val !== null ? String(val).trim() : '';
+          },
+        });
+      });
+    };
+
+    // 2. Added subjects
+    controlSheetAddedSubjects.forEach((sub) => appendSubjectColumns(sub, 'added_subject'));
+
+    // 3. Totals
+    if (!isKindergartenStage) {
+      colDefs.push({
+        header0: 'مجموع المواد الأساسية',
+        header1: '',
+        header2: String(controlSheetAddedTotalMax),
+        isTextCol: false,
+        isNumericCol: true,
+        getValue: (_s, cv) => cv.addedTotal || '-',
+        minWidth: 14,
+        category: 'total',
+      });
+
+      colDefs.push({
+        header0: 'النسبة المئوية',
+        header1: '',
+        header2: '',
+        isTextCol: true,
+        isNumericCol: false,
+        getValue: (_s, cv) => cv.percentage || '-',
+        minWidth: 12,
+        category: 'total',
+      });
+    }
+
+    colDefs.push({
+      header0: isKindergartenStage ? 'التقييم' : 'التقدير',
+      header1: '',
+      header2: '',
+      isTextCol: true,
+      isNumericCol: false,
+      getValue: (_s, cv) => cv.evaluation || '-',
+      minWidth: 12,
+      category: 'total',
+    });
+
+    colDefs.push({
+      header0: isKindergartenStage ? 'ترتيب التلميذ' : 'ترتيب الطالب',
+      header1: '',
+      header2: '',
+      isTextCol: true,
+      isNumericCol: false,
+      getValue: (_s, cv) => cv.studentRank || '-',
+      minWidth: 12,
+      category: 'total',
+    });
+
+    // 4. Non-added subjects
+    controlSheetNonAddedSubjects.forEach((sub) => appendSubjectColumns(sub, 'non_added_subject'));
+
+    // 5. Final Result & Notes
+    colDefs.push({
+      header0: 'النتيجة',
+      header1: '',
+      header2: '',
+      isTextCol: true,
+      isNumericCol: false,
+      getValue: (_s, cv) => cv.finalResult || '-',
+      minWidth: 12,
+      category: 'result',
+    });
+
+    colDefs.push({
+      header0: 'ملاحظات',
+      header1: '',
+      header2: '',
+      isTextCol: true,
+      isNumericCol: false,
+      getValue: (_s, cv) => cv.notes || '',
+      minWidth: 14,
+      category: 'result',
+    });
+
+    const headerRow0: (string | number)[] = [];
+    const headerRow1: (string | number)[] = [];
+    const headerRow2: (string | number)[] = [];
+    const merges: { s: { r: number; c: number }; e: { r: number; c: number } }[] = [];
+
+    colDefs.forEach((col) => {
+      headerRow0.push(col.header0);
+      headerRow1.push(col.header1);
+      headerRow2.push(col.header2);
+    });
+
+    // Compute Merges
+    let mIdx = 0;
+    while (mIdx < colDefs.length) {
+      const h0 = colDefs[mIdx].header0;
+      let endM = mIdx;
+      while (endM + 1 < colDefs.length && colDefs[endM + 1].header0 === h0) {
+        endM++;
+      }
+      if (endM > mIdx) {
+        merges.push({ s: { r: 0, c: mIdx }, e: { r: 0, c: endM } });
+        for (let c = mIdx; c <= endM; c++) {
+          if (!colDefs[c].header2) {
+            merges.push({ s: { r: 1, c }, e: { r: 2, c } });
+          }
+        }
+      } else {
+        if (!colDefs[mIdx].header1 && !colDefs[mIdx].header2) {
+          merges.push({ s: { r: 0, c: mIdx }, e: { r: 2, c: mIdx } });
+        } else if (!colDefs[mIdx].header2) {
+          merges.push({ s: { r: 1, c: mIdx }, e: { r: 2, c: mIdx } });
+        }
+      }
+      mIdx = endM + 1;
+    }
+
+    const aoa: (string | number)[][] = [headerRow0, headerRow1, headerRow2];
+
+    indexedStudents.forEach((item, idx) => {
+      const { cellValues } = computeStudentCellValues(item, idx);
+      const rowArr = colDefs.map((col) => {
+        const val = col.getValue(item.student, cellValues, idx);
+        const strVal = String(val ?? '').trim();
+        if (strVal.length > col.minWidth) {
+          col.minWidth = Math.min(45, strVal.length + 2);
+        }
+        if (
+          col.isNumericCol &&
+          !col.isTextCol &&
+          strVal !== '' &&
+          strVal !== '-' &&
+          strVal !== 'غ' &&
+          strVal !== 'معفى' &&
+          !strVal.endsWith('%') &&
+          !isNaN(Number(strVal))
+        ) {
+          return Number(strVal);
+        }
+        return val ?? '';
+      });
+      aoa.push(rowArr);
+    });
+
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws['!merges'] = merges;
+    ws['!views'] = [{ rightToLeft: true }];
+    ws['!rows'] = [{ hpt: 32 }, { hpt: 28 }, { hpt: 24 }];
+    ws['!cols'] = colDefs.map((c) => ({
+      wch: Math.min(45, Math.max(c.minWidth, 8)),
+    }));
+
+    const thinBorder = {
+      top: { style: 'thin', color: { rgb: 'CBD5E1' } },
+      bottom: { style: 'thin', color: { rgb: 'CBD5E1' } },
+      left: { style: 'thin', color: { rgb: 'CBD5E1' } },
+      right: { style: 'thin', color: { rgb: 'CBD5E1' } },
+    };
+
+    const getH0Style = (cat: string) => {
+      let fill = '334155';
+      if (cat === 'added_subject') fill = '0284C7';
+      else if (cat === 'total') fill = 'D97706';
+      else if (cat === 'non_added_subject') fill = '0D9488';
+      else if (cat === 'result') fill = '475569';
+      return {
+        font: { name: 'Calibri', sz: 12, bold: true, color: { rgb: 'FFFFFF' } },
+        alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
+        fill: { fgColor: { rgb: fill } },
+        border: thinBorder,
+      };
+    };
+
+    const getH1Style = (cat: string) => {
+      let fill = 'F1F5F9';
+      let fontColor = '0F172A';
+      if (cat === 'added_subject') { fill = 'E0F2FE'; fontColor = '0369A1'; }
+      else if (cat === 'total') { fill = 'FEF3C7'; fontColor = '92400E'; }
+      else if (cat === 'non_added_subject') { fill = 'CCFBF1'; fontColor = '0F766E'; }
+      return {
+        font: { name: 'Calibri', sz: 10, bold: true, color: { rgb: fontColor } },
+        alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
+        fill: { fgColor: { rgb: fill } },
+        border: thinBorder,
+      };
+    };
+
+    const getH2Style = (cat: string) => {
+      let fill = 'E2E8F0';
+      let fontColor = '0F172A';
+      if (cat === 'added_subject') { fill = 'BAE6FD'; fontColor = '0369A1'; }
+      else if (cat === 'total') { fill = 'FDE68A'; fontColor = '92400E'; }
+      else if (cat === 'non_added_subject') { fill = '99F6E4'; fontColor = '0F766E'; }
+      return {
+        font: { name: 'Calibri', sz: 10, bold: true, color: { rgb: fontColor } },
+        alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
+        fill: { fgColor: { rgb: fill } },
+        border: thinBorder,
+      };
+    };
+
+    for (let r = 0; r < aoa.length; r++) {
+      const isHeader0 = r === 0;
+      const isHeader1 = r === 1;
+      const isHeader2 = r === 2;
+      const isDataRow = r >= 3;
+      const isEvenRow = (r - 3) % 2 === 0;
+
+      for (let c = 0; c < colDefs.length; c++) {
+        const addr = XLSX.utils.encode_cell({ r, c });
+        if (!ws[addr]) {
+          ws[addr] = { t: 's', v: '' };
+        }
+        const cell = ws[addr];
+        const def = colDefs[c];
+
+        if (isHeader0) {
+          cell.s = getH0Style(def.category);
+        } else if (isHeader1) {
+          cell.s = getH1Style(def.category);
+        } else if (isHeader2) {
+          cell.s = getH2Style(def.category);
+        } else if (isDataRow) {
+          if (def.isTextCol) {
+            cell.t = 's';
+            cell.v = String(cell.v ?? '');
+            cell.z = '@';
+          }
+          cell.s = {
+            font: {
+              name: 'Calibri',
+              sz: 11,
+              bold: def.category === 'total' || c === 1,
+              color: { rgb: '0F172A' },
+            },
+            alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
+            fill: { fgColor: { rgb: isEvenRow ? 'FFFFFF' : 'F8FAFC' } },
+            border: thinBorder,
+          };
+        }
+      }
+    }
+
+    const wb = XLSX.utils.book_new();
+    wb.Workbook = { Views: [{ RTL: true }] };
+    const sheetTitle = semester === 'second' ? 'شيت كنترول ف 2 بالتقييمات' : 'شيت كنترول ف 1 بالتقييمات';
+    XLSX.utils.book_append_sheet(wb, ws, sheetTitle);
+
+    const wbOut = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    const excelBlob = new Blob([wbOut], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const excelUrl = URL.createObjectURL(excelBlob);
+    const excelLink = document.createElement('a');
+    excelLink.href = excelUrl;
+    const cleanTitleForFile = (title || 'شيت_كنترول')
+      .trim()
+      .replace(/[\\/:*?"<>|]/g, '_')
+      .replace(/\s+/g, '_');
+    const semArabic = semester === 'second' ? 'الفصل_الدراسي_الثاني' : 'الفصل_الدراسي_الأول';
+    excelLink.download = `شيت_كنترول_${semArabic}_مع_التقييمات_${cleanTitleForFile}.xlsx`;
     document.body.appendChild(excelLink);
     excelLink.click();
     document.body.removeChild(excelLink);
@@ -7456,23 +7797,6 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
       ctx.stroke();
       bannerY = headerLineY + (isSubjectReport ? 12 : 14);
     }
-
-    const hasCallingListBranchedStats =
-      (reportType === 'calling_list' || (reportType as string) === 'answer_sheets_covers' || (reportType as string) === 'question_sheets_covers') &&
-      callingListBranchedSubjects.length > 0;
-    const statsTitleRowH = isSubjectReport ? 65 : hasCallingListBranchedStats ? 48 : 63;
-    const statsHeaderRowH = isSubjectReport ? 44 : hasCallingListBranchedStats ? 48 : 66;
-    const statsValRowH = isSubjectReport ? 46 : hasCallingListBranchedStats ? 52 : 69;
-    const statsTableH = statsTitleRowH + statsHeaderRowH + statsValRowH;
-    const statsGap = isSubjectReport ? 12 : hasCallingListBranchedStats ? 14 : 27;
-    const branchedStatsGap = 10;
-    const branchedTitleH = statsTitleRowH;
-    const branchedMainSubjH = statsHeaderRowH;
-    const branchedStatusH = statsHeaderRowH;
-    const branchedSubBranchH = statsHeaderRowH;
-    const branchedValH = statsValRowH;
-    const branchedStatsTableH =
-      branchedTitleH + branchedMainSubjH + branchedStatusH + branchedSubBranchH + branchedValH;
 
     // 2. Title Banner (increased height by 40% for subject reports: 56 -> 78)
     const isCoverSheetReport =
@@ -9225,211 +9549,8 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
       ctx.lineWidth = 3;
       ctx.stroke();
 
-      // 3b-bis. Per-committee Branched Subjects Statistics Table for cover reports
-      if (hasCallingListBranchedStats) {
-        const branchedStatsTopY = statsTopY + statsTotalH + branchedStatsGap;
-
-        type BranchedLeaf = {
-          subjKey: string;
-          label: string;
-          isExempt: boolean;
-          weight: number;
-          count: number;
-        };
-        type BranchedGroup = {
-          key: string;
-          label: string;
-          leaves: BranchedLeaf[];
-        };
-
-        const branchedGroups: BranchedGroup[] = callingListBranchedSubjects.map((bSubj) => {
-          const leaves: BranchedLeaf[] = bSubj.branches.map((branch) => ({
-            subjKey: bSubj.key,
-            label: branch,
-            isExempt: false,
-            weight: 1.0,
-            count: validItems.filter(
-              (item) => (item.student.selectedBranches?.[bSubj.key] || '').trim() === branch
-            ).length,
-          }));
-          leaves.push({
-            subjKey: bSubj.key,
-            label: 'معفى',
-            isExempt: true,
-            weight: bSubj.branches.length > 0 ? 0.72 : 1.0,
-            count: validItems.filter(
-              (item) => (item.student.selectedBranches?.[bSubj.key] || '').trim() === 'معفى'
-            ).length,
-          });
-          return { key: bSubj.key, label: bSubj.label, leaves };
-        });
-
-        const flatLeaves = branchedGroups.flatMap((g) => g.leaves);
-        const totalLeafWeight = flatLeaves.reduce((acc, lf) => acc + lf.weight, 0) || 1;
-        const leafWidths: number[] = flatLeaves.map((lf) =>
-          Math.floor((lf.weight / totalLeafWeight) * contentW)
-        );
-        const leafWidthSum = leafWidths.reduce((acc, w) => acc + w, 0);
-        if (leafWidths.length > 0) {
-          leafWidths[leafWidths.length - 1] += contentW - leafWidthSum;
-        }
-
-        const drawShrinkCenteredRtlText = (
-          text: string,
-          cx: number,
-          cy: number,
-          availW: number,
-          startFont: number,
-          minFont = 8.5,
-          color = '#0f172a'
-        ) => {
-          ctx.direction = 'rtl';
-          ctx.fillStyle = color;
-          let f = startFont;
-          ctx.font = `bold ${f}px "Cairo", sans-serif`;
-          while (f > minFont && ctx.measureText(text).width > availW) {
-            f -= 0.5;
-            ctx.font = `bold ${f}px "Cairo", sans-serif`;
-          }
-          drawCenteredText(ctx, text, cx, cy, availW);
-        };
-
-        ctx.save();
-        drawRoundedRect(ctx, marginX, branchedStatsTopY, contentW, branchedStatsTableH, 14);
-        ctx.clip();
-
-        // Title bar: احصائيات المواد المتشعبة
-        const bTitleGrad = ctx.createLinearGradient(
-          marginX,
-          branchedStatsTopY,
-          marginX + contentW,
-          branchedStatsTopY
-        );
-        bTitleGrad.addColorStop(0, '#5eead4');
-        bTitleGrad.addColorStop(0.5, '#ccfbf1');
-        bTitleGrad.addColorStop(1, '#5eead4');
-        ctx.fillStyle = bTitleGrad;
-        ctx.fillRect(marginX, branchedStatsTopY, contentW, branchedTitleH);
-        drawShrinkCenteredRtlText(
-          'إحصائيات المواد المتشعبة',
-          marginX + contentW / 2,
-          branchedStatsTopY + branchedTitleH / 2,
-          contentW - 24,
-          23,
-          12,
-          '#000000'
-        );
-
-        const mainSubjY = branchedStatsTopY + branchedTitleH;
-        const statusY = mainSubjY + branchedMainSubjH;
-        const subBranchY = statusY + branchedStatusH;
-        const valY = subBranchY + branchedSubBranchH;
-
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(
-          marginX,
-          mainSubjY,
-          contentW,
-          branchedMainSubjH + branchedStatusH + branchedSubBranchH + branchedValH
-        );
-
-        let bRightX = marginX + contentW;
-        let leafCursor = 0;
-        branchedGroups.forEach((grp) => {
-          const grpLeafWidths = leafWidths.slice(leafCursor, leafCursor + grp.leaves.length);
-          const grpW = grpLeafWidths.reduce((acc, w) => acc + w, 0);
-          const grpX = bRightX - grpW;
-
-          ctx.strokeStyle = '#0f172a';
-          ctx.lineWidth = 2;
-          ctx.strokeRect(grpX, mainSubjY, grpW, branchedMainSubjH);
-          drawShrinkCenteredRtlText(
-            grp.label,
-            grpX + grpW / 2,
-            mainSubjY + branchedMainSubjH / 2,
-            grpW - 8,
-            19,
-            8.5
-          );
-
-          const nonExemptLeaves = grp.leaves.filter((lf) => !lf.isExempt);
-          if (nonExemptLeaves.length > 0) {
-            const maklafW = grpLeafWidths
-              .slice(0, nonExemptLeaves.length)
-              .reduce((acc, w) => acc + w, 0);
-            const maklafX = bRightX - maklafW;
-
-            ctx.strokeStyle = '#0f172a';
-            ctx.lineWidth = 2;
-            ctx.strokeRect(maklafX, statusY, maklafW, branchedStatusH);
-            drawShrinkCenteredRtlText(
-              'مكلف',
-              maklafX + maklafW / 2,
-              statusY + branchedStatusH / 2,
-              maklafW - 8,
-              18,
-              8.5
-            );
-          }
-
-          let leafRightX = bRightX;
-          grp.leaves.forEach((lf, lIdx) => {
-            const lw = grpLeafWidths[lIdx];
-            const lx = leafRightX - lw;
-
-            if (lf.isExempt) {
-              ctx.strokeStyle = '#0f172a';
-              ctx.lineWidth = 2;
-              ctx.strokeRect(lx, statusY, lw, branchedStatusH + branchedSubBranchH);
-              drawShrinkCenteredRtlText(
-                'معفى',
-                lx + lw / 2,
-                statusY + (branchedStatusH + branchedSubBranchH) / 2,
-                lw - 6,
-                18,
-                8.5
-              );
-            } else {
-              ctx.strokeStyle = '#0f172a';
-              ctx.lineWidth = 2;
-              ctx.strokeRect(lx, subBranchY, lw, branchedSubBranchH);
-              drawShrinkCenteredRtlText(
-                lf.label,
-                lx + lw / 2,
-                subBranchY + branchedSubBranchH / 2,
-                lw - 6,
-                18,
-                8.5
-              );
-            }
-
-            ctx.strokeStyle = '#0f172a';
-            ctx.lineWidth = 2;
-            ctx.strokeRect(lx, valY, lw, branchedValH);
-            ctx.direction = 'ltr';
-            ctx.fillStyle = '#0f172a';
-            ctx.font = 'bold 24px "Cairo", monospace';
-            drawCenteredText(ctx, String(lf.count), lx + lw / 2, valY + branchedValH / 2, lw - 6);
-
-            leafRightX -= lw;
-          });
-
-          leafCursor += grp.leaves.length;
-          bRightX -= grpW;
-        });
-
-        ctx.restore();
-
-        drawRoundedRect(ctx, marginX, branchedStatsTopY, contentW, branchedStatsTableH, 14);
-        ctx.strokeStyle = '#000000';
-        ctx.lineWidth = 3;
-        ctx.stroke();
-      }
-
       // 4. Horizontal divider (<hr>) and moved signatures line directly under the table
-      const coverSigHrY = hasCallingListBranchedStats
-        ? statsTopY + statsTotalH + branchedStatsGap + branchedStatsTableH + 22
-        : statsTopY + statsTotalH + 22;
+      const coverSigHrY = statsTopY + statsTotalH + 22;
       ctx.save();
       ctx.strokeStyle = '#000000';
       ctx.lineWidth = 2.5;
@@ -9598,6 +9719,21 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
       reportType === 'calling_list' ||
       reportType === 'secret_numbers' ||
       (isPassFailReport && !isControlSheet && isLastPage);
+    const hasCallingListBranchedStats =
+      isCallingListReport && callingListBranchedSubjects.length > 0;
+    const statsTitleRowH = isSubjectReport ? 65 : hasCallingListBranchedStats ? 48 : 63;
+    const statsHeaderRowH = isSubjectReport ? 44 : hasCallingListBranchedStats ? 48 : 66;
+    const statsValRowH = isSubjectReport ? 46 : hasCallingListBranchedStats ? 52 : 69;
+    const statsTableH = statsTitleRowH + statsHeaderRowH + statsValRowH;
+    const statsGap = isSubjectReport ? 12 : hasCallingListBranchedStats ? 14 : 27;
+    const branchedStatsGap = 10;
+    const branchedTitleH = statsTitleRowH;
+    const branchedMainSubjH = statsHeaderRowH;
+    const branchedStatusH = statsHeaderRowH;
+    const branchedSubBranchH = statsHeaderRowH;
+    const branchedValH = statsValRowH;
+    const branchedStatsTableH =
+      branchedTitleH + branchedMainSubjH + branchedStatusH + branchedSubBranchH + branchedValH;
     const subjectSecondRowGap = 12;
     const controlSheetSignBarH = 36;
     const controlSheetSignGap = 15;
@@ -12123,13 +12259,16 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
         const subBranchY = statusY + branchedStatusH;
         const valY = subBranchY + branchedSubBranchH;
 
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = headerGrad;
         ctx.fillRect(
           marginX,
           mainSubjY,
           contentW,
-          branchedMainSubjH + branchedStatusH + branchedSubBranchH + branchedValH
+          branchedMainSubjH + branchedStatusH + branchedSubBranchH
         );
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(marginX, valY, contentW, branchedValH);
 
         let bRightX = marginX + contentW;
         let leafCursor = 0;
@@ -12293,7 +12432,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
             ];
 
         const { customCols: subjCustomCols, defaultSubjectsOverrides: subjOvrs } =
-          getSubjectsConfigForStageGrade(stage, selectedGrade, isHomeschoolResolved, targetEvalSem);
+          getSubjectsConfigForStageGrade(stage, selectedGrade);
         const targetSubjectCol = subjCustomCols.find((c) => c.key === subjectKey);
         const isSubjectPassFail =
           !isKindergartenStage &&
@@ -12876,6 +13015,59 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
       (window as any)._activePdfNumberLang = prevWindowActivePdfNumberLang;
     }
   }
+}
+
+export function exportControlSheetWord(students: any[], semester: string, stage: string, selectedGrade: string, schoolName: string) {
+  const semLabel = semester === 'first' ? 'الفصل الدراسي الأول' : 'الفصل الدراسي الثاني';
+  const htmlContent = `
+    <html dir="rtl" lang="ar">
+    <head>
+      <meta charset="utf-8">
+      <title>شيت كنترول ${semLabel}</title>
+      <style>
+        body { font-family: 'Cairo', 'Arial', sans-serif; direction: rtl; text-align: right; }
+        h1, h2 { text-align: center; color: #1e3a8a; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { border: 1px solid #0f172a; padding: 8px; text-align: center; font-size: 14px; }
+        th { background-color: #2563eb; color: #ffffff; font-weight: bold; }
+        tr:nth-child(even) { background-color: #f8fafc; }
+      </style>
+    </head>
+    <body>
+      <h2>${schoolName || 'المدرسة'}</h2>
+      <h1>شيت كنترول ${semLabel} - ${stage || ''} ${selectedGrade || ''}</h1>
+      <table>
+        <thead>
+          <tr>
+            <th>م</th>
+            <th>اسم الطالب</th>
+            <th>رقم الجلوس</th>
+            <th>التقدير / النتيجة</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${students.map((s, idx) => `
+            <tr>
+              <td>${idx + 1}</td>
+              <td>${s.name || ''}</td>
+              <td>${s.seatNumber || ''}</td>
+              <td>${s.evaluation || s.finalResult || '-'}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </body>
+    </html>
+  `;
+  const blob = new Blob(['\ufeff' + htmlContent], { type: 'application/msword' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `شيت_كنترول_${semester === 'first' ? 'الفصل_الاول' : 'الفصل_الثاني'}.doc`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
 export {

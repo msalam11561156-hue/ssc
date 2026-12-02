@@ -500,7 +500,7 @@ export async function exportSubjectDetailedAssessmentsPdf(
   const isMiddleOrSecondaryStage = isMiddleStage || isSecondaryStage;
   const showSeat = options.showSeatNumber !== false;
 
-  const cfg = getSubjectsConfigForStageGrade(stage, selectedGrade, undefined, semester);
+  const cfg = getSubjectsConfigForStageGrade(stage, selectedGrade);
   const isPESubj = stage !== 'kindergarten' && (subjectKey === 'pe' || subjectKey === 'physical_education' || subjectLabel?.includes('رياضية') || subjectLabel?.includes('بدنية'));
   const isNoWrittenSubj = stage !== 'kindergarten' && isSubjectWithoutWrittenExam({ key: subjectKey, label: subjectLabel }, cfg?.customCols, stage);
 
@@ -1400,10 +1400,9 @@ export async function exportDetailedAssessmentsCertificatesPdf(
     stage === 'kindergarten' ? 'مرحلة رياض الأطفال' : 'المرحلة الابتدائية';
 
   // Get subjects config for this stage/grade
-  const cfg = getSubjectsConfigForStageGrade(stage, selectedGrade, isHomeschoolResolved, semester);
+  const cfg = getSubjectsConfigForStageGrade(stage, selectedGrade, isHomeschoolResolved);
   let baseSubjects: any[] = cfg.customCols || [];
-  const isTechCert = isTechnicalEducationSchool(educationType, stage);
-  const savedColsStr = !isTechCert && typeof window !== 'undefined'
+  const savedColsStr = typeof window !== 'undefined'
     ? (isMiddleHomeschool
         ? (localStorage.getItem(`${stage}_${selectedGrade}_homeschool_assessments_custom_cols`) || localStorage.getItem(`${stage}_${selectedGrade}_assessments_custom_cols`))
         : localStorage.getItem(`${stage}_${selectedGrade}_assessments_custom_cols`))
@@ -1425,7 +1424,7 @@ export async function exportDetailedAssessmentsCertificatesPdf(
     } catch {}
   }
 
-  baseSubjects = filterDeletedSubjects(baseSubjects, stage, selectedGrade, semester);
+  baseSubjects = filterDeletedSubjects(baseSubjects, stage, selectedGrade);
 
   // فى المرحلة الإعدادية والمرحلة الثانوية - منازل فقط: استبعاد المواد التى ليس لها امتحان تحريرى
   if (isMiddleHomeschool || (stage === 'secondary' && isHomeschoolResolved)) {
@@ -3066,10 +3065,9 @@ export async function exportStudentSemesterGradesCertificatePdf(
     ) : 'المرحلة الابتدائية';
 
   // Get subjects config for this stage/grade
-  const cfg = getSubjectsConfigForStageGrade(stage, selectedGrade, isHomeschoolResolved, semester);
+  const cfg = getSubjectsConfigForStageGrade(stage, selectedGrade, isHomeschoolResolved);
   let baseSubjects: any[] = propCustomCols || cfg.customCols || [];
-  const isTechCert = isTechnicalEducationSchool(educationType, stage);
-  const savedColsStr = !isTechCert && typeof window !== 'undefined'
+  const savedColsStr = typeof window !== 'undefined'
     ? (isMiddleHomeschool
         ? (localStorage.getItem(`${stage}_${selectedGrade}_homeschool_assessments_custom_cols`) || localStorage.getItem(`${stage}_${selectedGrade}_assessments_custom_cols`))
         : localStorage.getItem(`${stage}_${selectedGrade}_assessments_custom_cols`))
@@ -3092,7 +3090,7 @@ export async function exportStudentSemesterGradesCertificatePdf(
     } catch {}
   }
 
-  baseSubjects = filterDeletedSubjects(baseSubjects, stage, selectedGrade, semester);
+  baseSubjects = filterDeletedSubjects(baseSubjects, stage, selectedGrade);
 
   // فى المرحلة الإعدادية والمرحلة الثانوية - منازل فقط: استبعاد المواد التى ليس لها امتحان تحريرى
   if (isMiddleHomeschool || (stage === 'secondary' && isHomeschoolResolved)) {
@@ -8024,10 +8022,10 @@ export async function exportStudentSuccessStatementPdf(
         (localStorage.getItem('current_system_type') === 'homeschool' ||
           localStorage.getItem('systemType') === 'homeschool'))
   );
-  const cfg = getSubjectsConfigForStageGrade(stage, selectedGrade, isHomeschoolContext, semester);
+  const cfg = getSubjectsConfigForStageGrade(stage, selectedGrade, isHomeschoolContext);
   const resolvedOverrides = options.defaultSubjectsOverrides || cfg.defaultSubjectsOverrides || {};
   let baseSubjects: any[] = propCustomCols || cfg.customCols || [];
-  baseSubjects = filterDeletedSubjects(baseSubjects, stage, selectedGrade, semester);
+  baseSubjects = filterDeletedSubjects(baseSubjects, stage, selectedGrade);
   const isSec2Modern = checkIsSecondary2Modern(stage, selectedGrade);
 
   const isMax40 = stage === 'primary';

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { FAST_SCREEN_FLIP, FAST_MODAL_FLIP, FAST_BACKDROP_FADE } from '../utils/flipAnimation';
 import { ArrowRight, ArrowLeft, ClipboardList, PenTool, Layers, Info, X, Check } from 'lucide-react';
-import { translations, applyTechnicalAssessmentTerms, isTechnicalEducationSchool } from '../i18n';
+import { translations, applyTechnicalAssessmentTerms } from '../i18n';
 import { Language, EducationType } from '../types';
 
 interface AssessmentsOrExamsScreenProps {
@@ -38,7 +38,6 @@ export const AssessmentsOrExamsScreen: React.FC<AssessmentsOrExamsScreenProps> =
   const t = translations[lang];
 
   const isKg = isKindergarten || stage === 'kindergarten';
-  const isTechnical = isTechnicalEducationSchool(educationType, stage);
   const isPrimary = stage === 'primary';
   const isMiddle = stage === 'middle' || stage === 'prep';
   const isSecondary = stage === 'secondary';
@@ -55,7 +54,7 @@ export const AssessmentsOrExamsScreen: React.FC<AssessmentsOrExamsScreenProps> =
   };
 
   const handleDetailedClick = () => {
-    if (isNoStudents || isTechnical) return;
+    if (isNoStudents) return;
     if ((isPrimary || isMiddle || isSecondary) && onSelectDetailedAssessments) {
       onSelectDetailedAssessments();
     } else {
@@ -192,21 +191,19 @@ export const AssessmentsOrExamsScreen: React.FC<AssessmentsOrExamsScreenProps> =
                   </button>
                   
                   {/* زر التقييمات - تفصيلا */}
-                  {!isTechnical && (
-                    <button
-                      type="button"
-                      disabled={isNoStudents}
-                      onClick={handleDetailedClick}
-                      className={`w-full flex items-center justify-center gap-3 ${
-                        isNoStudents 
-                          ? 'bg-slate-300 border-slate-400 text-slate-500 cursor-not-allowed opacity-60 shadow-none' 
-                          : 'bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-700 hover:from-blue-700 hover:to-indigo-800 text-white active:scale-[0.98] shadow-lg'
-                      } font-bold py-6 px-4 rounded-xl transition-all border-[1.5px] border-slate-900 text-lg md:text-xl`}
-                    >
-                      <Layers className="w-6 h-6" />
-                      <span className="inline-block transform -translate-y-0.5">{applyTechnicalAssessmentTerms('التقييمات - تفصيلا', educationType, stage)}</span>
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    disabled={isNoStudents}
+                    onClick={handleDetailedClick}
+                    className={`w-full flex items-center justify-center gap-3 ${
+                      isNoStudents 
+                        ? 'bg-slate-300 border-slate-400 text-slate-500 cursor-not-allowed opacity-60 shadow-none' 
+                        : 'bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-700 hover:from-blue-700 hover:to-indigo-800 text-white active:scale-[0.98] shadow-lg'
+                    } font-bold py-6 px-4 rounded-xl transition-all border-[1.5px] border-slate-900 text-lg md:text-xl`}
+                  >
+                    <Layers className="w-6 h-6" />
+                    <span className="inline-block transform -translate-y-0.5">{applyTechnicalAssessmentTerms('التقييمات - تفصيلا', educationType, stage)}</span>
+                  </button>
                 </div>
 
                 <div className="pt-10 flex flex-col items-center gap-4 w-full">

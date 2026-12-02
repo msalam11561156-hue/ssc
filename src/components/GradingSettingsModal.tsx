@@ -746,7 +746,7 @@ export const GradingSettingsModal: React.FC<GradingSettingsModalProps> = ({
                         };
                         const fallbackConfig =
                           !customCols || customCols.length === 0
-                            ? getSubjectsConfigForStageGrade(stage, selectedGrade, undefined, semester)
+                            ? getSubjectsConfigForStageGrade(stage, selectedGrade)
                             : null;
                         const effectiveCols =
                           customCols && customCols.length > 0

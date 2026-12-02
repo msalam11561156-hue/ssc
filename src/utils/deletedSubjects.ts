@@ -1,151 +1,7 @@
 import { idbGet, idbSet } from './idbStorage';
-import { isTechnicalEducationSchool } from '../i18n';
 
 const REGISTRY_STORAGE_KEY = 'smart_control_deleted_subjects_registry';
 const IDB_REGISTRY_KEY = 'smart_control_deleted_subjects_registry';
-
-export function normalizeTechSemesterKey(semester?: string): 'first' | 'second' | undefined {
-  if (!semester) return undefined;
-  const s = semester.trim();
-  if (s === 'second' || s === 'الفصل الدراسي الثاني' || s === 'الفصل الدراسي الثانى') {
-    return 'second';
-  }
-  if (s === 'first' || s === 'الفصل الدراسي الأول' || s === 'الفصل الدراسي الاول') {
-    return 'first';
-  }
-  return undefined;
-}
-
-export function resolveTechSemKey(semester?: string): 'first' | 'second' {
-  return normalizeTechSemesterKey(semester) || 'first';
-}
-
-export function getTechNonTotalColsKey(stage: string, selectedGrade: string, semKey: 'first' | 'second'): string {
-  return `${stage}_${selectedGrade}_tech_nontotal_cols_${semKey}`;
-}
-
-export function getTechNonTotalOverridesKey(stage: string, selectedGrade: string, semKey: 'first' | 'second'): string {
-  return `${stage}_${selectedGrade}_tech_nontotal_overrides_${semKey}`;
-}
-
-export function ensureTechNonTotalMigrated(
-  stage?: string,
-  selectedGrade?: string,
-  defaultNonTotalCols?: any[]
-): void {
-  if (typeof window === 'undefined' || !stage || !selectedGrade) return;
-  if (!isTechnicalEducationSchool(undefined, stage)) return;
-  try {
-    const sharedKey = `${stage}_${selectedGrade}_assessments_custom_cols`;
-    const firstKey = getTechNonTotalColsKey(stage, selectedGrade, 'first');
-    const secondKey = getTechNonTotalColsKey(stage, selectedGrade, 'second');
-
-    const savedRaw = localStorage.getItem(sharedKey);
-    if (savedRaw !== null) {
-      const parsed = JSON.parse(savedRaw);
-      if (Array.isArray(parsed)) {
-        const legacyNonAdded = parsed.filter((c: any) => c && c.isAddedToTotal === false);
-        if (legacyNonAdded.length > 0) {
-          const addedOnly = parsed.filter((c: any) => c && c.isAddedToTotal !== false);
-          if (localStorage.getItem(firstKey) === null) {
-            localStorage.setItem(
-              firstKey,
-              JSON.stringify(filterDeletedSubjects(legacyNonAdded, stage, selectedGrade, 'first'))
-            );
-          }
-          if (localStorage.getItem(secondKey) === null) {
-            localStorage.setItem(
-              secondKey,
-              JSON.stringify(filterDeletedSubjects(legacyNonAdded, stage, selectedGrade, 'second'))
-            );
-          }
-          localStorage.setItem(sharedKey, JSON.stringify(addedOnly));
-        }
-      }
-    }
-
-    if (Array.isArray(defaultNonTotalCols) && defaultNonTotalCols.length > 0) {
-      if (localStorage.getItem(sharedKey) !== null) {
-        if (localStorage.getItem(firstKey) === null) {
-          localStorage.setItem(
-            firstKey,
-            JSON.stringify(filterDeletedSubjects(defaultNonTotalCols, stage, selectedGrade, 'first'))
-          );
-        }
-        if (localStorage.getItem(secondKey) === null) {
-          localStorage.setItem(
-            secondKey,
-            JSON.stringify(filterDeletedSubjects(defaultNonTotalCols, stage, selectedGrade, 'second'))
-          );
-        }
-      }
-    }
-  } catch {}
-}
-
-const TECH_LEGACY_DEFAULT_SUBJECT_KEYS = new Set([
-  'arabic',
-  'english',
-  'technical_math',
-  'technical_science',
-  'tech_grade1_competency',
-  'religion',
-  'computer',
-  'applied_math',
-  'advanced_tech',
-  'tech_grade2_competency',
-  'practical_training',
-]);
-
-export function ensureTechDefaultSubjectsCleared(stage?: string, selectedGrade?: string): void {
-  if (typeof window === 'undefined' || !stage || !selectedGrade) return;
-  if (!isTechnicalEducationSchool(undefined, stage)) return;
-  try {
-    const flagKey = `tech_defaults_cleared_v1_${stage}_${selectedGrade}`;
-    if (localStorage.getItem(flagKey) === 'true') return;
-
-    const stripColsKey = (storageKey: string) => {
-      try {
-        const raw = localStorage.getItem(storageKey);
-        if (!raw) return;
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          const filtered = parsed.filter((c: any) => c && !TECH_LEGACY_DEFAULT_SUBJECT_KEYS.has(c.key));
-          localStorage.setItem(storageKey, JSON.stringify(filtered));
-        }
-      } catch {}
-    };
-
-    const stripOverridesKey = (storageKey: string) => {
-      try {
-        const raw = localStorage.getItem(storageKey);
-        if (!raw) return;
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          const next: Record<string, any> = {};
-          Object.entries(parsed).forEach(([k, v]) => {
-            if (!TECH_LEGACY_DEFAULT_SUBJECT_KEYS.has(k)) {
-              next[k] = v;
-            }
-          });
-          localStorage.setItem(storageKey, JSON.stringify(next));
-        }
-      } catch {}
-    };
-
-    const variants = getGradeVariants(selectedGrade);
-    variants.forEach((variant) => {
-      stripColsKey(`${stage}_${variant}_assessments_custom_cols`);
-      stripColsKey(getTechNonTotalColsKey(stage, variant, 'first'));
-      stripColsKey(getTechNonTotalColsKey(stage, variant, 'second'));
-      stripOverridesKey(`${stage}_${variant}_assessments_default_overrides`);
-      stripOverridesKey(getTechNonTotalOverridesKey(stage, variant, 'first'));
-      stripOverridesKey(getTechNonTotalOverridesKey(stage, variant, 'second'));
-    });
-
-    localStorage.setItem(flagKey, 'true');
-  } catch {}
-}
 
 function normalizeGradeKey(grade: string): string {
   return (grade || '')
@@ -168,9 +24,8 @@ function getGradeVariants(selectedGrade: string): string[] {
   return Array.from(variants).filter(Boolean);
 }
 
-function getRegistryEntryKey(stage: string, selectedGrade: string, techSem?: 'first' | 'second'): string {
-  const base = `${stage.trim()}::${normalizeGradeKey(selectedGrade)}`;
-  return techSem ? `${base}::${techSem}` : base;
+function getRegistryEntryKey(stage: string, selectedGrade: string): string {
+  return `${stage.trim()}::${normalizeGradeKey(selectedGrade)}`;
 }
 
 function readRegistry(): Record<string, string[]> {
@@ -200,17 +55,10 @@ function writeRegistry(registry: Record<string, string[]>): void {
   idbSet(IDB_REGISTRY_KEY, registry).catch(() => {});
 }
 
-function stripKeyFromSavedCols(
-  stage: string,
-  selectedGrade: string,
-  keyToRemove: string,
-  techSem?: 'first' | 'second'
-): void {
+function stripKeyFromSavedCols(stage: string, selectedGrade: string, keyToRemove: string): void {
   if (typeof window === 'undefined' || !stage || !selectedGrade || !keyToRemove) return;
   const variants = getGradeVariants(selectedGrade);
-  const suffixes = techSem
-    ? [`tech_nontotal_cols_${techSem}`]
-    : ['assessments_custom_cols', 'homeschool_assessments_custom_cols'];
+  const suffixes = ['assessments_custom_cols', 'homeschool_assessments_custom_cols'];
 
   variants.forEach((variant) => {
     suffixes.forEach((suffix) => {
@@ -230,17 +78,10 @@ function stripKeyFromSavedCols(
   });
 }
 
-function stripKeysFromAllSavedCols(
-  stage: string,
-  gradeVariant: string,
-  keysToRemove: string[],
-  techSem?: 'first' | 'second'
-): void {
+function stripKeysFromAllSavedCols(stage: string, gradeVariant: string, keysToRemove: string[]): void {
   if (typeof window === 'undefined' || !stage || !gradeVariant || keysToRemove.length === 0) return;
   const removeSet = new Set(keysToRemove);
-  const suffixes = techSem
-    ? [`tech_nontotal_cols_${techSem}`]
-    : ['assessments_custom_cols', 'homeschool_assessments_custom_cols'];
+  const suffixes = ['assessments_custom_cols', 'homeschool_assessments_custom_cols'];
 
   suffixes.forEach((suffix) => {
     const storageKey = `${stage}_${gradeVariant}_${suffix}`;
@@ -258,39 +99,7 @@ function stripKeysFromAllSavedCols(
   });
 }
 
-function readSemOnlyDeletedKeys(stage: string, selectedGrade: string, semKey: 'first' | 'second'): string[] {
-  const merged = new Set<string>();
-  try {
-    const variants = getGradeVariants(selectedGrade);
-    variants.forEach((variant) => {
-      const raw = localStorage.getItem(`${stage}_${variant}_deleted_subjects_${semKey}`);
-      if (raw) {
-        try {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) {
-            parsed.forEach((k) => {
-              if (typeof k === 'string' && k) merged.add(k);
-            });
-          }
-        } catch {}
-      }
-    });
-
-    const registry = readRegistry();
-    const entryKey = getRegistryEntryKey(stage, selectedGrade, semKey);
-    const regList = registry[entryKey];
-    if (Array.isArray(regList)) {
-      regList.forEach((k) => {
-        if (typeof k === 'string' && k) merged.add(k);
-      });
-    }
-  } catch {
-    return Array.from(merged);
-  }
-  return Array.from(merged);
-}
-
-export function getDeletedSubjectKeys(stage?: string, selectedGrade?: string, semester?: string): string[] {
+export function getDeletedSubjectKeys(stage?: string, selectedGrade?: string): string[] {
   if (typeof window === 'undefined' || !stage || !selectedGrade) return [];
   const merged = new Set<string>();
 
@@ -318,13 +127,6 @@ export function getDeletedSubjectKeys(stage?: string, selectedGrade?: string, se
         if (typeof k === 'string' && k) merged.add(k);
       });
     }
-
-    if (isTechnicalEducationSchool(undefined, stage)) {
-      const semKey = normalizeTechSemesterKey(semester);
-      if (semKey) {
-        readSemOnlyDeletedKeys(stage, selectedGrade, semKey).forEach((k) => merged.add(k));
-      }
-    }
   } catch {
     return Array.from(merged);
   }
@@ -335,51 +137,19 @@ export function getDeletedSubjectKeys(stage?: string, selectedGrade?: string, se
 export function filterDeletedSubjects<T extends { key: string }>(
   cols: T[],
   stage?: string,
-  selectedGrade?: string,
-  semester?: string
+  selectedGrade?: string
 ): T[] {
   if (!Array.isArray(cols)) return [];
   if (!stage || !selectedGrade) return cols;
-  const deletedKeys = getDeletedSubjectKeys(stage, selectedGrade, semester);
+  const deletedKeys = getDeletedSubjectKeys(stage, selectedGrade);
   if (deletedKeys.length === 0) return cols;
   const deletedSet = new Set(deletedKeys);
   return cols.filter((c) => c && !deletedSet.has(c.key));
 }
 
-export function markSubjectDeleted(
-  stage: string,
-  selectedGrade: string,
-  key: string,
-  semester?: string,
-  isAddedToTotal?: boolean
-): void {
+export function markSubjectDeleted(stage: string, selectedGrade: string, key: string): void {
   if (typeof window === 'undefined' || !stage || !selectedGrade || !key) return;
   try {
-    const isTech = isTechnicalEducationSchool(undefined, stage);
-    const semKey = isTech ? normalizeTechSemesterKey(semester) : undefined;
-
-    if (isTech && semKey && isAddedToTotal === false) {
-      ensureTechNonTotalMigrated(stage, selectedGrade);
-      const currentSem = readSemOnlyDeletedKeys(stage, selectedGrade, semKey);
-      const nextSem = currentSem.includes(key) ? currentSem : [...currentSem, key];
-
-      const variants = getGradeVariants(selectedGrade);
-      variants.forEach((variant) => {
-        const storageKey = `${stage}_${variant}_deleted_subjects_${semKey}`;
-        if (variant === selectedGrade || localStorage.getItem(storageKey) !== null) {
-          localStorage.setItem(storageKey, JSON.stringify(nextSem));
-        }
-      });
-
-      const registry = readRegistry();
-      const entryKey = getRegistryEntryKey(stage, selectedGrade, semKey);
-      registry[entryKey] = nextSem;
-      writeRegistry(registry);
-
-      stripKeyFromSavedCols(stage, selectedGrade, key, semKey);
-      return;
-    }
-
     const current = getDeletedSubjectKeys(stage, selectedGrade);
     const next = current.includes(key) ? current : [...current, key];
 
@@ -401,7 +171,7 @@ export function markSubjectDeleted(
   } catch {}
 }
 
-export function clearDeletedSubjects(stage?: string, selectedGrade?: string, semester?: string): void {
+export function clearDeletedSubjects(stage?: string, selectedGrade?: string): void {
   if (typeof window === 'undefined' || !stage || !selectedGrade) return;
   try {
     const variants = getGradeVariants(selectedGrade);
@@ -411,28 +181,8 @@ export function clearDeletedSubjects(stage?: string, selectedGrade?: string, sem
 
     const registry = readRegistry();
     const entryKey = getRegistryEntryKey(stage, selectedGrade);
-    let registryChanged = false;
     if (entryKey in registry) {
       delete registry[entryKey];
-      registryChanged = true;
-    }
-
-    if (isTechnicalEducationSchool(undefined, stage)) {
-      const semKey = normalizeTechSemesterKey(semester);
-      const semsToClear: Array<'first' | 'second'> = semKey ? [semKey] : ['first', 'second'];
-      semsToClear.forEach((sk) => {
-        variants.forEach((variant) => {
-          localStorage.removeItem(`${stage}_${variant}_deleted_subjects_${sk}`);
-        });
-        const semEntryKey = getRegistryEntryKey(stage, selectedGrade, sk);
-        if (semEntryKey in registry) {
-          delete registry[semEntryKey];
-          registryChanged = true;
-        }
-      });
-    }
-
-    if (registryChanged) {
       writeRegistry(registry);
     }
   } catch {}
@@ -467,24 +217,10 @@ export async function hydrateDeletedSubjectsFromStorage(): Promise<void> {
     Object.entries(idbRegistry).forEach(([k, v]) => addKeys(k, v));
     Object.entries(localRegistry).forEach(([k, v]) => addKeys(k, v));
 
-    // Also scan all per-grade *_deleted_subjects(_first|_second) keys in localStorage
+    // Also scan all per-grade *_deleted_subjects keys in localStorage
     for (let i = 0; i < localStorage.length; i++) {
       const lsKey = localStorage.key(i);
-      if (!lsKey) continue;
-      if (lsKey.endsWith('_deleted_subjects_first') || lsKey.endsWith('_deleted_subjects_second')) {
-        const semKey: 'first' | 'second' = lsKey.endsWith('_deleted_subjects_first') ? 'first' : 'second';
-        const suffixLen = `_deleted_subjects_${semKey}`.length;
-        const prefix = lsKey.slice(0, -suffixLen);
-        const underscoreIdx = prefix.indexOf('_');
-        if (underscoreIdx > 0) {
-          const st = prefix.slice(0, underscoreIdx);
-          const gr = prefix.slice(underscoreIdx + 1);
-          try {
-            const parsed = JSON.parse(localStorage.getItem(lsKey) || '[]');
-            addKeys(getRegistryEntryKey(st, gr, semKey), parsed);
-          } catch {}
-        }
-      } else if (lsKey.endsWith('_deleted_subjects')) {
+      if (lsKey && lsKey.endsWith('_deleted_subjects')) {
         const prefix = lsKey.slice(0, -'_deleted_subjects'.length);
         const underscoreIdx = prefix.indexOf('_');
         if (underscoreIdx > 0) {
@@ -504,16 +240,13 @@ export async function hydrateDeletedSubjectsFromStorage(): Promise<void> {
 
       // Ensure per-grade localStorage keys & saved columns also match the merged registry
       Object.entries(mergedRegistry).forEach(([entryKey, keys]) => {
-        const parts = entryKey.split('::');
-        if (parts.length < 2 || !parts[0]) return;
-        const st = parts[0];
-        const normGrade = parts[1];
-        const semKey = parts[2] === 'first' || parts[2] === 'second' ? parts[2] : undefined;
+        const sepIdx = entryKey.indexOf('::');
+        if (sepIdx <= 0) return;
+        const st = entryKey.slice(0, sepIdx);
+        const normGrade = entryKey.slice(sepIdx + 2);
         const variants = getGradeVariants(normGrade);
         variants.forEach((variant) => {
-          const perGradeKey = semKey
-            ? `${st}_${variant}_deleted_subjects_${semKey}`
-            : `${st}_${variant}_deleted_subjects`;
+          const perGradeKey = `${st}_${variant}_deleted_subjects`;
           const existingRaw = localStorage.getItem(perGradeKey);
           if (existingRaw !== null || variant === normGrade) {
             try {
@@ -529,7 +262,7 @@ export async function hydrateDeletedSubjectsFromStorage(): Promise<void> {
               localStorage.setItem(perGradeKey, JSON.stringify(keys));
             }
           }
-          stripKeysFromAllSavedCols(st, variant, keys, semKey);
+          stripKeysFromAllSavedCols(st, variant, keys);
         });
       });
 
