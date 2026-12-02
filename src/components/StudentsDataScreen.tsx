@@ -2602,77 +2602,105 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
     }
   };
 
+  const getFieldByColIndex = (idx: number): { field: keyof StudentData | 'seatNumbers' | 'secretNumbers' | 'committeeNumbers' | 'absenceDays'; isSemesterField: boolean } | null => {
+    if (idx === 0) return { field: 'name', isSemesterField: false };
+    if (idx === 1) return { field: 'nationalId', isSemesterField: false };
+    if (idx === 2) return { field: 'gender', isSemesterField: false };
+    if (idx === 3) return { field: isKindergarten ? 'studentStatus' : 'enrollmentStatus', isSemesterField: false };
+    if (showExemptionStatus && idx === 4) return { field: 'exemptionStatus', isSemesterField: false };
+    if (idx === 4 + colOffset) return { field: 'enrollmentType', isSemesterField: false };
+    if (idx === 5 + colOffset) return { field: 'religion', isSemesterField: false };
+    if (idx === 6 + colOffset) return { field: 'studentClass' as any, isSemesterField: false };
+    if (showExamFields && idx === 7 + colOffset) return { field: 'seatNumbers', isSemesterField: true };
+    if (showExamFields && idx === 8 + colOffset) return { field: 'secretNumbers', isSemesterField: true };
+    if (!isKindergarten && idx === (showExamFields ? 9 : 7) + colOffset) return { field: 'committeeNumbers', isSemesterField: true };
+    if (!isKindergarten && idx === (showExamFields ? 10 : 8) + colOffset) return { field: 'absenceDays', isSemesterField: true };
+    return null;
+  };
+
   const handlePaste = (e: React.ClipboardEvent<HTMLInputElement | HTMLSelectElement>, id: string, field: keyof StudentData | 'seatNumbers' | 'secretNumbers' | 'committeeNumbers' | 'absenceDays', rowIndex: number, colIndex: number) => {
     const pasteData = e.clipboardData.getData('text');
     if (!pasteData) return;
     
-    const lines = pasteData.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+    const rows = pasteData.split(/\r?\n/);
+    const hasTabs = pasteData.includes('\t');
+    const hasMultipleRows = rows.length > 1;
     
-    if (lines.length > 1) {
+    if (hasMultipleRows || hasTabs) {
       e.preventDefault();
       const updatedData = [...data];
-      let linesUsed = 0;
-      for (let i = 0; i < lines.length; i++) {
-        const targetFilteredRow = rowIndex + i;
-        if (targetFilteredRow >= filteredData.length) break;
+      let maxRowsUsed = 0;
+
+      rows.forEach((rowStr, rOffset) => {
+        const targetFilteredRow = rowIndex + rOffset;
+        if (targetFilteredRow >= filteredData.length) return;
         
         const targetStudentId = filteredData[targetFilteredRow].id;
         const dataIndex = updatedData.findIndex(s => s.id === targetStudentId);
-        if (dataIndex === -1) continue;
+        if (dataIndex === -1) return;
         
-        const val = lines[i];
-        const student = { ...updatedData[dataIndex] };
-        
-        if (field === 'seatNumbers' || field === 'secretNumbers' || field === 'committeeNumbers' || field === 'absenceDays') {
-           student[field] = { ...student[field], [semester]: val };
-           if (field === 'committeeNumbers') {
-             student.committeeNumber = val;
-           }
-        } else {
-           let finalVal = val;
-           if (field === 'enrollmentStatus') {
-             finalVal = normalizeStatusForGrade(val, isFirstGrade, student.gender);
-           } else if (field === 'exemptionStatus') {
-             const v = val.trim();
-             if (v === 'كلي' || v === 'كلى') finalVal = 'كلى';
-             else if (v === 'تدريجي' || v === 'تدريجى') finalVal = 'تدريجى';
-             else if (v === '' || v === '-') finalVal = '';
-             else finalVal = v;
-           } else if (field === 'studentStatus') {
-             const v = val.trim();
-             if (v.includes('دمج')) finalVal = 'دمج';
-             else if (v.includes('نظام') || v.includes('عادي') || v.includes('عادى')) finalVal = 'عادى';
-             else finalVal = v;
-           } else if (field === 'enrollmentType') {
-             const v = val.trim();
-             if (v === 'قيد عادي' || v === 'قيد عادى') finalVal = 'قيد عادى';
-             else if (v === 'تحويل من مدرسة أخرى' || v === 'تحويلات') finalVal = 'تحويلات';
-           } else if (field === 'religion') {
-             const v = val.trim().toLowerCase();
-             if (v.includes('ل') || v.includes('مسلم') || v === 'muslim') finalVal = 'muslim';
-             else if (v.includes('ح') || v.includes('مسيح') || v === 'christian') finalVal = 'christian';
-           }
-           (student as any)[field] = finalVal;
-           if (field === 'nationalId' && val.length === 14) {
-             const digit13 = parseInt(val.charAt(12), 10);
-             const newGender = (digit13 % 2 !== 0) ? 'male' : 'female';
-             student.gender = newGender;
-             student.enrollmentStatus = convertStatus(student.enrollmentStatus, newGender);
-             student.religion = convertReligion(student.religion, newGender);
-           } else if (field === 'gender') {
-             student.enrollmentStatus = convertStatus(student.enrollmentStatus, val);
-             student.religion = convertReligion(student.religion, val);
-           }
-        }
-        updatedData[dataIndex] = student;
-        linesUsed++;
-      }
+        const cols = rowStr.split('\t');
+        cols.forEach((cellVal, cOffset) => {
+          const targetColIndex = colIndex + cOffset;
+          const fieldInfo = getFieldByColIndex(targetColIndex);
+          if (!fieldInfo) return;
+
+          const val = cellVal.trim();
+          const student = { ...updatedData[dataIndex] };
+          const { field: targetField, isSemesterField } = fieldInfo;
+          
+          if (isSemesterField) {
+             student[targetField as any] = { ...(student[targetField as any] || {}), [semester]: val };
+             if (targetField === 'committeeNumbers') {
+               student.committeeNumber = val;
+             }
+          } else {
+             let finalVal = val;
+             if (targetField === 'enrollmentStatus') {
+               finalVal = normalizeStatusForGrade(val, isFirstGrade, student.gender);
+             } else if (targetField === 'exemptionStatus') {
+               const v = val.trim();
+               if (v === 'كلي' || v === 'كلى') finalVal = 'كلى';
+               else if (v === 'تدريجي' || v === 'تدريجى') finalVal = 'تدريجى';
+               else if (v === '' || v === '-') finalVal = '';
+               else finalVal = v;
+             } else if (targetField === 'studentStatus') {
+               const v = val.trim();
+               if (v.includes('دمج')) finalVal = 'دمج';
+               else if (v.includes('نظام') || v.includes('عادي') || v.includes('عادى')) finalVal = 'عادى';
+               else finalVal = v;
+             } else if (targetField === 'enrollmentType') {
+               const v = val.trim();
+               if (v === 'قيد عادي' || v === 'قيد عادى') finalVal = 'قيد عادى';
+               else if (v === 'تحويل من مدرسة أخرى' || v === 'تحويلات') finalVal = 'تحويلات';
+             } else if (targetField === 'religion') {
+               const v = val.trim().toLowerCase();
+               if (v.includes('ل') || v.includes('مسلم') || v === 'muslim') finalVal = 'muslim';
+               else if (v.includes('ح') || v.includes('مسيح') || v === 'christian') finalVal = 'christian';
+             }
+             (student as any)[targetField] = finalVal;
+             if (targetField === 'nationalId' && val.length === 14) {
+               const digit13 = parseInt(val.charAt(12), 10);
+               const newGender = (digit13 % 2 !== 0) ? 'male' : 'female';
+               student.gender = newGender;
+               student.enrollmentStatus = convertStatus(student.enrollmentStatus, newGender);
+               student.religion = convertReligion(student.religion, newGender);
+             } else if (targetField === 'gender') {
+               student.enrollmentStatus = convertStatus(student.enrollmentStatus, val);
+               student.religion = convertReligion(student.religion, val);
+             }
+          }
+          updatedData[dataIndex] = student;
+        });
+        maxRowsUsed = rOffset + 1;
+      });
+
       if (field === 'seatNumbers' || field === 'secretNumbers') {
         userEditedExamNumbersRef.current = true;
       }
       onChange(updatedData, true);
       
-      const nextRow = Math.min(filteredData.length - 1, rowIndex + linesUsed);
+      const nextRow = Math.min(filteredData.length - 1, rowIndex + maxRowsUsed);
       setTimeout(() => {
         const nextInput = document.getElementById(`cell-${nextRow}-${colIndex}`);
         if (nextInput) {
