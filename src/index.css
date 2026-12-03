@@ -59,7 +59,7 @@ body,
   .animate-header-marquee {
     display: inline-block;
     width: max-content;
-    animation: header-marquee 38s linear infinite;
+    animation: header-marquee 33.75s linear infinite;
     will-change: transform;
   }
   .animate-header-marquee:hover {

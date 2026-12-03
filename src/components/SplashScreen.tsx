@@ -478,7 +478,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
           >
             {/* Ticker Animation */}
             <div 
-              className="flex whitespace-nowrap w-max animate-splash-marquee"
+              className="flex whitespace-nowrap w-max animate-header-marquee"
               dir="ltr"
             >
               <motion.h1 
