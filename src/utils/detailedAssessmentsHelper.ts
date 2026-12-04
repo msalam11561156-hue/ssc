@@ -1,6 +1,14 @@
 import { DetailedAssessmentItem, StudentData } from '../types';
 import { buildPdfFromJpegPages, base64ToUint8Array, getReportRowBgColors, RowBgTheme, getSubjectsConfigForStageGrade, getMiddleActualMaxGrade, setActivePdfNumberLang } from './exportPdf';
-import { getGradingSettings, getPrimaryStudentMercyBoosts, roundToOneDecimal, isStudentExemptFromSubject } from './gradingSettings';
+import {
+  getGradingSettings,
+  getPrimaryStudentMercyBoosts,
+  roundToOneDecimal,
+  isStudentExemptFromSubject,
+  isTechCompetencyOnlySubject,
+  isTechNoWrittenNonAddedSubject,
+  isSubjectActiveInSemester,
+} from './gradingSettings';
 import { getStoredSubjectEn } from './subjectLanguage';
 import { getDeletedSubjectKeys, filterDeletedSubjects } from './deletedSubjects';
 import qrCodeUrl from '../assets/images/asd11.jpg';
@@ -1401,6 +1409,7 @@ export async function exportDetailedAssessmentsCertificatesPdf(
 
   // Get subjects config for this stage/grade
   const cfg = getSubjectsConfigForStageGrade(stage, selectedGrade, isHomeschoolResolved);
+  const resolvedOverrides = cfg?.defaultSubjectsOverrides || {};
   let baseSubjects: any[] = cfg.customCols || [];
   const savedColsStr = typeof window !== 'undefined'
     ? (isMiddleHomeschool
@@ -1411,15 +1420,20 @@ export async function exportDetailedAssessmentsCertificatesPdf(
     try {
       const parsed = JSON.parse(savedColsStr);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        baseSubjects = parsed.map((c: any) => ({
-          key: c.key,
-          label: c.label || c.name || c.key,
-          isAddedToTotal: c.isAddedToTotal !== false,
-          maxGrade: c.maxGrade || 100,
-          maxAssessmentsGrade: isMiddleHomeschool ? 0 : (c.maxAssessmentsGrade || 40),
-          maxWrittenGrade: isMiddleHomeschool ? 100 : 30,
-          hasWrittenExam: c.hasWrittenExam !== false,
-        }));
+        baseSubjects = parsed.map((c: any) => {
+          const ovr = resolvedOverrides[c.key];
+          const isCompOnly = isTechCompetencyOnlySubject(c, ovr, educationType, stage);
+          return {
+            ...c,
+            key: c.key,
+            label: c.label || c.name || c.key,
+            isAddedToTotal: c.isAddedToTotal !== false,
+            maxGrade: c.maxGrade || 100,
+            maxAssessmentsGrade: isCompOnly ? undefined : (isMiddleHomeschool ? 0 : (c.maxAssessmentsGrade ?? 40)),
+            maxWrittenGrade: isCompOnly ? undefined : (isMiddleHomeschool ? 100 : (c.maxWrittenGrade ?? 30)),
+            hasWrittenExam: c.hasWrittenExam !== false,
+          };
+        });
       }
     } catch {}
   }
@@ -1429,14 +1443,21 @@ export async function exportDetailedAssessmentsCertificatesPdf(
   // فى المرحلة الإعدادية والمرحلة الثانوية - منازل فقط: استبعاد المواد التى ليس لها امتحان تحريرى
   if (isMiddleHomeschool || (stage === 'secondary' && isHomeschoolResolved)) {
     baseSubjects = baseSubjects.filter((s) => {
-      const ovr = cfg?.defaultSubjectsOverrides?.[s.key];
+      const ovr = resolvedOverrides[s.key];
       const hasExam = ovr?.hasWrittenExam !== undefined ? ovr.hasWrittenExam : (s.hasWrittenExam !== undefined ? s.hasWrittenExam : true);
       return hasExam !== false;
     });
   }
 
   let addedSubjects = baseSubjects.filter(s => s.isAddedToTotal !== false);
-  let nonAddedSubjects = baseSubjects.filter(s => s.isAddedToTotal === false);
+  let nonAddedSubjects = baseSubjects.filter(s => {
+    if (s.isAddedToTotal !== false) return false;
+    const ovr = resolvedOverrides[s.key];
+    if (isTechNoWrittenNonAddedSubject(s, ovr, educationType, stage)) {
+      return isSubjectActiveInSemester(s, isSecondSem ? 'second' : 'first', ovr);
+    }
+    return true;
+  });
 
   const deletedKeysForGrade = getDeletedSubjectKeys(stage, selectedGrade);
   if (addedSubjects.length === 0 && nonAddedSubjects.length === 0 && deletedKeysForGrade.length === 0 && !savedColsStr) {
@@ -2175,54 +2196,82 @@ export async function exportDetailedAssessmentsCertificatesPdf(
           }
         }
       } else if (isNonWritten) {
-        // للمواد التي ليس لها امتحان تحريري (بما فيها التربية الرياضية):
-        // مزامنة درجة مجموع التقييمات من item?.total أو من assessments
-        const rawItemTotal = item?.total;
-        if (rawItemTotal !== undefined && rawItemTotal !== null && String(rawItemTotal).trim() !== '') {
-          totalStr = String(rawItemTotal).trim();
+        const subjOvr = resolvedOverrides[subj.key];
+        const isCompOnly = isTechCompetencyOnlySubject(subj, subjOvr, educationType, stage);
+        const isTechNoWritten = isTechNoWrittenNonAddedSubject(subj, subjOvr, educationType, stage);
+        const semArabic1 = semester === 'first' ? 'الفصل الدراسي الأول' : 'الفصل الدراسي الثانى';
+        const semArabic2 = semester === 'first' ? 'الفصل الدراسي الاول' : 'الفصل الدراسي الثاني';
+
+        if (isCompOnly) {
+          const wVal =
+            student.writtenExams?.[semester]?.[subj.key] ??
+            (student.writtenExams as any)?.[semArabic1]?.[subj.key] ??
+            (student.writtenExams as any)?.[semArabic2]?.[subj.key];
+          const aVal =
+            student.assessments?.[semester]?.[subj.key] ??
+            (student.assessments as any)?.[semArabic1]?.[subj.key] ??
+            (student.assessments as any)?.[semArabic2]?.[subj.key];
+          const rawComp = String(wVal ?? aVal ?? item?.total ?? '').trim();
+          totalStr = rawComp;
         } else {
-          const isPESubj = subj.key === 'pe' || subj.key === 'physical_education' || subj.label?.includes('رياضية') || subj.label?.includes('بدنية');
-          if (isPESubj) {
-            const p = parseNumOrZero(item?.physicalSkillDomain);
-            const c = parseNumOrZero(item?.cognitiveDomain);
-            const a = parseNumOrZero(item?.affectiveBehavioralDomain);
-            const s = parseNumOrZero(item?.sportsUniformAttendance ?? item?.behavior);
-            const anyAbsent = [item?.physicalSkillDomain, item?.cognitiveDomain, item?.affectiveBehavioralDomain, item?.sportsUniformAttendance, item?.behavior]
-              .some(v => String(v || '').trim() === 'غ');
-            const hasAny = p.hasVal || c.hasVal || a.hasVal || s.hasVal;
-            if (anyAbsent && !hasAny) {
-              totalStr = 'غ';
-            } else if (hasAny) {
-              const sum = p.num + c.num + a.num + s.num;
-              const r = Math.round(sum * 10) / 10;
-              totalStr = Number.isInteger(r) ? String(r) : r.toFixed(1);
-            }
-          } else {
-            const p = parseNumOrZero(item?.practicalPerformance);
-            const c = parseNumOrZero(item?.classActivities);
-            const b = parseNumOrZero(item?.behavior);
-            const anyAbsent = [item?.practicalPerformance, item?.classActivities, item?.behavior]
-              .some(v => String(v || '').trim() === 'غ');
-            const hasAny = p.hasVal || c.hasVal || b.hasVal;
-            if (anyAbsent && !hasAny) {
-              totalStr = 'غ';
-            } else if (hasAny) {
-              const sum = p.num + c.num + b.num;
-              const r = Math.round(sum * 10) / 10;
-              totalStr = Number.isInteger(r) ? String(r) : r.toFixed(1);
+          if (isTechNoWritten) {
+            const wVal =
+              student.writtenExams?.[semester]?.[subj.key] ??
+              (student.writtenExams as any)?.[semArabic1]?.[subj.key] ??
+              (student.writtenExams as any)?.[semArabic2]?.[subj.key];
+            if (wVal !== undefined && wVal !== null && String(wVal).trim() !== '') {
+              totalStr = String(wVal).trim();
             }
           }
-        }
+          // للمواد التي ليس لها امتحان تحريري (بما فيها التربية الرياضية):
+          // مزامنة درجة مجموع التقييمات من item?.total أو من assessments
+          if (!totalStr) {
+            const rawItemTotal = item?.total;
+            if (rawItemTotal !== undefined && rawItemTotal !== null && String(rawItemTotal).trim() !== '') {
+              totalStr = String(rawItemTotal).trim();
+            } else {
+              const isPESubj = subj.key === 'pe' || subj.key === 'physical_education' || subj.label?.includes('رياضية') || subj.label?.includes('بدنية');
+              if (isPESubj) {
+                const p = parseNumOrZero(item?.physicalSkillDomain);
+                const c = parseNumOrZero(item?.cognitiveDomain);
+                const a = parseNumOrZero(item?.affectiveBehavioralDomain);
+                const s = parseNumOrZero(item?.sportsUniformAttendance ?? item?.behavior);
+                const anyAbsent = [item?.physicalSkillDomain, item?.cognitiveDomain, item?.affectiveBehavioralDomain, item?.sportsUniformAttendance, item?.behavior]
+                  .some(v => String(v || '').trim() === 'غ');
+                const hasAny = p.hasVal || c.hasVal || a.hasVal || s.hasVal;
+                if (anyAbsent && !hasAny) {
+                  totalStr = 'غ';
+                } else if (hasAny) {
+                  const sum = p.num + c.num + a.num + s.num;
+                  const r = Math.round(sum * 10) / 10;
+                  totalStr = Number.isInteger(r) ? String(r) : r.toFixed(1);
+                }
+              } else {
+                const p = parseNumOrZero(item?.practicalPerformance);
+                const c = parseNumOrZero(item?.classActivities);
+                const b = parseNumOrZero(item?.behavior);
+                const anyAbsent = [item?.practicalPerformance, item?.classActivities, item?.behavior]
+                  .some(v => String(v || '').trim() === 'غ');
+                const hasAny = p.hasVal || c.hasVal || b.hasVal;
+                if (anyAbsent && !hasAny) {
+                  totalStr = 'غ';
+                } else if (hasAny) {
+                  const sum = p.num + c.num + b.num;
+                  const r = Math.round(sum * 10) / 10;
+                  totalStr = Number.isInteger(r) ? String(r) : r.toFixed(1);
+                }
+              }
+            }
+          }
 
-        // إذا لم تكن موجودة في detailedAssessments، مزامنتها من student.assessments
-        if (!totalStr) {
-          const semArabic1 = semester === 'first' ? 'الفصل الدراسي الأول' : 'الفصل الدراسي الثانى';
-          const semArabic2 = semester === 'first' ? 'الفصل الدراسي الاول' : 'الفصل الدراسي الثاني';
-          const genVal = student.assessments?.[semester]?.[subj.key] ??
-            student.assessments?.[semArabic1]?.[subj.key] ??
-            student.assessments?.[semArabic2]?.[subj.key];
-          if (genVal !== undefined && genVal !== null && String(genVal).trim() !== '') {
-            totalStr = String(genVal).trim();
+          // إذا لم تكن موجودة في detailedAssessments، مزامنتها من student.assessments
+          if (!totalStr) {
+            const genVal = student.assessments?.[semester]?.[subj.key] ??
+              student.assessments?.[semArabic1]?.[subj.key] ??
+              student.assessments?.[semArabic2]?.[subj.key];
+            if (genVal !== undefined && genVal !== null && String(genVal).trim() !== '') {
+              totalStr = String(genVal).trim();
+            }
           }
         }
       } else {
@@ -2268,12 +2317,15 @@ export async function exportDetailedAssessmentsCertificatesPdf(
       const examCellText = (isNonWritten || noTests) ? '-' : String(examVal);
 
       // دائرة حمراء حول حقل المجموع للمواد الأقل من 50%
-      const certTotalMax = isSecondary2Modern ? 80 : (isNonWritten ? (subj.maxGrade || 100) : (isMiddleOrSecondaryStage ? 70 : 40));
+      const isCompOnlyCell = isTechCompetencyOnlySubject(subj, resolvedOverrides[subj.key], educationType, stage);
+      const certTotalMax = isSecondary2Modern ? 80 : (isNonWritten ? (subj.maxAssessmentsGrade ?? subj.maxGrade ?? 100) : (isMiddleOrSecondaryStage ? 70 : 40));
       const parsedCertTotal = parseNumOrZero(totalStr);
-      const isCertTotalFail = (
-        (parsedCertTotal.hasVal && !parsedCertTotal.isAbsent && certTotalMax > 0 && (parsedCertTotal.num / certTotalMax) * 100 < 50) ||
-        parsedCertTotal.isAbsent
-      );
+      const isCertTotalFail = isCompOnlyCell
+        ? (totalStr === 'غير جدير' || totalStr === 'غ')
+        : (
+            (parsedCertTotal.hasVal && !parsedCertTotal.isAbsent && certTotalMax > 0 && (parsedCertTotal.num / certTotalMax) * 100 < 50) ||
+            parsedCertTotal.isAbsent
+          );
 
       if (isSecondary2Modern) {
         return [
@@ -3066,6 +3118,7 @@ export async function exportStudentSemesterGradesCertificatePdf(
 
   // Get subjects config for this stage/grade
   const cfg = getSubjectsConfigForStageGrade(stage, selectedGrade, isHomeschoolResolved);
+  const resolvedOverrides = propOverrides || cfg?.defaultSubjectsOverrides || {};
   let baseSubjects: any[] = propCustomCols || cfg.customCols || [];
   const savedColsStr = typeof window !== 'undefined'
     ? (isMiddleHomeschool
@@ -3076,16 +3129,25 @@ export async function exportStudentSemesterGradesCertificatePdf(
     try {
       const parsed = JSON.parse(savedColsStr);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        baseSubjects = parsed.map((c: any) => ({
-          key: c.key,
-          label: c.label || c.name || c.key,
-          isAddedToTotal: c.isAddedToTotal !== false,
-          maxGrade: c.maxGrade || 100,
-          maxAssessmentsGrade: isMiddleHomeschool ? 0 : (c.maxAssessmentsGrade !== undefined ? c.maxAssessmentsGrade : (stage === 'primary' ? 40 : 70)),
-          maxWrittenGrade: isMiddleHomeschool ? 100 : (c.maxWrittenGrade !== undefined ? c.maxWrittenGrade : (stage === 'primary' ? 60 : 30)),
-          hasWrittenExam: c.hasWrittenExam !== false,
-          learningOutcomesType: c.learningOutcomesType,
-        }));
+        baseSubjects = parsed.map((c: any) => {
+          const ovr = resolvedOverrides[c.key];
+          const isCompOnly = isTechCompetencyOnlySubject(c, ovr, educationType, stage);
+          return {
+            ...c,
+            key: c.key,
+            label: c.label || c.name || c.key,
+            isAddedToTotal: c.isAddedToTotal !== false,
+            maxGrade: c.maxGrade || 100,
+            maxAssessmentsGrade: isCompOnly
+              ? undefined
+              : (isMiddleHomeschool ? 0 : (c.maxAssessmentsGrade !== undefined ? c.maxAssessmentsGrade : (stage === 'primary' ? 40 : 70))),
+            maxWrittenGrade: isCompOnly
+              ? undefined
+              : (isMiddleHomeschool ? 100 : (c.maxWrittenGrade !== undefined ? c.maxWrittenGrade : (stage === 'primary' ? 60 : 30))),
+            hasWrittenExam: c.hasWrittenExam !== false,
+            learningOutcomesType: isCompOnly ? 'pass_fail' : c.learningOutcomesType,
+          };
+        });
       }
     } catch {}
   }
@@ -3095,14 +3157,43 @@ export async function exportStudentSemesterGradesCertificatePdf(
   // فى المرحلة الإعدادية والمرحلة الثانوية - منازل فقط: استبعاد المواد التى ليس لها امتحان تحريرى
   if (isMiddleHomeschool || (stage === 'secondary' && isHomeschoolResolved)) {
     baseSubjects = baseSubjects.filter((s) => {
-      const ovr = propOverrides?.[s.key] || cfg?.defaultSubjectsOverrides?.[s.key];
+      const ovr = resolvedOverrides[s.key];
       const hasExam = ovr?.hasWrittenExam !== undefined ? ovr.hasWrittenExam : (s.hasWrittenExam !== undefined ? s.hasWrittenExam : true);
       return hasExam !== false;
     });
   }
 
+  // إثراء المواد ببيانات الجدارات والفصول الدراسية للتعليم الفني فقط
+  baseSubjects = baseSubjects.map((s) => {
+    const ovr = resolvedOverrides[s.key];
+    const isCompOnly = isTechCompetencyOnlySubject(s, ovr, educationType, stage);
+    const isTechNoWritten = isTechNoWrittenNonAddedSubject(s, ovr, educationType, stage);
+    return {
+      ...s,
+      label: ovr?.label || s.label,
+      isAddedToTotal: ovr?.isAddedToTotal !== undefined ? ovr.isAddedToTotal : (s.isAddedToTotal !== false),
+      hasWrittenExam: ovr?.hasWrittenExam !== undefined ? ovr.hasWrittenExam : (s.hasWrittenExam !== false),
+      inFirstSemester: ovr?.inFirstSemester !== undefined ? ovr.inFirstSemester : s.inFirstSemester,
+      inSecondSemester: ovr?.inSecondSemester !== undefined ? ovr.inSecondSemester : s.inSecondSemester,
+      maxAssessmentsGrade: isCompOnly ? undefined : (ovr?.maxAssessmentsGrade !== undefined ? ovr.maxAssessmentsGrade : s.maxAssessmentsGrade),
+      learningOutcomesType: isCompOnly ? 'pass_fail' : (ovr?.learningOutcomesType || s.learningOutcomesType),
+      isCompetencyOnly: isCompOnly,
+      isTechNoWritten,
+    };
+  });
+
   let addedSubjects = baseSubjects.filter((s) => s.isAddedToTotal !== false);
-  let nonAddedSubjects = baseSubjects.filter((s) => s.isAddedToTotal === false);
+  let nonAddedSubjects = baseSubjects.filter((s) => {
+    if (s.isAddedToTotal !== false) return false;
+    const ovr = resolvedOverrides[s.key];
+    if (s.isTechNoWritten) {
+      if (!isSecondSem) {
+        return isSubjectActiveInSemester(s, 'first', ovr);
+      }
+      return isSubjectActiveInSemester(s, 'first', ovr) || isSubjectActiveInSemester(s, 'second', ovr);
+    }
+    return true;
+  });
 
   const deletedKeysForGrade2 = getDeletedSubjectKeys(stage, selectedGrade);
   if (addedSubjects.length === 0 && nonAddedSubjects.length === 0 && deletedKeysForGrade2.length === 0 && !savedColsStr && !propCustomCols) {
@@ -3691,7 +3782,7 @@ export async function exportStudentSemesterGradesCertificatePdf(
     const failedSubjectNames: string[] = [];
 
     for (const subj of addedSubjects) {
-      if (isStudentExemptFromSubject(studentData, subj.key)) {
+      if (subj.isCompetencyOnly || isStudentExemptFromSubject(studentData, subj.key)) {
         continue;
       }
       const subjMax = isMiddleStage && isSecondSem
@@ -3868,10 +3959,58 @@ export async function exportStudentSemesterGradesCertificatePdf(
         if (isStudentExemptFromSubject(studentData, subj.key)) {
           continue;
         }
+        const subjOvr = resolvedOverrides[subj.key];
+        const isCompOnly = Boolean(subj.isCompetencyOnly || isTechCompetencyOnlySubject(subj, subjOvr, educationType, stage));
+        const isTechNoWritten = Boolean(subj.isTechNoWritten || isTechNoWrittenNonAddedSubject(subj, subjOvr, educationType, stage));
         const item1 = studentData.detailedAssessments?.['first']?.[subj.key] || (studentData.detailedAssessments as any)?.['الفصل الدراسي الأول']?.[subj.key];
         const w1Val = studentData.writtenExams?.['first']?.[subj.key] ?? (studentData.writtenExams as any)?.['الفصل الدراسي الأول']?.[subj.key] ?? '';
+        const a1Fallback = studentData.assessments?.['first']?.[subj.key] ?? (studentData.assessments as any)?.['الفصل الدراسي الأول']?.[subj.key] ?? '';
         const item2 = studentData.detailedAssessments?.['second']?.[subj.key] || (studentData.detailedAssessments as any)?.['الفصل الدراسي الثانى']?.[subj.key];
-        const w2Val = studentData.writtenExams?.['second']?.[subj.key] ?? (studentData.writtenExams as any)?.['الفصل الدراسي الثانى']?.[subj.key] ?? '';
+        const w2Val = studentData.writtenExams?.['second']?.[subj.key] ?? (studentData.writtenExams as any)?.['الفصل الدراسي الثانى']?.[subj.key] ?? (studentData.writtenExams as any)?.['الفصل الدراسي الثاني']?.[subj.key] ?? '';
+        const a2Fallback = studentData.assessments?.['second']?.[subj.key] ?? (studentData.assessments as any)?.['الفصل الدراسي الثانى']?.[subj.key] ?? (studentData.assessments as any)?.['الفصل الدراسي الثاني']?.[subj.key] ?? '';
+
+        if (isCompOnly) {
+          const in1 = isSubjectActiveInSemester(subj, 'first', subjOvr);
+          const in2 = isSubjectActiveInSemester(subj, 'second', subjOvr);
+          const raw1 = String(w1Val || a1Fallback || item1?.total || '').trim();
+          const raw2 = String(w2Val || a2Fallback || item2?.total || '').trim();
+          const fail1 = in1 && (raw1 === 'غير جدير' || raw1 === 'غ');
+          const fail2 = in2 && (raw2 === 'غير جدير' || raw2 === 'غ');
+          if (fail1 || fail2) {
+            failedSubjectsCount++;
+            const sName = (isEn ? getStoredSubjectEn(subj.key, subj.label) : subj.label) || subj.name || subj.key;
+            if (!failedSubjectNames.includes(sName)) failedSubjectNames.push(sName);
+          }
+          continue;
+        }
+
+        if (isTechNoWritten) {
+          const in1 = isSubjectActiveInSemester(subj, 'first', subjOvr);
+          const in2 = isSubjectActiveInSemester(subj, 'second', subjOvr);
+          const parseTechVal = (w: any, item: any, aFb: any) => {
+            const raw = String(w || item?.total || aFb || '').trim();
+            if (!raw) return { has: false, isAbsent: false, num: 0 };
+            if (raw === 'غ') return { has: true, isAbsent: true, num: 0 };
+            const n = parseFloat(raw.replace(',', '.'));
+            return !isNaN(n) ? { has: true, isAbsent: false, num: n } : { has: false, isAbsent: false, num: 0 };
+          };
+          const t1 = in1 ? parseTechVal(w1Val, item1, a1Fallback) : { has: false, isAbsent: false, num: 0 };
+          const t2 = in2 ? parseTechVal(w2Val, item2, a2Fallback) : { has: false, isAbsent: false, num: 0 };
+          if (t1.has || t2.has) {
+            const allAbs = (!t1.has || t1.isAbsent) && (!t2.has || t2.isAbsent);
+            const finalScore = (t1.has && t2.has) ? (t1.num + t2.num) / 2 : (t2.has ? t2.num : t1.num);
+            const subjMax = subj.maxAssessmentsGrade ?? subj.maxGrade ?? 100;
+            const isReligion = subj.key === 'religion' || (subj.label && subj.label.includes('دين'));
+            const minPass = isReligion ? 70 : 50;
+            const pct = subjMax > 0 ? (finalScore / subjMax) * 100 : 0;
+            if (allAbs || pct < minPass) {
+              failedSubjectsCount++;
+              const sName = (isEn ? getStoredSubjectEn(subj.key, subj.label) : subj.label) || subj.name || subj.key;
+              if (!failedSubjectNames.includes(sName)) failedSubjectNames.push(sName);
+            }
+          }
+          continue;
+        }
 
         const parseSum = (item: any, wVal: any) => {
           let s = 0;
@@ -3909,8 +4048,44 @@ export async function exportStudentSemesterGradesCertificatePdf(
         if (isStudentExemptFromSubject(studentData, subj.key)) {
           continue;
         }
+        const subjOvr = resolvedOverrides[subj.key];
+        const isCompOnly = Boolean(subj.isCompetencyOnly || isTechCompetencyOnlySubject(subj, subjOvr, educationType, stage));
+        const isTechNoWritten = Boolean(subj.isTechNoWritten || isTechNoWrittenNonAddedSubject(subj, subjOvr, educationType, stage));
         const item1 = studentData.detailedAssessments?.['first']?.[subj.key] || (studentData.detailedAssessments as any)?.['الفصل الدراسي الأول']?.[subj.key];
         const w1Val = studentData.writtenExams?.['first']?.[subj.key] ?? (studentData.writtenExams as any)?.['الفصل الدراسي الأول']?.[subj.key] ?? '';
+        const a1Fallback = studentData.assessments?.['first']?.[subj.key] ?? (studentData.assessments as any)?.['الفصل الدراسي الأول']?.[subj.key] ?? '';
+
+        if (isCompOnly) {
+          if (!isSubjectActiveInSemester(subj, 'first', subjOvr)) continue;
+          const raw1 = String(w1Val || a1Fallback || item1?.total || '').trim();
+          if (raw1 === 'غير جدير' || raw1 === 'غ') {
+            failedSubjectsCount++;
+            const sName = (isEn ? getStoredSubjectEn(subj.key, subj.label) : subj.label) || subj.name || subj.key;
+            if (!failedSubjectNames.includes(sName)) failedSubjectNames.push(sName);
+          }
+          continue;
+        }
+
+        if (isTechNoWritten) {
+          if (!isSubjectActiveInSemester(subj, 'first', subjOvr)) continue;
+          const raw = String(w1Val || item1?.total || a1Fallback || '').trim();
+          if (!raw) continue;
+          const isAbs = raw === 'غ';
+          const n = isAbs ? 0 : parseFloat(raw.replace(',', '.'));
+          if (isAbs || !isNaN(n)) {
+            const subjMax = subj.maxAssessmentsGrade ?? subj.maxGrade ?? 100;
+            const isReligion = subj.key === 'religion' || (subj.label && subj.label.includes('دين'));
+            const minPass = isReligion ? 70 : 50;
+            const pct = subjMax > 0 ? (n / subjMax) * 100 : 0;
+            if (isAbs || pct < minPass) {
+              failedSubjectsCount++;
+              const sName = (isEn ? getStoredSubjectEn(subj.key, subj.label) : subj.label) || subj.name || subj.key;
+              if (!failedSubjectNames.includes(sName)) failedSubjectNames.push(sName);
+            }
+          }
+          continue;
+        }
+
         let s = 0;
         let has = false;
         const t = item1?.total ?? '';
@@ -4796,7 +4971,10 @@ export async function exportStudentSemesterGradesCertificatePdf(
       }
 
       const buildSummarySubjectCells = (subj: any, rIdx: number) => {
-        const noWritten = isSubjectWithoutWrittenExam(subj, cfg?.customCols, stage);
+        const subjOvr = resolvedOverrides[subj.key];
+        const isCompOnly = Boolean(subj.isCompetencyOnly || isTechCompetencyOnlySubject(subj, subjOvr, educationType, stage));
+        const isTechNoWritten = Boolean(subj.isTechNoWritten || isTechNoWrittenNonAddedSubject(subj, subjOvr, educationType, stage));
+        const noWritten = isCompOnly || isTechNoWritten || isSubjectWithoutWrittenExam(subj, cfg?.customCols, stage);
 
         const itemSem1 =
           student.detailedAssessments?.['first']?.[subj.key] ||
@@ -4818,201 +4996,281 @@ export async function exportStudentSemesterGradesCertificatePdf(
           student.writtenExams?.['الفصل الدراسي الثاني']?.[subj.key] ??
           '';
 
+        const fbAssess1Raw = student.assessments?.['first']?.[subj.key] ??
+          student.assessments?.['الفصل الدراسي الأول']?.[subj.key] ??
+          student.assessments?.['الفصل الدراسي الاول']?.[subj.key];
+        const fbAssess2Raw = student.assessments?.['second']?.[subj.key] ??
+          student.assessments?.['الفصل الدراسي الثانى']?.[subj.key] ??
+          student.assessments?.['الفصل الدراسي الثاني']?.[subj.key];
+
         if (isMiddleOrSecHomeschool || isStudentHomeschool) {
           if (!writtenSem1 || String(writtenSem1).trim() === '') {
-            const fbAssess1 = student.assessments?.['first']?.[subj.key] ??
-              student.assessments?.['الفصل الدراسي الأول']?.[subj.key] ??
-              student.assessments?.['الفصل الدراسي الاول']?.[subj.key];
-            if (fbAssess1 !== undefined && fbAssess1 !== null && String(fbAssess1).trim() !== '') {
-              writtenSem1 = String(fbAssess1).trim();
+            if (fbAssess1Raw !== undefined && fbAssess1Raw !== null && String(fbAssess1Raw).trim() !== '') {
+              writtenSem1 = String(fbAssess1Raw).trim();
             }
           }
           if (!writtenSem2 || String(writtenSem2).trim() === '') {
-            const fbAssess2 = student.assessments?.['second']?.[subj.key] ??
-              student.assessments?.['الفصل الدراسي الثانى']?.[subj.key] ??
-              student.assessments?.['الفصل الدراسي الثاني']?.[subj.key];
-            if (fbAssess2 !== undefined && fbAssess2 !== null && String(fbAssess2).trim() !== '') {
-              writtenSem2 = String(fbAssess2).trim();
+            if (fbAssess2Raw !== undefined && fbAssess2Raw !== null && String(fbAssess2Raw).trim() !== '') {
+              writtenSem2 = String(fbAssess2Raw).trim();
             }
           }
         }
-
-        const calcAssessTotal = (item: any, semKeyName: 'first' | 'second', arKeyName: string, arAltName: string) => {
-          let numericAssess = 0;
-          let hasAssess = false;
-          const totalAssessStr = item?.total ?? '';
-          if (!isMiddleOrSecHomeschool && !isStudentHomeschool) {
-            if (totalAssessStr !== '' && totalAssessStr !== 'غ') {
-              const n = parseFloat(String(totalAssessStr).replace(',', '.'));
-              if (!isNaN(n)) { numericAssess = n; hasAssess = true; }
-            } else if (noWritten) {
-              const isPESubj = subj.key === 'pe' || subj.key === 'physical_education' || subj.label?.includes('رياضية') || subj.label?.includes('بدنية');
-              if (isPESubj) {
-                const p = parseNumSummary(item?.physicalSkillDomain);
-                const c = parseNumSummary(item?.cognitiveDomain);
-                const a = parseNumSummary(item?.affectiveBehavioralDomain);
-                const s = parseNumSummary(item?.sportsUniformAttendance ?? item?.behavior);
-                if (p.hasVal || c.hasVal || a.hasVal || s.hasVal) {
-                  numericAssess = p.num + c.num + a.num + s.num;
-                  hasAssess = true;
-                }
-              } else {
-                const p = parseNumSummary(item?.practicalPerformance);
-                const c = parseNumSummary(item?.classActivities);
-                const b = parseNumSummary(item?.behavior);
-                if (p.hasVal || c.hasVal || b.hasVal) {
-                  numericAssess = p.num + c.num + b.num;
-                  hasAssess = true;
-                }
-              }
-            } else {
-              const parts = isSecondary2Modern
-                ? [item?.weeklyAssessment, item?.researchProject, item?.homework, item?.behavior, item?.firstMonthlyExam, item?.secondMonthlyExam]
-                : isMiddleOrSecondaryStage
-                ? [item?.homework, item?.weeklyAssessment, item?.behavior, item?.firstMonthlyExam, item?.secondMonthlyExam]
-                : [item?.classNotebook, item?.homework, item?.weeklyAssessment, item?.behavior, item?.firstMonthlyExam, item?.secondMonthlyExam];
-              let cSum = 0;
-              for (const p of parts) {
-                const s = String(p || '').trim();
-                if (s && s !== 'غ') {
-                  const num = parseFloat(s.replace(',', '.'));
-                  if (!isNaN(num)) { cSum += num; hasAssess = true; }
-                }
-              }
-              numericAssess = cSum;
-            }
-            if (!hasAssess) {
-              const fb = student.assessments?.[semKeyName]?.[subj.key] ??
-                (student.assessments as any)?.[arKeyName]?.[subj.key] ??
-                (student.assessments as any)?.[arAltName]?.[subj.key];
-              if (fb !== undefined && fb !== null && fb !== '' && fb !== 'غ') {
-                const num = parseFloat(String(fb).replace(',', '.'));
-                if (!isNaN(num)) { numericAssess = num; hasAssess = true; }
-              }
-            }
-          }
-          return { numericAssess, hasAssess, totalAssessStr };
-        };
-
-        const a1 = calcAssessTotal(itemSem1, 'first', 'الفصل الدراسي الأول', 'الفصل الدراسي الاول');
-        const parsedW1 = parseNumSummary(writtenSem1);
-        const fb1Raw = student.assessments?.['first']?.[subj.key] ?? (student.assessments as any)?.['الفصل الدراسي الأول']?.[subj.key];
-        const isAbsentSem1 = (noWritten && (a1.totalAssessStr === 'غ' || fb1Raw === 'غ')) ||
-          (!noWritten && (
-            (isMiddleOrSecHomeschool || isStudentHomeschool)
-              ? (writtenSem1 === 'غ')
-              : ((a1.totalAssessStr === 'غ' && (!writtenSem1 || writtenSem1 === 'غ')) ||
-                 (writtenSem1 === 'غ' && (!a1.totalAssessStr || a1.totalAssessStr === 'غ')))
-          ));
 
         let totalSem1Str = '';
-        let numericTotalSem1 = 0;
-        let hasSem1Total = false;
-        if (isSecondary2Modern) {
-          if (a1.totalAssessStr === 'غ' || (isAbsentSem1 && !a1.hasAssess)) {
-            totalSem1Str = 'غ';
-          } else if (a1.hasAssess || a1.totalAssessStr) {
-            numericTotalSem1 = a1.numericAssess;
-            hasSem1Total = true;
-            const r1 = Math.round(numericTotalSem1 * 10) / 10;
-            totalSem1Str = a1.totalAssessStr || (Number.isInteger(r1) ? String(r1) : r1.toFixed(1));
-          }
-        } else if (isAbsentSem1) {
-          totalSem1Str = 'غ';
-        } else if (a1.hasAssess || (!noWritten && parsedW1.hasVal)) {
-          numericTotalSem1 = a1.numericAssess + (noWritten ? 0 : parsedW1.num);
-          hasSem1Total = true;
-          const r1 = Math.round(numericTotalSem1 * 10) / 10;
-          totalSem1Str = Number.isInteger(r1) ? String(r1) : r1.toFixed(1);
-        }
-
-        const a2 = calcAssessTotal(itemSem2, 'second', 'الفصل الدراسي الثانى', 'الفصل الدراسي الثاني');
-        const parsedW2 = parseNumSummary(writtenSem2);
-        const fb2Raw = student.assessments?.['second']?.[subj.key] ?? (student.assessments as any)?.['الفصل الدراسي الثانى']?.[subj.key];
-        const isAbsentSem2 = (noWritten && (a2.totalAssessStr === 'غ' || fb2Raw === 'غ')) ||
-          (!noWritten && (
-            (isMiddleOrSecHomeschool || isStudentHomeschool)
-              ? (writtenSem2 === 'غ')
-              : ((a2.totalAssessStr === 'غ' && (!writtenSem2 || writtenSem2 === 'غ')) ||
-                 (writtenSem2 === 'غ' && (!a2.totalAssessStr || a2.totalAssessStr === 'غ')))
-          ));
-
         let totalSem2Str = '';
-        let numericTotalSem2 = 0;
-        let hasSem2Total = false;
-        if (isSecondary2Modern) {
-          if (a2.totalAssessStr === 'غ' || (isAbsentSem2 && !a2.hasAssess)) {
-            totalSem2Str = 'غ';
-          } else if (a2.hasAssess || a2.totalAssessStr) {
-            numericTotalSem2 = a2.numericAssess;
-            hasSem2Total = true;
-            const r2 = Math.round(numericTotalSem2 * 10) / 10;
-            totalSem2Str = a2.totalAssessStr || (Number.isInteger(r2) ? String(r2) : r2.toFixed(1));
-          }
-        } else if (isAbsentSem2) {
-          totalSem2Str = 'غ';
-        } else if (a2.hasAssess || (!noWritten && parsedW2.hasVal)) {
-          numericTotalSem2 = a2.numericAssess + (noWritten ? 0 : parsedW2.num);
-          hasSem2Total = true;
-          const r2 = Math.round(numericTotalSem2 * 10) / 10;
-          totalSem2Str = Number.isInteger(r2) ? String(r2) : r2.toFixed(1);
-        }
-
         let actualGradeStr = '';
         let pctStr = '';
         let evalLabel = '-';
-        const subjMax = subj.maxGrade || 100;
-        const middleActualMax = isMiddleStage ? getMiddleActualMax(subj) : subjMax;
-        const sec2ActualMax = isSec2 ? getSecondary2ActualMax(subj) : subjMax;
-        const secondaryActualMax = isSecondaryStage ? (isSec2 ? sec2ActualMax : (subj.actualMaxGrade || subjMax)) : subjMax;
-        const effectiveActualMax = isMiddleStage ? middleActualMax : (isSecondaryStage ? secondaryActualMax : subjMax);
-        const isReligion = subj.key === 'religion' || (subj.label && subj.label.includes('دين'));
-        const isPassFail = subj.learningOutcomesType === 'pass_fail' || noWritten;
+        let isSem1TotalFail = false;
+        let isActualFail = false;
+        let certActualMaxDisplay = '-';
 
-        if (!isSecondSemNonKg) {
-          if (isAbsentSem1) {
-            pctStr = '0';
-            evalLabel = 'غائب';
-          } else if (hasSem1Total) {
-            const sem1Pct = subjMax > 0 ? (numericTotalSem1 / subjMax) * 100 : 0;
-            const rPct1 = Math.round(sem1Pct * 10) / 10;
-            pctStr = Number.isInteger(rPct1) ? String(rPct1) : rPct1.toFixed(1);
-            if (isPassFail) {
-              evalLabel = sem1Pct >= (isReligion ? 70 : 50)
-                ? (isEn ? 'Pass' : (isTechSemCert ? 'جدير' : 'اجتاز'))
-                : (isEn ? 'Fail' : (isTechSemCert ? 'غير جدير' : 'لم يجتز'));
+        if (isCompOnly) {
+          const activeIn1 = isSubjectActiveInSemester(subj, 'first', subjOvr);
+          const activeIn2 = isSubjectActiveInSemester(subj, 'second', subjOvr);
+          const raw1 = String(writtenSem1 || fbAssess1Raw || itemSem1?.total || '').trim();
+          const raw2 = String(writtenSem2 || fbAssess2Raw || itemSem2?.total || '').trim();
+          const fmtComp = (v: string) => {
+            if (!v) return '';
+            if (v === 'جدير') return isEn ? 'Pass' : 'جدير';
+            if (v === 'غير جدير') return isEn ? 'Fail' : 'غير جدير';
+            if (v === 'غ') return isEn ? 'Abs' : 'غ';
+            return v;
+          };
+
+          totalSem1Str = !activeIn1 ? '-' : fmtComp(raw1);
+          totalSem2Str = !activeIn2 ? '-' : fmtComp(raw2);
+
+          if (!isSecondSemNonKg) {
+            if (!activeIn1 || !raw1) {
+              evalLabel = '-';
+            } else if (raw1 === 'غ') {
+              evalLabel = isEn ? 'Abs' : 'غائب';
+              isSem1TotalFail = true;
+            } else if (raw1 === 'جدير') {
+              evalLabel = isEn ? 'Pass' : 'جدير';
             } else {
-              evalLabel = getEvaluationLabel(sem1Pct);
+              evalLabel = isEn ? 'Fail' : 'غير جدير';
+              isSem1TotalFail = true;
+            }
+          } else {
+            const has1 = activeIn1 && raw1 !== '';
+            const has2 = activeIn2 && raw2 !== '';
+            if (!has1 && !has2) {
+              evalLabel = '-';
+              actualGradeStr = '';
+            } else if ((!activeIn1 || raw1 === 'غ') && (!activeIn2 || raw2 === 'غ')) {
+              evalLabel = isEn ? 'Abs' : 'غائب';
+              actualGradeStr = 'غ';
+              isActualFail = true;
+            } else {
+              const fail1 = activeIn1 && has1 && raw1 !== 'جدير';
+              const fail2 = activeIn2 && has2 && raw2 !== 'جدير';
+              if (fail1 || fail2) {
+                evalLabel = isEn ? 'Fail' : 'غير جدير';
+                actualGradeStr = isEn ? 'Fail' : 'غير جدير';
+                isActualFail = true;
+              } else {
+                evalLabel = isEn ? 'Pass' : 'جدير';
+                actualGradeStr = isEn ? 'Pass' : 'جدير';
+              }
             }
           }
         } else {
-          if (isAbsentSem1 && isAbsentSem2) {
-            actualGradeStr = 'غ';
-            pctStr = '0';
-            evalLabel = 'غائب';
-          } else if (hasSem1Total || hasSem2Total) {
-            const finalActual = (hasSem1Total && hasSem2Total)
-              ? (numericTotalSem1 + numericTotalSem2) / 2
-              : (hasSem2Total ? numericTotalSem2 : numericTotalSem1);
-            const studentActualScore = Math.round(finalActual * 10) / 10;
-            actualGradeStr = Number.isInteger(studentActualScore) ? String(studentActualScore) : studentActualScore.toFixed(1);
+          const calcAssessTotal = (item: any, semKeyName: 'first' | 'second', arKeyName: string, arAltName: string) => {
+            let numericAssess = 0;
+            let hasAssess = false;
+            const totalAssessStr = item?.total ?? '';
+            if (!isMiddleOrSecHomeschool && !isStudentHomeschool) {
+              if (totalAssessStr !== '' && totalAssessStr !== 'غ') {
+                const n = parseFloat(String(totalAssessStr).replace(',', '.'));
+                if (!isNaN(n)) { numericAssess = n; hasAssess = true; }
+              } else if (noWritten) {
+                const isPESubj = subj.key === 'pe' || subj.key === 'physical_education' || subj.label?.includes('رياضية') || subj.label?.includes('بدنية');
+                if (isPESubj) {
+                  const p = parseNumSummary(item?.physicalSkillDomain);
+                  const c = parseNumSummary(item?.cognitiveDomain);
+                  const a = parseNumSummary(item?.affectiveBehavioralDomain);
+                  const s = parseNumSummary(item?.sportsUniformAttendance ?? item?.behavior);
+                  if (p.hasVal || c.hasVal || a.hasVal || s.hasVal) {
+                    numericAssess = p.num + c.num + a.num + s.num;
+                    hasAssess = true;
+                  }
+                } else {
+                  const p = parseNumSummary(item?.practicalPerformance);
+                  const c = parseNumSummary(item?.classActivities);
+                  const b = parseNumSummary(item?.behavior);
+                  if (p.hasVal || c.hasVal || b.hasVal) {
+                    numericAssess = p.num + c.num + b.num;
+                    hasAssess = true;
+                  }
+                }
+              } else {
+                const parts = isSecondary2Modern
+                  ? [item?.weeklyAssessment, item?.researchProject, item?.homework, item?.behavior, item?.firstMonthlyExam, item?.secondMonthlyExam]
+                  : isMiddleOrSecondaryStage
+                  ? [item?.homework, item?.weeklyAssessment, item?.behavior, item?.firstMonthlyExam, item?.secondMonthlyExam]
+                  : [item?.classNotebook, item?.homework, item?.weeklyAssessment, item?.behavior, item?.firstMonthlyExam, item?.secondMonthlyExam];
+                let cSum = 0;
+                for (const p of parts) {
+                  const s = String(p || '').trim();
+                  if (s && s !== 'غ') {
+                    const num = parseFloat(s.replace(',', '.'));
+                    if (!isNaN(num)) { cSum += num; hasAssess = true; }
+                  }
+                }
+                numericAssess = cSum;
+              }
+              if (!hasAssess) {
+                const fb = student.assessments?.[semKeyName]?.[subj.key] ??
+                  (student.assessments as any)?.[arKeyName]?.[subj.key] ??
+                  (student.assessments as any)?.[arAltName]?.[subj.key];
+                if (fb !== undefined && fb !== null && fb !== '' && fb !== 'غ') {
+                  const num = parseFloat(String(fb).replace(',', '.'));
+                  if (!isNaN(num)) { numericAssess = num; hasAssess = true; }
+                }
+              }
+            }
+            return { numericAssess, hasAssess, totalAssessStr };
+          };
 
-            const actualMaxForFormula = isMiddleStage ? middleActualMax : (isSecondaryStage ? secondaryActualMax : subjMax);
-            let pct = actualMaxForFormula > 0 ? (studentActualScore * 100) / actualMaxForFormula : 0;
-            if (isPrimaryStage) pct = pct / 2;
-            else if (isMiddleStage) pct = middleActualMax > 0 ? (studentActualScore * 100) / middleActualMax : 0;
-            else if (isSecondaryStage) pct = secondaryActualMax > 0 ? (studentActualScore * 100) / secondaryActualMax : 0;
+          const a1 = calcAssessTotal(itemSem1, 'first', 'الفصل الدراسي الأول', 'الفصل الدراسي الاول');
+          const parsedW1 = parseNumSummary(writtenSem1);
+          const fb1Raw = fbAssess1Raw;
+          const useTechWritten1 = isTechNoWritten && parsedW1.hasVal;
+          const effAssessNum1 = useTechWritten1 ? (parsedW1.isAbsent ? 0 : parsedW1.num) : a1.numericAssess;
+          const hasEff1 = useTechWritten1 ? !parsedW1.isAbsent : a1.hasAssess;
+          const isAbsentSem1 = isTechNoWritten
+            ? (parsedW1.hasVal ? parsedW1.isAbsent : (a1.totalAssessStr === 'غ' || fb1Raw === 'غ'))
+            : ((noWritten && (a1.totalAssessStr === 'غ' || fb1Raw === 'غ')) ||
+              (!noWritten && (
+                (isMiddleOrSecHomeschool || isStudentHomeschool)
+                  ? (writtenSem1 === 'غ')
+                  : ((a1.totalAssessStr === 'غ' && (!writtenSem1 || writtenSem1 === 'غ')) ||
+                     (writtenSem1 === 'غ' && (!a1.totalAssessStr || a1.totalAssessStr === 'غ')))
+              )));
 
-            const rPct = Math.round(pct * 10) / 10;
-            pctStr = Number.isInteger(rPct) ? String(rPct) : rPct.toFixed(1);
-            evalLabel = getEvaluationLabel(pct);
-            if (isPassFail && evalLabel !== '-' && evalLabel !== 'غائب' && evalLabel !== 'Abs') {
-              const pPct = effectiveActualMax > 0 ? (studentActualScore / effectiveActualMax) * 100 : 0;
-              evalLabel = pPct >= (isReligion ? 70 : 50)
-                ? (isEn ? 'Pass' : (isTechSemCert ? 'جدير' : 'اجتاز'))
-                : (isEn ? 'Fail' : (isTechSemCert ? 'غير جدير' : 'لم يجتز'));
+          let numericTotalSem1 = 0;
+          let hasSem1Total = false;
+          if (isSecondary2Modern) {
+            if (a1.totalAssessStr === 'غ' || (isAbsentSem1 && !a1.hasAssess)) {
+              totalSem1Str = 'غ';
+            } else if (a1.hasAssess || a1.totalAssessStr) {
+              numericTotalSem1 = a1.numericAssess;
+              hasSem1Total = true;
+              const r1 = Math.round(numericTotalSem1 * 10) / 10;
+              totalSem1Str = a1.totalAssessStr || (Number.isInteger(r1) ? String(r1) : r1.toFixed(1));
+            }
+          } else if (isAbsentSem1) {
+            totalSem1Str = 'غ';
+          } else if (hasEff1 || (!noWritten && parsedW1.hasVal)) {
+            numericTotalSem1 = effAssessNum1 + (noWritten ? 0 : parsedW1.num);
+            hasSem1Total = true;
+            const r1 = Math.round(numericTotalSem1 * 10) / 10;
+            totalSem1Str = Number.isInteger(r1) ? String(r1) : r1.toFixed(1);
+          }
+
+          const a2 = calcAssessTotal(itemSem2, 'second', 'الفصل الدراسي الثانى', 'الفصل الدراسي الثاني');
+          const parsedW2 = parseNumSummary(writtenSem2);
+          const fb2Raw = fbAssess2Raw;
+          const useTechWritten2 = isTechNoWritten && parsedW2.hasVal;
+          const effAssessNum2 = useTechWritten2 ? (parsedW2.isAbsent ? 0 : parsedW2.num) : a2.numericAssess;
+          const hasEff2 = useTechWritten2 ? !parsedW2.isAbsent : a2.hasAssess;
+          const isAbsentSem2 = isTechNoWritten
+            ? (parsedW2.hasVal ? parsedW2.isAbsent : (a2.totalAssessStr === 'غ' || fb2Raw === 'غ'))
+            : ((noWritten && (a2.totalAssessStr === 'غ' || fb2Raw === 'غ')) ||
+              (!noWritten && (
+                (isMiddleOrSecHomeschool || isStudentHomeschool)
+                  ? (writtenSem2 === 'غ')
+                  : ((a2.totalAssessStr === 'غ' && (!writtenSem2 || writtenSem2 === 'غ')) ||
+                     (writtenSem2 === 'غ' && (!a2.totalAssessStr || a2.totalAssessStr === 'غ')))
+              )));
+
+          let numericTotalSem2 = 0;
+          let hasSem2Total = false;
+          if (isSecondary2Modern) {
+            if (a2.totalAssessStr === 'غ' || (isAbsentSem2 && !a2.hasAssess)) {
+              totalSem2Str = 'غ';
+            } else if (a2.hasAssess || a2.totalAssessStr) {
+              numericTotalSem2 = a2.numericAssess;
+              hasSem2Total = true;
+              const r2 = Math.round(numericTotalSem2 * 10) / 10;
+              totalSem2Str = a2.totalAssessStr || (Number.isInteger(r2) ? String(r2) : r2.toFixed(1));
+            }
+          } else if (isAbsentSem2) {
+            totalSem2Str = 'غ';
+          } else if (hasEff2 || (!noWritten && parsedW2.hasVal)) {
+            numericTotalSem2 = effAssessNum2 + (noWritten ? 0 : parsedW2.num);
+            hasSem2Total = true;
+            const r2 = Math.round(numericTotalSem2 * 10) / 10;
+            totalSem2Str = Number.isInteger(r2) ? String(r2) : r2.toFixed(1);
+          }
+
+          const subjMax = isTechNoWritten ? (subj.maxAssessmentsGrade ?? subj.maxGrade ?? 100) : (subj.maxGrade || 100);
+          const middleActualMax = isMiddleStage ? getMiddleActualMax(subj) : subjMax;
+          const sec2ActualMax = isSec2 ? getSecondary2ActualMax(subj) : subjMax;
+          certActualMaxDisplay = String(isMiddleStage ? middleActualMax : sec2ActualMax);
+          const secondaryActualMax = isSecondaryStage ? (isSec2 ? sec2ActualMax : (subj.actualMaxGrade || subjMax)) : subjMax;
+          const effectiveActualMax = isMiddleStage ? middleActualMax : (isSecondaryStage ? secondaryActualMax : subjMax);
+          const isReligion = subj.key === 'religion' || (subj.label && subj.label.includes('دين'));
+          const isPassFail = subj.learningOutcomesType === 'pass_fail' || noWritten;
+
+          if (!isSecondSemNonKg) {
+            if (isAbsentSem1) {
+              pctStr = '0';
+              evalLabel = 'غائب';
+            } else if (hasSem1Total) {
+              const sem1Pct = subjMax > 0 ? (numericTotalSem1 / subjMax) * 100 : 0;
+              const rPct1 = Math.round(sem1Pct * 10) / 10;
+              pctStr = Number.isInteger(rPct1) ? String(rPct1) : rPct1.toFixed(1);
+              if (isPassFail) {
+                evalLabel = sem1Pct >= (isReligion ? 70 : 50)
+                  ? (isEn ? 'Pass' : (isTechSemCert ? 'جدير' : 'اجتاز'))
+                  : (isEn ? 'Fail' : (isTechSemCert ? 'غير جدير' : 'لم يجتز'));
+              } else {
+                evalLabel = getEvaluationLabel(sem1Pct);
+              }
+            }
+          } else {
+            if (isAbsentSem1 && isAbsentSem2) {
+              actualGradeStr = 'غ';
+              pctStr = '0';
+              evalLabel = 'غائب';
+            } else if (hasSem1Total || hasSem2Total) {
+              const finalActual = (hasSem1Total && hasSem2Total)
+                ? (numericTotalSem1 + numericTotalSem2) / 2
+                : (hasSem2Total ? numericTotalSem2 : numericTotalSem1);
+              const studentActualScore = Math.round(finalActual * 10) / 10;
+              actualGradeStr = Number.isInteger(studentActualScore) ? String(studentActualScore) : studentActualScore.toFixed(1);
+
+              const actualMaxForFormula = isMiddleStage ? middleActualMax : (isSecondaryStage ? secondaryActualMax : subjMax);
+              let pct = actualMaxForFormula > 0 ? (studentActualScore * 100) / actualMaxForFormula : 0;
+              if (isPrimaryStage) pct = pct / 2;
+              else if (isMiddleStage) pct = middleActualMax > 0 ? (studentActualScore * 100) / middleActualMax : 0;
+              else if (isSecondaryStage) pct = secondaryActualMax > 0 ? (studentActualScore * 100) / secondaryActualMax : 0;
+
+              const rPct = Math.round(pct * 10) / 10;
+              pctStr = Number.isInteger(rPct) ? String(rPct) : rPct.toFixed(1);
+              evalLabel = getEvaluationLabel(pct);
+              if (isPassFail && evalLabel !== '-' && evalLabel !== 'غائب' && evalLabel !== 'Abs') {
+                const pPct = effectiveActualMax > 0 ? (studentActualScore / effectiveActualMax) * 100 : 0;
+                evalLabel = pPct >= (isReligion ? 70 : 50)
+                  ? (isEn ? 'Pass' : (isTechSemCert ? 'جدير' : 'اجتاز'))
+                  : (isEn ? 'Fail' : (isTechSemCert ? 'غير جدير' : 'لم يجتز'));
+              }
             }
           }
+
+          const parsedTotalSem1 = parseNumSummary(totalSem1Str);
+          isSem1TotalFail = (
+            (parsedTotalSem1.hasVal && !parsedTotalSem1.isAbsent && subjMax > 0 && ((parsedTotalSem1.num / subjMax) * 100 < 50 || (isReligion && (parsedTotalSem1.num / subjMax) * 100 < 70))) ||
+            parsedTotalSem1.isAbsent
+          );
+          const parsedActual = parseNumSummary(actualGradeStr);
+          isActualFail = (
+            (parsedActual.hasVal && !parsedActual.isAbsent && effectiveActualMax > 0 && ((parsedActual.num / effectiveActualMax) * 100 < 50 || (isReligion && (parsedActual.num / effectiveActualMax) * 100 < 70))) ||
+            parsedActual.isAbsent
+          );
         }
 
         const isOdd = rIdx % 2 !== 0;
@@ -5026,21 +5284,15 @@ export async function exportStudentSemesterGradesCertificatePdf(
           : (rawLabel.length > 28 ? rawLabel.slice(0, 28) : rawLabel);
 
         const isExemptSubj = isStudentExemptFromSubject(student, subj.key);
-        const parsedTotalSem1 = parseNumSummary(totalSem1Str);
-        const isSem1TotalFail = !isExemptSubj && (
-          (parsedTotalSem1.hasVal && !parsedTotalSem1.isAbsent && subjMax > 0 && ((parsedTotalSem1.num / subjMax) * 100 < 50 || (isReligion && (parsedTotalSem1.num / subjMax) * 100 < 70))) ||
-          parsedTotalSem1.isAbsent
-        );
-        const parsedActual = parseNumSummary(actualGradeStr);
-        const isActualFail = !isExemptSubj && (
-          (parsedActual.hasVal && !parsedActual.isAbsent && effectiveActualMax > 0 && ((parsedActual.num / effectiveActualMax) * 100 < 50 || (isReligion && (parsedActual.num / effectiveActualMax) * 100 < 70))) ||
-          parsedActual.isAbsent
-        );
+        if (isExemptSubj) {
+          isSem1TotalFail = false;
+          isActualFail = false;
+        }
 
         const dTotal1 = isExemptSubj ? 'معفى' : totalSem1Str;
         const dTotal2 = isExemptSubj ? 'معفى' : totalSem2Str;
         const dActual = isExemptSubj ? 'معفى' : actualGradeStr;
-        const dPct = isExemptSubj ? '-' : pctStr ? `${pctStr}%` : '';
+        const dPct = isExemptSubj ? '-' : pctStr ? `${pctStr}%` : (isCompOnly ? '-' : '');
         const dEval = isExemptSubj ? 'معفى' : evalLabel;
         const cellFontSize = Math.min(14.5, Math.max(10.5, dataRowH * 0.56));
 
@@ -5054,7 +5306,7 @@ export async function exportStudentSemesterGradesCertificatePdf(
             ...(isMiddleStage || isSec2
               ? [
                   { text: dActual, width: 90, fontSize: cellFontSize, isBold: true, bg: cellBg, textColor: cellTextColor, hasRedCircle: isActualFail },
-                  { text: String(isMiddleStage ? middleActualMax : sec2ActualMax), width: 90, fontSize: cellFontSize, isBold: true, bg: cellBg, textColor: cellTextColor },
+                  { text: certActualMaxDisplay, width: 90, fontSize: cellFontSize, isBold: true, bg: cellBg, textColor: cellTextColor },
                 ]
               : [
                   { text: dActual, width: 180, fontSize: cellFontSize, isBold: true, bg: cellBg, textColor: cellTextColor, hasRedCircle: isActualFail },
@@ -6567,8 +6819,11 @@ export async function exportStudentSemesterGradesCertificatePdf(
 
     // Helper to calculate student marks per subject
     const getSubjectRowCells = (subj: any, rIdx: number) => {
-      const noWritten = isSubjectWithoutWrittenExam(subj, cfg?.customCols, stage);
-      const noTests = isSubjectWithoutTests(subj, cfg?.customCols, stage);
+      const subjOvr = resolvedOverrides[subj.key];
+      const isCompOnly = Boolean(subj.isCompetencyOnly || isTechCompetencyOnlySubject(subj, subjOvr, educationType, stage));
+      const isTechNoWritten = Boolean(subj.isTechNoWritten || isTechNoWrittenNonAddedSubject(subj, subjOvr, educationType, stage));
+      const noWritten = isCompOnly || isTechNoWritten || isSubjectWithoutWrittenExam(subj, cfg?.customCols, stage);
+      const noTests = isCompOnly || isTechNoWritten || isSubjectWithoutTests(subj, cfg?.customCols, stage);
 
       // بيانات الفصل الأول
       const itemSem1 =
@@ -6610,271 +6865,358 @@ export async function exportStudentSemesterGradesCertificatePdf(
         student.writtenExams?.['الفصل الدراسي الثاني']?.[subj.key] ??
         '';
 
+      const fb1RawAssess = student.assessments?.['first']?.[subj.key] ??
+        student.assessments?.['الفصل الدراسي الأول']?.[subj.key] ??
+        student.assessments?.['الفصل الدراسي الاول']?.[subj.key];
+      const fb2RawAssess = student.assessments?.['second']?.[subj.key] ??
+        student.assessments?.['الفصل الدراسي الثانى']?.[subj.key] ??
+        student.assessments?.['الفصل الدراسي الثاني']?.[subj.key];
+
       // لطلاب المنازل (إعدادي أو ثانوي): إذا كانت درجة التحريري غير مسجلة في writtenExams ولكن مسجلة في assessments، استرجاعها كدرجة تحريري
       if (isMiddleOrSecHomeschool || isStudentHomeschool) {
         if (!writtenSem1 || String(writtenSem1).trim() === '') {
-          const fbAssess1 = student.assessments?.['first']?.[subj.key] ??
-            student.assessments?.['الفصل الدراسي الأول']?.[subj.key] ??
-            student.assessments?.['الفصل الدراسي الاول']?.[subj.key];
-          if (fbAssess1 !== undefined && fbAssess1 !== null && String(fbAssess1).trim() !== '') {
-            writtenSem1 = String(fbAssess1).trim();
+          if (fb1RawAssess !== undefined && fb1RawAssess !== null && String(fb1RawAssess).trim() !== '') {
+            writtenSem1 = String(fb1RawAssess).trim();
           }
         }
         if (!writtenSem2 || String(writtenSem2).trim() === '') {
-          const fbAssess2 = student.assessments?.['second']?.[subj.key] ??
-            student.assessments?.['الفصل الدراسي الثانى']?.[subj.key] ??
-            student.assessments?.['الفصل الدراسي الثاني']?.[subj.key];
-          if (fbAssess2 !== undefined && fbAssess2 !== null && String(fbAssess2).trim() !== '') {
-            writtenSem2 = String(fbAssess2).trim();
+          if (fb2RawAssess !== undefined && fb2RawAssess !== null && String(fb2RawAssess).trim() !== '') {
+            writtenSem2 = String(fb2RawAssess).trim();
           }
         }
       }
 
-      // احتساب مجموع تقييمات الفصل الأول
-      let numericAssessSem1 = 0;
-      let hasAssessSem1 = false;
-      const totalAssessStr1 = itemSem1?.total ?? '';
-      if (!isMiddleOrSecHomeschool && !isStudentHomeschool) {
-        if (totalAssessStr1 !== '' && totalAssessStr1 !== 'غ') {
-          const n = parseFloat(String(totalAssessStr1).replace(',', '.'));
-          if (!isNaN(n)) { numericAssessSem1 = n; hasAssessSem1 = true; }
-        } else if (noWritten) {
-          // المواد التي ليس لها امتحان تحريري (بما فيها التربية الرياضية)
-          const isPESubj = subj.key === 'pe' || subj.key === 'physical_education' || subj.label?.includes('رياضية') || subj.label?.includes('بدنية');
-          if (isPESubj) {
-            const p = parseNumOrZero(itemSem1?.physicalSkillDomain);
-            const c = parseNumOrZero(itemSem1?.cognitiveDomain);
-            const a = parseNumOrZero(itemSem1?.affectiveBehavioralDomain);
-            const s = parseNumOrZero(itemSem1?.sportsUniformAttendance ?? itemSem1?.behavior);
-            if (p.hasVal || c.hasVal || a.hasVal || s.hasVal) {
-              numericAssessSem1 = p.num + c.num + a.num + s.num;
-              hasAssessSem1 = true;
-            }
-          } else {
-            const p = parseNumOrZero(itemSem1?.practicalPerformance);
-            const c = parseNumOrZero(itemSem1?.classActivities);
-            const b = parseNumOrZero(itemSem1?.behavior);
-            if (p.hasVal || c.hasVal || b.hasVal) {
-              numericAssessSem1 = p.num + c.num + b.num;
-              hasAssessSem1 = true;
-            }
-          }
-        } else {
-          const compParts1 = isSecondary2Modern
-            ? [weeklySem1, researchSem1, homeworkSem1, behaviorSem1, exam1Sem1, exam2Sem1]
-            : isMiddleOrSecondaryStage
-            ? [homeworkSem1, weeklySem1, behaviorSem1, exam1Sem1, exam2Sem1]
-            : [notebookSem1, homeworkSem1, weeklySem1, behaviorSem1, exam1Sem1, exam2Sem1];
-          let cSum = 0;
-          for (const p of compParts1) {
-            const s = String(p || '').trim();
-            if (s && s !== 'غ') {
-              const num = parseFloat(s.replace(',', '.'));
-              if (!isNaN(num)) { cSum += num; hasAssessSem1 = true; }
-            }
-          }
-          numericAssessSem1 = cSum;
-        }
-        if (!hasAssessSem1) {
-          const fb1 = student.assessments?.['first']?.[subj.key] ??
-            student.assessments?.['الفصل الدراسي الأول']?.[subj.key] ??
-            student.assessments?.['الفصل الدراسي الاول']?.[subj.key];
-          if (fb1 !== undefined && fb1 !== null && fb1 !== '' && fb1 !== 'غ') {
-            const num = parseFloat(String(fb1).replace(',', '.'));
-            if (!isNaN(num)) { numericAssessSem1 = num; hasAssessSem1 = true; }
-          }
-        }
-      }
-
-      // تحريري الفصل الأول
-      const parsedWrittenSem1 = parseNumOrZero(writtenSem1);
-      const fb1Raw = student.assessments?.['first']?.[subj.key] ?? student.assessments?.['الفصل الدراسي الأول']?.[subj.key];
-      const isAbsentSem1 = (noWritten && (totalAssessStr1 === 'غ' || fb1Raw === 'غ')) ||
-        (!noWritten && (
-          (isMiddleOrSecHomeschool || isStudentHomeschool)
-            ? (writtenSem1 === 'غ')
-            : ((totalAssessStr1 === 'غ' && (!writtenSem1 || writtenSem1 === 'غ')) ||
-               (writtenSem1 === 'غ' && (!totalAssessStr1 || totalAssessStr1 === 'غ')))
-        ));
-
-      // مجموع الفصل الأول ف 1
       let totalSem1Str = '';
-      let numericTotalSem1 = 0;
-      let hasSem1Total = false;
-      if (isSecondary2Modern) {
-        if (totalAssessStr1 === 'غ' || (isAbsentSem1 && !hasAssessSem1)) {
-          totalSem1Str = 'غ';
-        } else if (hasAssessSem1 || totalAssessStr1) {
-          numericTotalSem1 = numericAssessSem1;
-          hasSem1Total = true;
-          const r1 = Math.round(numericTotalSem1 * 10) / 10;
-          totalSem1Str = totalAssessStr1 || (Number.isInteger(r1) ? String(r1) : r1.toFixed(1));
-        }
-      } else if (isAbsentSem1) {
-        totalSem1Str = 'غ';
-      } else if (hasAssessSem1 || (!noWritten && parsedWrittenSem1.hasVal)) {
-        numericTotalSem1 = numericAssessSem1 + (noWritten ? 0 : parsedWrittenSem1.num);
-        hasSem1Total = true;
-        const r1 = Math.round(numericTotalSem1 * 10) / 10;
-        totalSem1Str = Number.isInteger(r1) ? String(r1) : r1.toFixed(1);
-      }
-
-      // احتساب مجموع تقييمات الفصل الثاني
-      let numericAssessSem2 = 0;
-      let hasAssessSem2 = false;
-      const totalAssessStr2 = itemSem2?.total ?? '';
-      if (!isMiddleOrSecHomeschool && !isStudentHomeschool) {
-        if (totalAssessStr2 !== '' && totalAssessStr2 !== 'غ') {
-          const n = parseFloat(String(totalAssessStr2).replace(',', '.'));
-          if (!isNaN(n)) { numericAssessSem2 = n; hasAssessSem2 = true; }
-        } else if (noWritten) {
-          const isPESubj = subj.key === 'pe' || subj.key === 'physical_education' || subj.label?.includes('رياضية') || subj.label?.includes('بدنية');
-          if (isPESubj) {
-            const p = parseNumOrZero(itemSem2?.physicalSkillDomain);
-            const c = parseNumOrZero(itemSem2?.cognitiveDomain);
-            const a = parseNumOrZero(itemSem2?.affectiveBehavioralDomain);
-            const s = parseNumOrZero(itemSem2?.sportsUniformAttendance ?? itemSem2?.behavior);
-            if (p.hasVal || c.hasVal || a.hasVal || s.hasVal) {
-              numericAssessSem2 = p.num + c.num + a.num + s.num;
-              hasAssessSem2 = true;
-            }
-          } else {
-            const p = parseNumOrZero(itemSem2?.practicalPerformance);
-            const c = parseNumOrZero(itemSem2?.classActivities);
-            const b = parseNumOrZero(itemSem2?.behavior);
-            if (p.hasVal || c.hasVal || b.hasVal) {
-              numericAssessSem2 = p.num + c.num + b.num;
-              hasAssessSem2 = true;
-            }
-          }
-        } else {
-          const compParts2 = isSecondary2Modern
-            ? [weeklySem2, researchSem2, homeworkSem2, behaviorSem2, exam1Sem2, exam2Sem2]
-            : isMiddleOrSecondaryStage
-            ? [homeworkSem2, weeklySem2, behaviorSem2, exam1Sem2, exam2Sem2]
-            : [notebookSem2, homeworkSem2, weeklySem2, behaviorSem2, exam1Sem2, exam2Sem2];
-          let cSum = 0;
-          for (const p of compParts2) {
-            const s = String(p || '').trim();
-            if (s && s !== 'غ') {
-              const num = parseFloat(s.replace(',', '.'));
-              if (!isNaN(num)) { cSum += num; hasAssessSem2 = true; }
-            }
-          }
-          numericAssessSem2 = cSum;
-        }
-        if (!hasAssessSem2) {
-          const fb2 = student.assessments?.['second']?.[subj.key] ??
-            student.assessments?.['الفصل الدراسي الثانى']?.[subj.key] ??
-            student.assessments?.['الفصل الدراسي الثاني']?.[subj.key];
-          if (fb2 !== undefined && fb2 !== null && fb2 !== '' && fb2 !== 'غ') {
-            const num = parseFloat(String(fb2).replace(',', '.'));
-            if (!isNaN(num)) { numericAssessSem2 = num; hasAssessSem2 = true; }
-          }
-        }
-      }
-
-      // تحريري الفصل الثاني
-      const parsedWrittenSem2 = parseNumOrZero(writtenSem2);
-      const fb2Raw = student.assessments?.['second']?.[subj.key] ?? student.assessments?.['الفصل الدراسي الثانى']?.[subj.key];
-      const isAbsentSem2 = (noWritten && (totalAssessStr2 === 'غ' || fb2Raw === 'غ')) ||
-        (!noWritten && (
-          (isMiddleOrSecHomeschool || isStudentHomeschool)
-            ? (writtenSem2 === 'غ')
-            : ((totalAssessStr2 === 'غ' && (!writtenSem2 || writtenSem2 === 'غ')) ||
-               (writtenSem2 === 'غ' && (!totalAssessStr2 || totalAssessStr2 === 'غ')))
-        ));
-
-      // مجموع الفصل الثاني ف 2
       let totalSem2Str = '';
-      let numericTotalSem2 = 0;
-      let hasSem2Total = false;
-      if (isSecondary2Modern) {
-        if (totalAssessStr2 === 'غ' || (isAbsentSem2 && !hasAssessSem2)) {
-          totalSem2Str = 'غ';
-        } else if (hasAssessSem2 || totalAssessStr2) {
-          numericTotalSem2 = numericAssessSem2;
-          hasSem2Total = true;
-          const r2 = Math.round(numericTotalSem2 * 10) / 10;
-          totalSem2Str = totalAssessStr2 || (Number.isInteger(r2) ? String(r2) : r2.toFixed(1));
-        }
-      } else if (isAbsentSem2) {
-        totalSem2Str = 'غ';
-      } else if (hasAssessSem2 || (!noWritten && parsedWrittenSem2.hasVal)) {
-        numericTotalSem2 = numericAssessSem2 + (noWritten ? 0 : parsedWrittenSem2.num);
-        hasSem2Total = true;
-        const r2 = Math.round(numericTotalSem2 * 10) / 10;
-        totalSem2Str = Number.isInteger(r2) ? String(r2) : r2.toFixed(1);
-      }
-
-      // الدرجة الفعلية = (مجموع ف 1 + مجموع ف 2) / 2 (أو وفق النهاية الكبرى الفعلية للمرحلة الإعدادية)
       let actualGradeStr = '';
       let pctStr = '';
       let evalLabel = '-';
-      const subjMax = subj.maxGrade || 100;
-      const middleActualMax = isMiddleStage ? getMiddleActualMax(subj) : subjMax;
-      const sec2ActualMax = isSec2 ? getSecondary2ActualMax(subj) : subjMax;
-      const secondaryActualMax = isSecondaryStage ? (isSec2 ? sec2ActualMax : (subj.actualMaxGrade || subjMax)) : subjMax;
-      const effectiveActualMax = isMiddleStage ? middleActualMax : (isSecondaryStage ? secondaryActualMax : subjMax);
-      const isReligion = subj.key === 'religion' || (subj.label && subj.label.includes('دين'));
-      const isPassFail = subj.learningOutcomesType === 'pass_fail' || noWritten;
+      let isSem1TotalFail = false;
+      let isActualFail = false;
+      let isWritten2Fail = false;
+      let certActualMaxDisplay = '-';
 
-      if (!isSecondSemNonKg) {
-        // في الفصل الدراسي الأول: يتم احتساب التقدير ونسبة المادة بناءً على مجموع درجات الفصل الأول فقط
-        if (isAbsentSem1) {
-          evalLabel = 'غائب';
-        } else if (hasSem1Total) {
-          const sem1Pct = subjMax > 0 ? (numericTotalSem1 / subjMax) * 100 : 0;
-          if (isPassFail) {
-            evalLabel = sem1Pct >= (isReligion ? 70 : 50)
-              ? (isEn ? 'Pass' : (isTechSemCert ? 'جدير' : 'اجتاز'))
-              : (isEn ? 'Fail' : (isTechSemCert ? 'غير جدير' : 'لم يجتز'));
+      if (isCompOnly) {
+        const activeIn1 = isSubjectActiveInSemester(subj, 'first', subjOvr);
+        const activeIn2 = isSubjectActiveInSemester(subj, 'second', subjOvr);
+        const raw1 = String(writtenSem1 || fb1RawAssess || itemSem1?.total || '').trim();
+        const raw2 = String(writtenSem2 || fb2RawAssess || itemSem2?.total || '').trim();
+        const fmtComp = (v: string) => {
+          if (!v) return '';
+          if (v === 'جدير') return isEn ? 'Pass' : 'جدير';
+          if (v === 'غير جدير') return isEn ? 'Fail' : 'غير جدير';
+          if (v === 'غ') return isEn ? 'Abs' : 'غ';
+          return v;
+        };
+
+        totalSem1Str = !activeIn1 ? '-' : fmtComp(raw1);
+        totalSem2Str = !activeIn2 ? '-' : fmtComp(raw2);
+
+        if (!isSecondSemNonKg) {
+          if (!activeIn1 || !raw1) {
+            evalLabel = '-';
+          } else if (raw1 === 'غ') {
+            evalLabel = isEn ? 'Abs' : 'غائب';
+            isSem1TotalFail = true;
+          } else if (raw1 === 'جدير') {
+            evalLabel = isEn ? 'Pass' : 'جدير';
           } else {
-            evalLabel = getEvaluationLabel(sem1Pct);
+            evalLabel = isEn ? 'Fail' : 'غير جدير';
+            isSem1TotalFail = true;
           }
-        }
-      } else {
-        // في الفصل الدراسي الثاني (المحصلة الفعلية للعام الدراسي كاملاً):
-        if (isAbsentSem1 && isAbsentSem2) {
-          actualGradeStr = 'غ';
-          pctStr = '0';
-          evalLabel = 'غائب';
-        } else if (hasSem1Total || hasSem2Total) {
-          const finalActual = (hasSem1Total && hasSem2Total)
-            ? (numericTotalSem1 + numericTotalSem2) / 2
-            : (hasSem2Total ? numericTotalSem2 : numericTotalSem1);
-          const studentActualScore = Math.round(finalActual * 10) / 10;
-          actualGradeStr = Number.isInteger(studentActualScore) ? String(studentActualScore) : studentActualScore.toFixed(1);
-
-          const actualMaxForFormula = isMiddleStage ? middleActualMax : (isSecondaryStage ? secondaryActualMax : subjMax);
-          let pct = actualMaxForFormula > 0 ? (studentActualScore * 100) / actualMaxForFormula : 0;
-          if (isPrimaryStage) {
-            // فى المرحلة الابتدائية فى ملف شهادات الفصل الدراسي الثانى فى خلايا حقل النسبة المئوية اقسم القيمة / 2
-            pct = pct / 2;
-          } else if (isMiddleStage) {
-            // فى المرحلة الاعدادية منتظمين فى شهادات الفصل الدراسي الثانى فى حقل النسبة المئوية:
-            // اجعل قيمة خلايا الحقل = درجة الطالب الفعلية التى حصل عليها * 100 / الدرجة الفعلية للمادة الدراسية
-            pct = middleActualMax > 0 ? (studentActualScore * 100) / middleActualMax : 0;
-          } else if (isSecondaryStage) {
-            // فى المرحلة الثانوية فى شهادات الفصل الدراسي الثانى فى حقل النسبة المئوية:
-            // اجعل قيمة خلايا الحقل = درجة الطالب الفعلية التى حصل عليها * 100 / الدرجة الفعلية للمادة الدراسية
-            pct = secondaryActualMax > 0 ? (studentActualScore * 100) / secondaryActualMax : 0;
-          }
-          const rPct = Math.round(pct * 10) / 10;
-          pctStr = Number.isInteger(rPct) ? String(rPct) : rPct.toFixed(1);
-          evalLabel = getEvaluationLabel(pct);
-
-          if (isPassFail && evalLabel !== '-' && evalLabel !== 'غائب' && evalLabel !== 'Abs') {
-            const rawActual = parseFloat(actualGradeStr.replace(',', '.'));
-            if (!isNaN(rawActual)) {
-              const passMax = effectiveActualMax;
-              const pPct = passMax > 0 ? (rawActual / passMax) * 100 : 0;
-              evalLabel = pPct >= (isReligion ? 70 : 50)
-                ? (isEn ? 'Pass' : (isTechSemCert ? 'جدير' : 'اجتاز'))
-                : (isEn ? 'Fail' : (isTechSemCert ? 'غير جدير' : 'لم يجتز'));
+        } else {
+          const has1 = activeIn1 && raw1 !== '';
+          const has2 = activeIn2 && raw2 !== '';
+          if (!has1 && !has2) {
+            evalLabel = '-';
+            actualGradeStr = '';
+          } else if ((!activeIn1 || raw1 === 'غ') && (!activeIn2 || raw2 === 'غ')) {
+            evalLabel = isEn ? 'Abs' : 'غائب';
+            actualGradeStr = 'غ';
+            isActualFail = true;
+          } else {
+            const fail1 = activeIn1 && has1 && raw1 !== 'جدير';
+            const fail2 = activeIn2 && has2 && raw2 !== 'جدير';
+            if (fail1 || fail2) {
+              evalLabel = isEn ? 'Fail' : 'غير جدير';
+              actualGradeStr = isEn ? 'Fail' : 'غير جدير';
+              isActualFail = true;
+            } else {
+              evalLabel = isEn ? 'Pass' : 'جدير';
+              actualGradeStr = isEn ? 'Pass' : 'جدير';
             }
           }
         }
+      } else {
+        // احتساب مجموع تقييمات الفصل الأول
+        let numericAssessSem1 = 0;
+        let hasAssessSem1 = false;
+        const totalAssessStr1 = itemSem1?.total ?? '';
+        if (!isMiddleOrSecHomeschool && !isStudentHomeschool) {
+          if (totalAssessStr1 !== '' && totalAssessStr1 !== 'غ') {
+            const n = parseFloat(String(totalAssessStr1).replace(',', '.'));
+            if (!isNaN(n)) { numericAssessSem1 = n; hasAssessSem1 = true; }
+          } else if (noWritten) {
+            // المواد التي ليس لها امتحان تحريري (بما فيها التربية الرياضية)
+            const isPESubj = subj.key === 'pe' || subj.key === 'physical_education' || subj.label?.includes('رياضية') || subj.label?.includes('بدنية');
+            if (isPESubj) {
+              const p = parseNumOrZero(itemSem1?.physicalSkillDomain);
+              const c = parseNumOrZero(itemSem1?.cognitiveDomain);
+              const a = parseNumOrZero(itemSem1?.affectiveBehavioralDomain);
+              const s = parseNumOrZero(itemSem1?.sportsUniformAttendance ?? itemSem1?.behavior);
+              if (p.hasVal || c.hasVal || a.hasVal || s.hasVal) {
+                numericAssessSem1 = p.num + c.num + a.num + s.num;
+                hasAssessSem1 = true;
+              }
+            } else {
+              const p = parseNumOrZero(itemSem1?.practicalPerformance);
+              const c = parseNumOrZero(itemSem1?.classActivities);
+              const b = parseNumOrZero(itemSem1?.behavior);
+              if (p.hasVal || c.hasVal || b.hasVal) {
+                numericAssessSem1 = p.num + c.num + b.num;
+                hasAssessSem1 = true;
+              }
+            }
+          } else {
+            const compParts1 = isSecondary2Modern
+              ? [weeklySem1, researchSem1, homeworkSem1, behaviorSem1, exam1Sem1, exam2Sem1]
+              : isMiddleOrSecondaryStage
+              ? [homeworkSem1, weeklySem1, behaviorSem1, exam1Sem1, exam2Sem1]
+              : [notebookSem1, homeworkSem1, weeklySem1, behaviorSem1, exam1Sem1, exam2Sem1];
+            let cSum = 0;
+            for (const p of compParts1) {
+              const s = String(p || '').trim();
+              if (s && s !== 'غ') {
+                const num = parseFloat(s.replace(',', '.'));
+                if (!isNaN(num)) { cSum += num; hasAssessSem1 = true; }
+              }
+            }
+            numericAssessSem1 = cSum;
+          }
+          if (!hasAssessSem1) {
+            const fb1 = fb1RawAssess;
+            if (fb1 !== undefined && fb1 !== null && fb1 !== '' && fb1 !== 'غ') {
+              const num = parseFloat(String(fb1).replace(',', '.'));
+              if (!isNaN(num)) { numericAssessSem1 = num; hasAssessSem1 = true; }
+            }
+          }
+        }
+
+        // تحريري الفصل الأول
+        const parsedWrittenSem1 = parseNumOrZero(writtenSem1);
+        const fb1Raw = fb1RawAssess;
+        const useTechWritten1 = isTechNoWritten && parsedWrittenSem1.hasVal;
+        const effAssessNum1 = useTechWritten1 ? (parsedWrittenSem1.isAbsent ? 0 : parsedWrittenSem1.num) : numericAssessSem1;
+        const hasEff1 = useTechWritten1 ? !parsedWrittenSem1.isAbsent : hasAssessSem1;
+        const isAbsentSem1 = isTechNoWritten
+          ? (parsedWrittenSem1.hasVal ? parsedWrittenSem1.isAbsent : (totalAssessStr1 === 'غ' || fb1Raw === 'غ'))
+          : ((noWritten && (totalAssessStr1 === 'غ' || fb1Raw === 'غ')) ||
+            (!noWritten && (
+              (isMiddleOrSecHomeschool || isStudentHomeschool)
+                ? (writtenSem1 === 'غ')
+                : ((totalAssessStr1 === 'غ' && (!writtenSem1 || writtenSem1 === 'غ')) ||
+                   (writtenSem1 === 'غ' && (!totalAssessStr1 || totalAssessStr1 === 'غ')))
+            )));
+
+        // مجموع الفصل الأول ف 1
+        let numericTotalSem1 = 0;
+        let hasSem1Total = false;
+        if (isSecondary2Modern) {
+          if (totalAssessStr1 === 'غ' || (isAbsentSem1 && !hasAssessSem1)) {
+            totalSem1Str = 'غ';
+          } else if (hasAssessSem1 || totalAssessStr1) {
+            numericTotalSem1 = numericAssessSem1;
+            hasSem1Total = true;
+            const r1 = Math.round(numericTotalSem1 * 10) / 10;
+            totalSem1Str = totalAssessStr1 || (Number.isInteger(r1) ? String(r1) : r1.toFixed(1));
+          }
+        } else if (isAbsentSem1) {
+          totalSem1Str = 'غ';
+        } else if (hasEff1 || (!noWritten && parsedWrittenSem1.hasVal)) {
+          numericTotalSem1 = effAssessNum1 + (noWritten ? 0 : parsedWrittenSem1.num);
+          hasSem1Total = true;
+          const r1 = Math.round(numericTotalSem1 * 10) / 10;
+          totalSem1Str = Number.isInteger(r1) ? String(r1) : r1.toFixed(1);
+        }
+
+        // احتساب مجموع تقييمات الفصل الثاني
+        let numericAssessSem2 = 0;
+        let hasAssessSem2 = false;
+        const totalAssessStr2 = itemSem2?.total ?? '';
+        if (!isMiddleOrSecHomeschool && !isStudentHomeschool) {
+          if (totalAssessStr2 !== '' && totalAssessStr2 !== 'غ') {
+            const n = parseFloat(String(totalAssessStr2).replace(',', '.'));
+            if (!isNaN(n)) { numericAssessSem2 = n; hasAssessSem2 = true; }
+          } else if (noWritten) {
+            const isPESubj = subj.key === 'pe' || subj.key === 'physical_education' || subj.label?.includes('رياضية') || subj.label?.includes('بدنية');
+            if (isPESubj) {
+              const p = parseNumOrZero(itemSem2?.physicalSkillDomain);
+              const c = parseNumOrZero(itemSem2?.cognitiveDomain);
+              const a = parseNumOrZero(itemSem2?.affectiveBehavioralDomain);
+              const s = parseNumOrZero(itemSem2?.sportsUniformAttendance ?? itemSem2?.behavior);
+              if (p.hasVal || c.hasVal || a.hasVal || s.hasVal) {
+                numericAssessSem2 = p.num + c.num + a.num + s.num;
+                hasAssessSem2 = true;
+              }
+            } else {
+              const p = parseNumOrZero(itemSem2?.practicalPerformance);
+              const c = parseNumOrZero(itemSem2?.classActivities);
+              const b = parseNumOrZero(itemSem2?.behavior);
+              if (p.hasVal || c.hasVal || b.hasVal) {
+                numericAssessSem2 = p.num + c.num + b.num;
+                hasAssessSem2 = true;
+              }
+            }
+          } else {
+            const compParts2 = isSecondary2Modern
+              ? [weeklySem2, researchSem2, homeworkSem2, behaviorSem2, exam1Sem2, exam2Sem2]
+              : isMiddleOrSecondaryStage
+              ? [homeworkSem2, weeklySem2, behaviorSem2, exam1Sem2, exam2Sem2]
+              : [notebookSem2, homeworkSem2, weeklySem2, behaviorSem2, exam1Sem2, exam2Sem2];
+            let cSum = 0;
+            for (const p of compParts2) {
+              const s = String(p || '').trim();
+              if (s && s !== 'غ') {
+                const num = parseFloat(s.replace(',', '.'));
+                if (!isNaN(num)) { cSum += num; hasAssessSem2 = true; }
+              }
+            }
+            numericAssessSem2 = cSum;
+          }
+          if (!hasAssessSem2) {
+            const fb2 = fb2RawAssess;
+            if (fb2 !== undefined && fb2 !== null && fb2 !== '' && fb2 !== 'غ') {
+              const num = parseFloat(String(fb2).replace(',', '.'));
+              if (!isNaN(num)) { numericAssessSem2 = num; hasAssessSem2 = true; }
+            }
+          }
+        }
+
+        // تحريري الفصل الثاني
+        const parsedWrittenSem2 = parseNumOrZero(writtenSem2);
+        const fb2Raw = fb2RawAssess;
+        const useTechWritten2 = isTechNoWritten && parsedWrittenSem2.hasVal;
+        const effAssessNum2 = useTechWritten2 ? (parsedWrittenSem2.isAbsent ? 0 : parsedWrittenSem2.num) : numericAssessSem2;
+        const hasEff2 = useTechWritten2 ? !parsedWrittenSem2.isAbsent : hasAssessSem2;
+        const isAbsentSem2 = isTechNoWritten
+          ? (parsedWrittenSem2.hasVal ? parsedWrittenSem2.isAbsent : (totalAssessStr2 === 'غ' || fb2Raw === 'غ'))
+          : ((noWritten && (totalAssessStr2 === 'غ' || fb2Raw === 'غ')) ||
+            (!noWritten && (
+              (isMiddleOrSecHomeschool || isStudentHomeschool)
+                ? (writtenSem2 === 'غ')
+                : ((totalAssessStr2 === 'غ' && (!writtenSem2 || writtenSem2 === 'غ')) ||
+                   (writtenSem2 === 'غ' && (!totalAssessStr2 || totalAssessStr2 === 'غ')))
+            )));
+
+        // مجموع الفصل الثاني ف 2
+        let numericTotalSem2 = 0;
+        let hasSem2Total = false;
+        if (isSecondary2Modern) {
+          if (totalAssessStr2 === 'غ' || (isAbsentSem2 && !hasAssessSem2)) {
+            totalSem2Str = 'غ';
+          } else if (hasAssessSem2 || totalAssessStr2) {
+            numericTotalSem2 = numericAssessSem2;
+            hasSem2Total = true;
+            const r2 = Math.round(numericTotalSem2 * 10) / 10;
+            totalSem2Str = totalAssessStr2 || (Number.isInteger(r2) ? String(r2) : r2.toFixed(1));
+          }
+        } else if (isAbsentSem2) {
+          totalSem2Str = 'غ';
+        } else if (hasEff2 || (!noWritten && parsedWrittenSem2.hasVal)) {
+          numericTotalSem2 = effAssessNum2 + (noWritten ? 0 : parsedWrittenSem2.num);
+          hasSem2Total = true;
+          const r2 = Math.round(numericTotalSem2 * 10) / 10;
+          totalSem2Str = Number.isInteger(r2) ? String(r2) : r2.toFixed(1);
+        }
+
+        // الدرجة الفعلية = (مجموع ف 1 + مجموع ف 2) / 2 (أو وفق النهاية الكبرى الفعلية للمرحلة الإعدادية)
+        const subjMax = isTechNoWritten ? (subj.maxAssessmentsGrade ?? subj.maxGrade ?? 100) : (subj.maxGrade || 100);
+        const middleActualMax = isMiddleStage ? getMiddleActualMax(subj) : subjMax;
+        const sec2ActualMax = isSec2 ? getSecondary2ActualMax(subj) : subjMax;
+        certActualMaxDisplay = String(isMiddleStage ? middleActualMax : sec2ActualMax);
+        const secondaryActualMax = isSecondaryStage ? (isSec2 ? sec2ActualMax : (subj.actualMaxGrade || subjMax)) : subjMax;
+        const effectiveActualMax = isMiddleStage ? middleActualMax : (isSecondaryStage ? secondaryActualMax : subjMax);
+        const isReligion = subj.key === 'religion' || (subj.label && subj.label.includes('دين'));
+        const isPassFail = subj.learningOutcomesType === 'pass_fail' || noWritten;
+
+        if (!isSecondSemNonKg) {
+          // في الفصل الدراسي الأول: يتم احتساب التقدير ونسبة المادة بناءً على مجموع درجات الفصل الأول فقط
+          if (isAbsentSem1) {
+            evalLabel = 'غائب';
+          } else if (hasSem1Total) {
+            const sem1Pct = subjMax > 0 ? (numericTotalSem1 / subjMax) * 100 : 0;
+            if (isPassFail) {
+              evalLabel = sem1Pct >= (isReligion ? 70 : 50)
+                ? (isEn ? 'Pass' : (isTechSemCert ? 'جدير' : 'اجتاز'))
+                : (isEn ? 'Fail' : (isTechSemCert ? 'غير جدير' : 'لم يجتز'));
+            } else {
+              evalLabel = getEvaluationLabel(sem1Pct);
+            }
+          }
+        } else {
+          // في الفصل الدراسي الثاني (المحصلة الفعلية للعام الدراسي كاملاً):
+          if (isAbsentSem1 && isAbsentSem2) {
+            actualGradeStr = 'غ';
+            pctStr = '0';
+            evalLabel = 'غائب';
+          } else if (hasSem1Total || hasSem2Total) {
+            const finalActual = (hasSem1Total && hasSem2Total)
+              ? (numericTotalSem1 + numericTotalSem2) / 2
+              : (hasSem2Total ? numericTotalSem2 : numericTotalSem1);
+            const studentActualScore = Math.round(finalActual * 10) / 10;
+            actualGradeStr = Number.isInteger(studentActualScore) ? String(studentActualScore) : studentActualScore.toFixed(1);
+
+            const actualMaxForFormula = isMiddleStage ? middleActualMax : (isSecondaryStage ? secondaryActualMax : subjMax);
+            let pct = actualMaxForFormula > 0 ? (studentActualScore * 100) / actualMaxForFormula : 0;
+            if (isPrimaryStage) {
+              pct = pct / 2;
+            } else if (isMiddleStage) {
+              pct = middleActualMax > 0 ? (studentActualScore * 100) / middleActualMax : 0;
+            } else if (isSecondaryStage) {
+              pct = secondaryActualMax > 0 ? (studentActualScore * 100) / secondaryActualMax : 0;
+            }
+            const rPct = Math.round(pct * 10) / 10;
+            pctStr = Number.isInteger(rPct) ? String(rPct) : rPct.toFixed(1);
+            evalLabel = getEvaluationLabel(pct);
+
+            if (isPassFail && evalLabel !== '-' && evalLabel !== 'غائب' && evalLabel !== 'Abs') {
+              const rawActual = parseFloat(actualGradeStr.replace(',', '.'));
+              if (!isNaN(rawActual)) {
+                const passMax = effectiveActualMax;
+                const pPct = passMax > 0 ? (rawActual / passMax) * 100 : 0;
+                evalLabel = pPct >= (isReligion ? 70 : 50)
+                  ? (isEn ? 'Pass' : (isTechSemCert ? 'جدير' : 'اجتاز'))
+                  : (isEn ? 'Fail' : (isTechSemCert ? 'غير جدير' : 'لم يجتز'));
+              }
+            }
+          }
+        }
+
+        const parsedTotalSem1 = parseNumOrZero(totalSem1Str);
+        isSem1TotalFail = (
+          (parsedTotalSem1.hasVal && !parsedTotalSem1.isAbsent && subjMax > 0 && ((parsedTotalSem1.num / subjMax) * 100 < 50 || (isReligion && (parsedTotalSem1.num / subjMax) * 100 < 70))) ||
+          parsedTotalSem1.isAbsent
+        );
+
+        const parsedActual = parseNumOrZero(actualGradeStr);
+        isActualFail = (
+          (parsedActual.hasVal && !parsedActual.isAbsent && effectiveActualMax > 0 && ((parsedActual.num / effectiveActualMax) * 100 < 50 || (isReligion && (parsedActual.num / effectiveActualMax) * 100 < 70))) ||
+          parsedActual.isAbsent
+        );
+
+        const maxWrittenVal = subj.hasWrittenExam !== false
+          ? (subj.maxWrittenGrade !== undefined ? subj.maxWrittenGrade : (stage === 'primary' ? 60 : 30))
+          : 0;
+        const rawMinW = subj.minPassPercentage !== undefined ? subj.minPassPercentage : (stage === 'secondary' ? 25 : 30);
+        const minWrittenPass = (rawMinW === 70 || rawMinW === 10 || rawMinW === 7.2 || rawMinW === undefined)
+          ? (stage === 'secondary' ? 25 : 30)
+          : rawMinW;
+
+        const parsedWritten2 = parseNumOrZero(writtenSem2);
+        isWritten2Fail = !noWritten && (
+          (parsedWritten2.hasVal && !parsedWritten2.isAbsent && maxWrittenVal > 0 && (parsedWritten2.num / maxWrittenVal) * 100 < minWrittenPass) ||
+          parsedWritten2.isAbsent
+        );
       }
 
       // Zebra colors
@@ -6888,9 +7230,7 @@ export async function exportStudentSemesterGradesCertificatePdf(
       let subjectName = rawLabel;
       if (isEn) {
         let enName = (getStoredSubjectEn(subj.key, subj.label) || rawLabel).trim();
-        // وضع مسافات قبل وبعد الأقواس
         enName = enName.replace(/\s*\(\s*/g, ' ( ').replace(/\s*\)\s*/g, ' ) ');
-        // التحديد بـ 30 حرف كحد أقصى لضمان توازن أحجام الخطوط
         if (enName.length > 30) {
           if (subj.key === 'ict' || enName.includes('ICT')) {
             enName = 'Info & Comm Tech ( ICT )';
@@ -6904,36 +7244,11 @@ export async function exportStudentSemesterGradesCertificatePdf(
       }
 
       const isExemptSubj = isStudentExemptFromSubject(student, subj.key);
-
-      // احتساب الشروط للدائرة الحمراء وفق توجيهات المستخدم:
-      // 1. فى الفصل الدراسي الاول: حقل المجموع المواد الاقل من 50 %
-      const parsedTotalSem1 = parseNumOrZero(totalSem1Str);
-      const isSem1TotalFail = !isExemptSubj && (
-        (parsedTotalSem1.hasVal && !parsedTotalSem1.isAbsent && subjMax > 0 && ((parsedTotalSem1.num / subjMax) * 100 < 50 || (isReligion && (parsedTotalSem1.num / subjMax) * 100 < 70))) ||
-        parsedTotalSem1.isAbsent
-      );
-
-      // 2. فى الفصل الدراسي الثانى: حقل الدرجة الفعلية المواد الاقل من 50 %
-      const parsedActual = parseNumOrZero(actualGradeStr);
-      const isActualFail = !isExemptSubj && (
-        (parsedActual.hasVal && !parsedActual.isAbsent && effectiveActualMax > 0 && ((parsedActual.num / effectiveActualMax) * 100 < 50 || (isReligion && (parsedActual.num / effectiveActualMax) * 100 < 70))) ||
-        parsedActual.isAbsent
-      );
-
-      // 3. فى الفصل الدراسي الثانى: حقل الامتحان التحريرى ف 2 والتى لا توافق النسبة الادنى للنجاح فى الامتحان التحريرى فى الفصل الدراسي الثانى المواد
-      const maxWrittenVal = subj.hasWrittenExam !== false
-        ? (subj.maxWrittenGrade !== undefined ? subj.maxWrittenGrade : (stage === 'primary' ? 60 : 30))
-        : 0;
-      const rawMinW = subj.minPassPercentage !== undefined ? subj.minPassPercentage : (stage === 'secondary' ? 25 : 30);
-      const minWrittenPass = (rawMinW === 70 || rawMinW === 10 || rawMinW === 7.2 || rawMinW === undefined)
-        ? (stage === 'secondary' ? 25 : 30)
-        : rawMinW;
-
-      const parsedWritten2 = parseNumOrZero(writtenSem2);
-      const isWritten2Fail = !isExemptSubj && !noWritten && (
-        (parsedWritten2.hasVal && !parsedWritten2.isAbsent && maxWrittenVal > 0 && (parsedWritten2.num / maxWrittenVal) * 100 < minWrittenPass) ||
-        parsedWritten2.isAbsent
-      );
+      if (isExemptSubj) {
+        isSem1TotalFail = false;
+        isActualFail = false;
+        isWritten2Fail = false;
+      }
 
       const dCell = (val: any, fallbackNoWritten = false) =>
         isExemptSubj ? 'معفى' : fallbackNoWritten ? '-' : formatCellNum(val);
@@ -6942,7 +7257,7 @@ export async function exportStudentSemesterGradesCertificatePdf(
       const dTotal1 = isExemptSubj ? 'معفى' : totalSem1Str;
       const dTotal2 = isExemptSubj ? 'معفى' : totalSem2Str;
       const dActual = isExemptSubj ? 'معفى' : actualGradeStr;
-      const dPct = isExemptSubj ? '-' : pctStr ? `${pctStr}%` : '';
+      const dPct = isExemptSubj ? '-' : pctStr ? `${pctStr}%` : (isCompOnly ? '-' : '');
       const dEval = isExemptSubj ? 'معفى' : evalLabel;
 
       if (isSecondSemNonKg) {
@@ -7035,7 +7350,7 @@ export async function exportStudentSemesterGradesCertificatePdf(
                   },
                   // الخلية الثانية: الدرجة الفعلية للمادة الدراسية (مثال 80)
                   {
-                    text: String(isMiddleStage ? middleActualMax : sec2ActualMax),
+                    text: certActualMaxDisplay,
                     width: 60,
                     fontSize: 17,
                     isBold: true,
@@ -7875,6 +8190,7 @@ export interface ExportStudentSuccessStatementPdfOptions {
   semester: string;
   selectedGrade: string;
   stage?: string;
+  educationType?: string;
   schoolName?: string;
   administration?: string;
   governorate?: string;
@@ -7897,6 +8213,7 @@ export async function exportStudentSuccessStatementPdf(
     semester,
     selectedGrade,
     stage = 'primary',
+    educationType,
     schoolName = '',
     administration = '',
     dataOfficer: propDataOfficer,
@@ -8137,6 +8454,10 @@ export async function exportStudentSuccessStatementPdf(
           ? 25
           : 30
         : Number(rawMinWrittenPass);
+    const isCompetencyOnly = isTechCompetencyOnlySubject(s, ovr, educationType, stage);
+    const isTechNoWritten = isTechNoWrittenNonAddedSubject(s, ovr, educationType, stage);
+    const inFirstSemester = ovr?.inFirstSemester !== undefined ? ovr.inFirstSemester : s.inFirstSemester;
+    const inSecondSemester = ovr?.inSecondSemester !== undefined ? ovr.inSecondSemester : s.inSecondSemester;
     return {
       key: s.key,
       label,
@@ -8146,6 +8467,10 @@ export async function exportStudentSuccessStatementPdf(
       isAdded,
       isTotal,
       hasWritten,
+      isCompetencyOnly,
+      isTechNoWritten,
+      inFirstSemester,
+      inSecondSemester,
       maxAssessmentsGrade,
       maxWrittenGrade,
       minTotalPassPercentage,
@@ -8660,6 +8985,11 @@ export async function exportStudentSuccessStatementPdf(
 
       const a = parseRawGrade(rawAssess);
       const w = parseRawGrade(rawWritten);
+      if (col.isTechNoWritten) {
+        if (w.has) return { has: true, isAbsent: w.isAbsent, num: w.isAbsent ? 0 : w.num };
+        if (a.has) return { has: true, isAbsent: a.isAbsent, num: a.isAbsent ? 0 : a.num };
+        return { has: false, isAbsent: false, num: 0 };
+      }
       const useWritten = col.hasWritten !== false || (!a.has && w.has);
       const has = a.has || (useWritten && w.has);
       if (!has) return { has: false, isAbsent: false, num: 0 };
@@ -8677,6 +9007,26 @@ export async function exportStudentSuccessStatementPdf(
     const computeSubjectGradeString = (col: any): string => {
       if (isStudentExemptFromSubject(student, col.key)) {
         return 'معفى';
+      }
+      if (col.isCompetencyOnly) {
+        const in1 = isSubjectActiveInSemester(col, 'first');
+        const in2 = isSubjectActiveInSemester(col, 'second');
+        const raw1 = String(
+          getFieldFromMap(student.writtenExams as any, sem1Keys, col.key) ??
+          getFieldFromMap(student.assessments as any, sem1Keys, col.key) ??
+          ''
+        ).trim();
+        const raw2 = String(
+          getFieldFromMap(student.writtenExams as any, sem2Keys, col.key) ??
+          getFieldFromMap(student.assessments as any, sem2Keys, col.key) ??
+          ''
+        ).trim();
+        const has1 = in1 && raw1 !== '';
+        const has2 = in2 && raw2 !== '';
+        if (!has1 && !has2) return '';
+        if ((!in1 || raw1 === 'غ') && (!in2 || raw2 === 'غ')) return 'غ';
+        if ((in1 && has1 && raw1 !== 'جدير') || (in2 && has2 && raw2 !== 'جدير')) return 'غير جدير';
+        return 'جدير';
       }
       const boost = mercyBoosts[col.key];
       if (boost) {
@@ -8754,6 +9104,13 @@ export async function exportStudentSuccessStatementPdf(
 
       if (mercyBoosts[col.key]) return;
       if (isMiddleHomeschool && !col.hasWritten) return;
+
+      if (col.isCompetencyOnly) {
+        if (gradeVal === 'غير جدير' || gradeVal === 'غ') {
+          failingColIndices.add(idx);
+        }
+        return;
+      }
 
       if (gradeVal === 'غ') {
         failingColIndices.add(idx);
@@ -8850,22 +9207,29 @@ export async function exportStudentSuccessStatementPdf(
             return acc;
           }, 0)
         : 0;
-      const rawMaxVal = col.maxScore ?? col.max ?? '80';
+      const rawMaxVal = col.isCompetencyOnly ? '-' : (col.maxScore ?? col.max ?? '80');
       const maxVal = isTotalCol && exemptAddedDeduction > 0
         ? Math.max(0, Number(rawMaxVal) - exemptAddedDeduction)
         : rawMaxVal;
       ctx.fillText(String(maxVal), cCenter, r2Y + subHeaderH1 / 2);
 
       // Row 3: النهاية الصغرى
-      const minVal = isTotalCol && exemptAddedDeduction > 0
+      const minVal = col.isCompetencyOnly
+        ? '-'
+        : isTotalCol && exemptAddedDeduction > 0
         ? Math.round(Number(maxVal) / 2)
         : (col.minScore ?? Math.round(Number(maxVal) / 2));
       ctx.fillText(String(minVal), cCenter, r3Y + subHeaderH2 / 2);
 
       // Row 4: درجة الطالب / الطالبة
-      const gradeVal = getStudentGradeVal(col);
-      ctx.font = 'bold 19px "Cairo", sans-serif';
-      ctx.fillText(String(gradeVal), cCenter, r4Y + dataRowH / 2);
+      const gradeVal = String(getStudentGradeVal(col));
+      let gFontSize = 19;
+      ctx.font = `bold ${gFontSize}px "Cairo", sans-serif`;
+      while (gFontSize > 10 && ctx.measureText(gradeVal).width > colW - 8) {
+        gFontSize -= 0.5;
+        ctx.font = `bold ${gFontSize}px "Cairo", sans-serif`;
+      }
+      ctx.fillText(gradeVal, cCenter, r4Y + dataRowH / 2);
     });
 
     // 4. Horizontal Grid Lines

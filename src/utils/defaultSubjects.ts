@@ -16,6 +16,8 @@ export interface SubjectColConfig {
   minPassPercentage?: number;
   minTotalPassPercentage?: number;
   learningOutcomesType?: 'pass_fail' | 'grades';
+  inFirstSemester?: boolean;
+  inSecondSemester?: boolean;
 }
 
 export function getDefaultSubjectCols(params: {

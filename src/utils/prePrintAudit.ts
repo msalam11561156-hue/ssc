@@ -33,6 +33,8 @@ export interface AuditEditableColumn {
   label: string;
   max?: number;
   isAddedToTotal?: boolean;
+  isCompetencyOnly?: boolean;
+  isTechNoWritten?: boolean;
 }
 
 export interface PrePrintAuditParams {
@@ -363,7 +365,11 @@ export function runPrePrintAudit(params: PrePrintAuditParams): PrePrintAuditResu
         if (isStudentExemptFromSubject(student, col.key)) {
           return;
         }
-        const rawVal = (gradesMap as Record<string, unknown>)[col.key];
+        const rawVal =
+          (gradesMap as Record<string, unknown>)[col.key] ??
+          (mode === 'written_exams' && col.isTechNoWritten
+            ? (student.assessments?.[semester] as Record<string, unknown> | undefined)?.[col.key]
+            : undefined);
         const strVal = rawVal === undefined || rawVal === null ? '' : String(rawVal).trim();
 
         if (strVal === '') {
@@ -376,6 +382,24 @@ export function runPrePrintAudit(params: PrePrintAuditParams): PrePrintAuditResu
         hasAnyRecordedGrade = true;
 
         if (isAbsenceToken(strVal) || isExemptToken(strVal)) {
+          return;
+        }
+
+        if (col.isCompetencyOnly) {
+          if (strVal === 'جدير' || strVal === 'غير جدير') {
+            return;
+          }
+          issues.push({
+            id: `invalid-grade-${student.id}-${col.key}`,
+            studentId: student.id,
+            studentName: displayName,
+            rowNumber,
+            seatNumber: seat,
+            category: 'anomalous_grade',
+            severity: 'error',
+            title: `قيمة غير صالحة في ${col.label}`,
+            description: `القيمة ( ${strVal} ) في ${col.label} يجب أن تكون ( جدير ) أو ( غير جدير ) أو رمز غياب ( غ ) .`,
+          });
           return;
         }
 

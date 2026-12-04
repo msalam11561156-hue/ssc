@@ -1,6 +1,6 @@
 import { StudentData, ExamScheduleItem, DetailedAssessmentItem } from '../types';
 import { applyEntityTerms, isInternationalSchool, isTechnicalEducationSchool } from '../i18n';
-import { getGradingSettings, getPrimaryStudentMercyBoosts, roundToOneDecimal, formatToOneDecimal, isStudentExemptFromSubject } from './gradingSettings';
+import { getGradingSettings, getPrimaryStudentMercyBoosts, roundToOneDecimal, formatToOneDecimal, isStudentExemptFromSubject, isSubjectActiveInSemester, isTechCompetencyOnlySubject, isTechNoWrittenNonAddedSubject } from './gradingSettings';
 import { getStoredSubjectEn } from './subjectLanguage';
 import { sortStudents, SortCriterion } from './studentSorting';
 import { getActiveFooterTagline } from './adFilter';
@@ -2294,6 +2294,7 @@ export function evaluateStudentSemesterSummary(
       )
     : activeCols.reduce((sum, c) => {
     const ovr = defaultSubjectsOverrides?.[c.key];
+    if (isTechCompetencyOnlySubject(c, ovr, undefined, stage)) return sum;
     const isAdded =
       ovr?.isAddedToTotal !== undefined ? ovr.isAddedToTotal : c.isAddedToTotal !== false;
     if (!isAdded) return sum;
@@ -2364,7 +2365,7 @@ export function evaluateStudentSemesterSummary(
 
   const gradingSettings = getGradingSettings(stage, selectedGrade);
   const hasMercyStage =
-    stage === 'primary' || stage === 'middle' || stage === 'prep' || stage === 'secondary';
+    stage === 'primary' || stage === 'middle' || stage === 'prep' || stage === 'secondary' || isTechnicalEducationSchool(undefined, stage);
   const mercyBoosts =
     targetSem === 'second' && hasMercyStage
       ? getPrimaryStudentMercyBoosts(
@@ -2421,6 +2422,8 @@ export function evaluateStudentSemesterSummary(
     let hasValue = false;
     const targetSubjects = activeCols.filter((c) => {
       const ovr = defaultSubjectsOverrides?.[c.key];
+      if (!isSubjectActiveInSemester(c, semKey, ovr)) return false;
+      if (isTechCompetencyOnlySubject(c, ovr, undefined, stage)) return false;
       const isAdded =
         ovr?.isAddedToTotal !== undefined ? ovr.isAddedToTotal : c.isAddedToTotal !== false;
       return forAdded ? isAdded : !isAdded;
@@ -2430,16 +2433,25 @@ export function evaluateStudentSemesterSummary(
       const ovr = defaultSubjectsOverrides?.[c.key];
       const hasWritten =
         (ovr?.hasWrittenExam !== undefined ? ovr.hasWrittenExam : c.hasWrittenExam) !== false;
+      const isTechNoWrittenNonAdded = isTechNoWrittenNonAddedSubject(c, ovr, undefined, stage);
       const boost = semKey === 'second' ? mercyBoosts[c.key] : undefined;
 
       const includeAssess = !(isSec2Modern && forAdded);
-      if (includeAssess && assess && isRecorded(assess, c.key)) {
-        semTotal += parseVal((assess as any)[c.key]);
-        hasValue = true;
-      }
-      if (written && hasWritten && isRecorded(written, c.key)) {
-        semTotal += parseVal((written as any)[c.key]);
-        hasValue = true;
+      if (isTechNoWrittenNonAdded) {
+        const rawVal = (written as any)?.[c.key] ?? (assess as any)?.[c.key];
+        if (rawVal !== undefined && rawVal !== null && String(rawVal).trim() !== '') {
+          semTotal += parseVal(rawVal);
+          hasValue = true;
+        }
+      } else {
+        if (includeAssess && assess && isRecorded(assess, c.key)) {
+          semTotal += parseVal((assess as any)[c.key]);
+          hasValue = true;
+        }
+        if (written && hasWritten && isRecorded(written, c.key)) {
+          semTotal += parseVal((written as any)[c.key]);
+          hasValue = true;
+        }
       }
       if (includeAssess && boost) {
         semTotal += boost.boostAmount / (boost.actualPct || 0.5);
@@ -2713,12 +2725,27 @@ export function evaluateStudentSemesterSummary(
     const ovr = defaultSubjectsOverrides?.[c.key];
     return (ovr?.hasWrittenExam !== undefined ? ovr.hasWrittenExam : c.hasWrittenExam) !== false;
   });
+  const techNoWrittenSem1Cols = activeCols.filter((c) => {
+    const ovr = defaultSubjectsOverrides?.[c.key];
+    return isTechNoWrittenNonAddedSubject(c, ovr, undefined, stage) && isSubjectActiveInSemester(c, 'first', ovr);
+  });
+  const techNoWrittenSem2Cols = activeCols.filter((c) => {
+    const ovr = defaultSubjectsOverrides?.[c.key];
+    return isTechNoWrittenNonAddedSubject(c, ovr, undefined, stage) && isSubjectActiveInSemester(c, 'second', ovr);
+  });
   const hasAnyWrittenCols = writtenCols.length > 0;
 
   if (targetSem === 'first') {
-    const isAssess1Complete = isMiddleHomeschool || activeCols.every((c) => isRecorded(assess1, c.key));
+    const assess1Cols = activeCols.filter((c) => {
+      const ovr = defaultSubjectsOverrides?.[c.key];
+      if (isTechNoWrittenNonAddedSubject(c, ovr, undefined, stage)) return false;
+      return isSubjectActiveInSemester(c, 'first', ovr);
+    });
+    const isAssess1Complete =
+      isMiddleHomeschool || (activeCols.length > 0 && assess1Cols.every((c) => isRecorded(assess1, c.key)));
     const isWritten1Complete =
-      !hasAnyWrittenCols || writtenCols.every((c) => isRecorded(written1, c.key));
+      (!hasAnyWrittenCols || writtenCols.every((c) => isRecorded(written1, c.key))) &&
+      techNoWrittenSem1Cols.every((c) => isRecorded(written1, c.key) || isRecorded(assess1, c.key));
     if (!isAssess1Complete || !isWritten1Complete) {
       return {
         status: 'incomplete',
@@ -2738,6 +2765,17 @@ export function evaluateStudentSemesterSummary(
       const isReligion = c.key === 'religion' || Boolean(label && label.includes('دين'));
       const hasWritten =
         (ovr?.hasWrittenExam !== undefined ? ovr.hasWrittenExam : c.hasWrittenExam) !== false;
+      const isTechNoWrittenNonAdded = isTechNoWrittenNonAddedSubject(c, ovr, undefined, stage);
+
+      if (isTechCompetencyOnlySubject(c, ovr, undefined, stage)) {
+        if (isSubjectActiveInSemester(c, 'first', ovr)) {
+          const raw1 = String((written1 as any)?.[c.key] ?? (assess1 as any)?.[c.key] ?? '').trim();
+          if (raw1 !== 'جدير') {
+            failedSubjectNames.push(label);
+          }
+        }
+        return;
+      }
 
       // فى المرحلة الإعدادية منازل: حذف المواد التى ليس لها امتحان تحريرى من معادلات مواد الرسوب
       if (isMiddleHomeschool && !hasWritten) {
@@ -2751,9 +2789,9 @@ export function evaluateStudentSemesterSummary(
           ? c.maxAssessmentsGrade
           : c.maxGrade !== undefined
           ? c.maxGrade
-          : isMax40
-          ? 40
-          : 70;
+          : hasWritten
+          ? (isMax40 ? 40 : 70)
+          : 100;
       const maxWritten = hasWritten
         ? ovr?.maxWrittenGrade !== undefined
           ? ovr.maxWrittenGrade
@@ -2773,7 +2811,9 @@ export function evaluateStudentSemesterSummary(
           ? 70
           : 50;
 
-      const a1 = assess1 ? parseVal((assess1 as any)[c.key]) : 0;
+      const a1 = isTechNoWrittenNonAdded
+        ? parseVal((written1 as any)?.[c.key] ?? (assess1 as any)?.[c.key])
+        : (assess1 ? parseVal((assess1 as any)[c.key]) : 0);
       const w1 = written1 && hasWritten ? parseVal((written1 as any)[c.key]) : 0;
 
       if (hasWritten) {
@@ -2818,12 +2858,26 @@ export function evaluateStudentSemesterSummary(
       failedSubjects: isFail ? failedSubjectNames.join(' - ') : '-',
     };
   } else {
-    const isAssess1Complete = isMiddleHomeschool || activeCols.every((c) => isRecorded(assess1, c.key));
-    const isAssess2Complete = isMiddleHomeschool || activeCols.every((c) => isRecorded(assess2, c.key));
+    const assess1Cols = activeCols.filter((c) => {
+      const ovr = defaultSubjectsOverrides?.[c.key];
+      if (isTechNoWrittenNonAddedSubject(c, ovr, undefined, stage)) return false;
+      return isSubjectActiveInSemester(c, 'first', ovr);
+    });
+    const assess2Cols = activeCols.filter((c) => {
+      const ovr = defaultSubjectsOverrides?.[c.key];
+      if (isTechNoWrittenNonAddedSubject(c, ovr, undefined, stage)) return false;
+      return isSubjectActiveInSemester(c, 'second', ovr);
+    });
+    const isAssess1Complete =
+      isMiddleHomeschool || (activeCols.length > 0 && assess1Cols.every((c) => isRecorded(assess1, c.key)));
+    const isAssess2Complete =
+      isMiddleHomeschool || (activeCols.length > 0 && assess2Cols.every((c) => isRecorded(assess2, c.key)));
     const isWritten1Complete =
-      !hasAnyWrittenCols || writtenCols.every((c) => isRecorded(written1, c.key));
+      (!hasAnyWrittenCols || writtenCols.every((c) => isRecorded(written1, c.key))) &&
+      techNoWrittenSem1Cols.every((c) => isRecorded(written1, c.key) || isRecorded(assess1, c.key));
     const isWritten2Complete =
-      !hasAnyWrittenCols || writtenCols.every((c) => isRecorded(written2, c.key));
+      (!hasAnyWrittenCols || writtenCols.every((c) => isRecorded(written2, c.key))) &&
+      techNoWrittenSem2Cols.every((c) => isRecorded(written2, c.key) || isRecorded(assess2, c.key));
     if (!isAssess1Complete || !isAssess2Complete || !isWritten1Complete || !isWritten2Complete) {
       return {
         status: 'incomplete',
@@ -2844,6 +2898,18 @@ export function evaluateStudentSemesterSummary(
       const isReligion = c.key === 'religion' || Boolean(label && label.includes('دين'));
       const hasWritten =
         (ovr?.hasWrittenExam !== undefined ? ovr.hasWrittenExam : c.hasWrittenExam) !== false;
+      const isTechNoWrittenNonAdded = isTechNoWrittenNonAddedSubject(c, ovr, undefined, stage);
+
+      if (isTechCompetencyOnlySubject(c, ovr, undefined, stage)) {
+        const inSem1 = isSubjectActiveInSemester(c, 'first', ovr);
+        const inSem2 = isSubjectActiveInSemester(c, 'second', ovr);
+        const raw1 = String((written1 as any)?.[c.key] ?? (assess1 as any)?.[c.key] ?? '').trim();
+        const raw2 = String((written2 as any)?.[c.key] ?? (assess2 as any)?.[c.key] ?? '').trim();
+        if ((inSem1 && raw1 !== 'جدير') || (inSem2 && raw2 !== 'جدير')) {
+          failedSubjectNames.push(label);
+        }
+        return;
+      }
 
       // فى المرحلة الإعدادية منازل: حذف المواد التى ليس لها امتحان تحريرى من معادلات مواد الرسوب
       if (isMiddleHomeschool && !hasWritten) {
@@ -2856,9 +2922,9 @@ export function evaluateStudentSemesterSummary(
           ? c.maxAssessmentsGrade
           : c.maxGrade !== undefined
           ? c.maxGrade
-          : isMax40
-          ? 40
-          : 70;
+          : hasWritten
+          ? (isMax40 ? 40 : 70)
+          : 100;
       const maxWritten = hasWritten
         ? ovr?.maxWrittenGrade !== undefined
           ? ovr.maxWrittenGrade
@@ -2878,8 +2944,12 @@ export function evaluateStudentSemesterSummary(
           ? 70
           : 50;
 
-      const a1 = assess1 ? parseVal((assess1 as any)[c.key]) : 0;
-      const a2 = assess2 ? parseVal((assess2 as any)[c.key]) : 0;
+      const a1 = isTechNoWrittenNonAdded
+        ? parseVal((written1 as any)?.[c.key] ?? (assess1 as any)?.[c.key])
+        : (assess1 ? parseVal((assess1 as any)[c.key]) : 0);
+      const a2 = isTechNoWrittenNonAdded
+        ? parseVal((written2 as any)?.[c.key] ?? (assess2 as any)?.[c.key])
+        : (assess2 ? parseVal((assess2 as any)[c.key]) : 0);
       const w1 = written1 && hasWritten ? parseVal((written1 as any)[c.key]) : 0;
       const w2 = written2 && hasWritten ? parseVal((written2 as any)[c.key]) : 0;
 
@@ -3188,8 +3258,150 @@ function evaluateStudentSingleSubjectSummary(
     }
   }
 
+  const isCompOnlySubject = isTechCompetencyOnlySubject(targetCol, ovr, undefined, stage);
+  if (isCompOnlySubject) {
+    const inSem1 = isSubjectActiveInSemester(targetCol, 'first', ovr);
+    const inSem2 = isSubjectActiveInSemester(targetCol, 'second', ovr);
+    if (targetSem === 'first') {
+      if (!inSem1 || (!isRecorded(written1, targetCol.key) && !isRecorded(assess1, targetCol.key))) {
+        return {
+          status: 'incomplete',
+          finalResult: '-',
+          evaluation: '-',
+          percentage: '-',
+          addedTotal: null,
+          nonAddedTotal: 0,
+          failedCount: inSem1 ? '-' : '0',
+          failedSubjects: '-',
+        };
+      }
+      const raw1 = String((written1 as any)?.[targetCol.key] ?? (assess1 as any)?.[targetCol.key] ?? '').trim();
+      const isAbsent = raw1 === 'غ' || raw1.toLowerCase() === 'a';
+      const isFail = raw1 !== 'جدير';
+      return {
+        status: isFail ? 'fail' : 'pass',
+        finalResult: isFail ? (isFemale ? 'راسبة' : 'راسب') : isFemale ? 'ناجحة' : 'ناجح',
+        evaluation: isAbsent ? 'غ' : raw1 === 'جدير' ? 'جدير' : 'غير جدير',
+        percentage: '-',
+        addedTotal: null,
+        nonAddedTotal: 0,
+        failedCount: isFail ? '1' : '0',
+        failedSubjects: isFail ? label : '-',
+      };
+    } else {
+      const req1 = !inSem1 || isRecorded(written1, targetCol.key) || isRecorded(assess1, targetCol.key);
+      const req2 = !inSem2 || isRecorded(written2, targetCol.key) || isRecorded(assess2, targetCol.key);
+      if (!req1 || !req2) {
+        return {
+          status: 'incomplete',
+          finalResult: '-',
+          evaluation: '-',
+          percentage: '-',
+          addedTotal: null,
+          nonAddedTotal: 0,
+          failedCount: '-',
+          failedSubjects: '-',
+        };
+      }
+      const raw1 = inSem1 ? String((written1 as any)?.[targetCol.key] ?? (assess1 as any)?.[targetCol.key] ?? '').trim() : '';
+      const raw2 = inSem2 ? String((written2 as any)?.[targetCol.key] ?? (assess2 as any)?.[targetCol.key] ?? '').trim() : '';
+      const fail1 = inSem1 && raw1 !== 'جدير';
+      const fail2 = inSem2 && raw2 !== 'جدير';
+      const isFail = fail1 || fail2;
+      const isAbsent =
+        (inSem2 && (raw2 === 'غ' || raw2.toLowerCase() === 'a')) ||
+        (!inSem2 && inSem1 && (raw1 === 'غ' || raw1.toLowerCase() === 'a'));
+      const evalStr = isAbsent ? 'غ' : isFail ? 'غير جدير' : 'جدير';
+      if (!isFail) {
+        return {
+          status: 'pass',
+          finalResult: isFemale ? 'ناجحة' : 'ناجح',
+          evaluation: 'جدير',
+          percentage: '-',
+          addedTotal: null,
+          nonAddedTotal: 0,
+          failedCount: '0',
+          failedSubjects: '-',
+        };
+      }
+      let totalFailed = 0;
+      customCols.forEach((c) => {
+        if (isStudentExemptFromSubject(student, c.key)) return;
+        const cOvr = defaultSubjectsOverrides?.[c.key];
+        const cIsTechNoWritten = isTechNoWrittenNonAddedSubject(c, cOvr, undefined, stage);
+        if (isTechCompetencyOnlySubject(c, cOvr, undefined, stage)) {
+          const cIn1 = isSubjectActiveInSemester(c, 'first', cOvr);
+          const cIn2 = isSubjectActiveInSemester(c, 'second', cOvr);
+          const cv1 = String((written1 as any)?.[c.key] ?? (assess1 as any)?.[c.key] ?? '').trim();
+          const cv2 = String((written2 as any)?.[c.key] ?? (assess2 as any)?.[c.key] ?? '').trim();
+          if ((cIn1 && cv1 !== 'جدير') || (cIn2 && cv2 !== 'جدير')) {
+            totalFailed++;
+          }
+          return;
+        }
+        const cHasWritten =
+          (cOvr?.hasWrittenExam !== undefined ? cOvr.hasWrittenExam : c.hasWrittenExam) !== false;
+        const cIn1 = isSubjectActiveInSemester(c, 'first', cOvr);
+        const cIn2 = isSubjectActiveInSemester(c, 'second', cOvr);
+        const rec1 = cIsTechNoWritten ? (isRecorded(written1, c.key) || isRecorded(assess1, c.key)) : isRecorded(assess1, c.key);
+        const rec2 = cIsTechNoWritten ? (isRecorded(written2, c.key) || isRecorded(assess2, c.key)) : isRecorded(assess2, c.key);
+        if (
+          (cIn1 && !rec1) ||
+          (cIn2 && !rec2) ||
+          (cHasWritten && (!isRecorded(written1, c.key) || !isRecorded(written2, c.key)))
+        ) {
+          return;
+        }
+        const cLabel = cOvr?.label || c.label;
+        const cIsReligion = c.key === 'religion' || Boolean(cLabel && cLabel.includes('دين'));
+        const cMaxAssess = cOvr?.maxAssessmentsGrade ?? c.maxAssessmentsGrade ?? cOvr?.maxGrade ?? c.maxGrade ?? (cHasWritten ? (isMax40 ? 40 : 70) : 100);
+        const cMaxWritten = cHasWritten ? (cOvr?.maxWrittenGrade ?? c.maxWrittenGrade ?? (isMax40 ? 60 : 30)) : 0;
+        const cMax = cMaxAssess + cMaxWritten;
+        const cMinTotalPass = cOvr?.minTotalPassPercentage ?? c.minTotalPassPercentage ?? (cIsReligion ? 70 : 50);
+        const ca1 = cIsTechNoWritten ? parseVal((written1 as any)?.[c.key] ?? (assess1 as any)?.[c.key]) : (assess1 ? parseVal((assess1 as any)[c.key]) : 0);
+        const ca2 = cIsTechNoWritten ? parseVal((written2 as any)?.[c.key] ?? (assess2 as any)?.[c.key]) : (assess2 ? parseVal((assess2 as any)[c.key]) : 0);
+        const cw1 = written1 && cHasWritten ? parseVal((written1 as any)[c.key]) : 0;
+        const cw2 = written2 && cHasWritten ? parseVal((written2 as any)[c.key]) : 0;
+        const cFinal = (ca1 + cw1 + ca2 + cw2) / 2;
+        if (cHasWritten) {
+          const cPct = cMax > 0 ? (cFinal / cMax) * 100 : 0;
+          const cRawMinW = cOvr?.minPassPercentage !== undefined ? cOvr.minPassPercentage : c.minPassPercentage;
+          const cMinW = (cRawMinW === undefined || cRawMinW === 70 || cRawMinW === 10 || cRawMinW === 7.2) ? (stage === 'secondary' ? 25 : 30) : cRawMinW;
+          const cw2Pct = cMaxWritten > 0 ? (cw2 / cMaxWritten) * 100 : 0;
+          if (cPct < cMinTotalPass || cw2Pct < cMinW) totalFailed++;
+        } else {
+          const cAssessPct = cMaxAssess > 0 ? (cFinal / cMaxAssess) * 100 : 0;
+          if (cAssessPct < cMinTotalPass) totalFailed++;
+        }
+      });
+      if (stage !== 'primary' && totalFailed >= 3) {
+        return {
+          status: 'fail',
+          finalResult: isFemale ? 'راسبة' : 'راسب',
+          evaluation: evalStr,
+          percentage: '-',
+          addedTotal: null,
+          nonAddedTotal: 0,
+          failedCount: String(totalFailed),
+          failedSubjects: label,
+        };
+      }
+      return {
+        status: 'second_round',
+        finalResult: 'دور ثان',
+        evaluation: evalStr,
+        percentage: '-',
+        addedTotal: null,
+        nonAddedTotal: 0,
+        failedCount: String(Math.max(1, totalFailed)),
+        failedSubjects: label,
+      };
+    }
+  }
+
   const hasWritten =
     (ovr?.hasWrittenExam !== undefined ? ovr.hasWrittenExam : targetCol.hasWrittenExam) !== false;
+  const isTechNoWrittenNonAdded = isTechNoWrittenNonAddedSubject(targetCol, ovr, undefined, stage);
   const maxAssess =
     ovr?.maxAssessmentsGrade !== undefined
       ? ovr.maxAssessmentsGrade
@@ -3199,9 +3411,9 @@ function evaluateStudentSingleSubjectSummary(
       ? ovr.maxGrade
       : targetCol.maxGrade !== undefined
       ? targetCol.maxGrade
-      : isMax40
-      ? 40
-      : 70;
+      : hasWritten
+      ? (isMax40 ? 40 : 70)
+      : 100;
   const maxWritten = hasWritten
     ? ovr?.maxWrittenGrade !== undefined
       ? ovr.maxWrittenGrade
@@ -3233,8 +3445,11 @@ function evaluateStudentSingleSubjectSummary(
       : rawMinWrittenPass;
 
   if (targetSem === 'first') {
+    const recFirst = isTechNoWrittenNonAdded
+      ? (isRecorded(written1, targetCol.key) || isRecorded(assess1, targetCol.key))
+      : isRecorded(assess1, targetCol.key);
     if (
-      !isRecorded(assess1, targetCol.key) ||
+      !recFirst ||
       (hasWritten && !isRecorded(written1, targetCol.key))
     ) {
       return {
@@ -3249,7 +3464,9 @@ function evaluateStudentSingleSubjectSummary(
       };
     }
 
-    const a1 = assess1 ? parseVal((assess1 as any)[targetCol.key]) : 0;
+    const a1 = isTechNoWrittenNonAdded
+      ? parseVal((written1 as any)?.[targetCol.key] ?? (assess1 as any)?.[targetCol.key])
+      : (assess1 ? parseVal((assess1 as any)[targetCol.key]) : 0);
     const w1 = written1 && hasWritten ? parseVal((written1 as any)[targetCol.key]) : 0;
     const sem1Total = a1 + w1;
     const pct = subjectMax > 0 ? (sem1Total / subjectMax) * 100 : 0;
@@ -3283,9 +3500,15 @@ function evaluateStudentSingleSubjectSummary(
       failedSubjects: isFail ? label : '-',
     };
   } else {
+    const recFirst = isTechNoWrittenNonAdded
+      ? (isRecorded(written1, targetCol.key) || isRecorded(assess1, targetCol.key))
+      : isRecorded(assess1, targetCol.key);
+    const recSecond = isTechNoWrittenNonAdded
+      ? (isRecorded(written2, targetCol.key) || isRecorded(assess2, targetCol.key))
+      : isRecorded(assess2, targetCol.key);
     if (
-      !isRecorded(assess1, targetCol.key) ||
-      !isRecorded(assess2, targetCol.key) ||
+      !recFirst ||
+      !recSecond ||
       (hasWritten &&
         (!isRecorded(written1, targetCol.key) || !isRecorded(written2, targetCol.key)))
     ) {
@@ -3316,8 +3539,12 @@ function evaluateStudentSingleSubjectSummary(
       : {};
     const boost = mercyBoosts[targetCol.key];
 
-    const a1 = assess1 ? parseVal((assess1 as any)[targetCol.key]) : 0;
-    const a2 = assess2 ? parseVal((assess2 as any)[targetCol.key]) : 0;
+    const a1 = isTechNoWrittenNonAdded
+      ? parseVal((written1 as any)?.[targetCol.key] ?? (assess1 as any)?.[targetCol.key])
+      : (assess1 ? parseVal((assess1 as any)[targetCol.key]) : 0);
+    const a2 = isTechNoWrittenNonAdded
+      ? parseVal((written2 as any)?.[targetCol.key] ?? (assess2 as any)?.[targetCol.key])
+      : (assess2 ? parseVal((assess2 as any)[targetCol.key]) : 0);
     const w1 = written1 && hasWritten ? parseVal((written1 as any)[targetCol.key]) : 0;
     const w2 = written2 && hasWritten ? parseVal((written2 as any)[targetCol.key]) : 0;
 
@@ -3360,13 +3587,28 @@ function evaluateStudentSingleSubjectSummary(
       if (isStudentExemptFromSubject(student, c.key)) return;
       if (mercyBoosts[c.key]) return;
       const cOvr = defaultSubjectsOverrides?.[c.key];
+      const cIsTechNoWritten = isTechNoWrittenNonAddedSubject(c, cOvr, undefined, stage);
+      if (isTechCompetencyOnlySubject(c, cOvr, undefined, stage)) {
+        const cIn1 = isSubjectActiveInSemester(c, 'first', cOvr);
+        const cIn2 = isSubjectActiveInSemester(c, 'second', cOvr);
+        const cv1 = String((written1 as any)?.[c.key] ?? (assess1 as any)?.[c.key] ?? '').trim();
+        const cv2 = String((written2 as any)?.[c.key] ?? (assess2 as any)?.[c.key] ?? '').trim();
+        if ((cIn1 && cv1 !== 'جدير') || (cIn2 && cv2 !== 'جدير')) {
+          totalFailedRecordedSubjects++;
+        }
+        return;
+      }
       const cLabel = cOvr?.label || c.label;
       const cIsReligion = c.key === 'religion' || Boolean(cLabel && cLabel.includes('دين'));
       const cHasWritten =
         (cOvr?.hasWrittenExam !== undefined ? cOvr.hasWrittenExam : c.hasWrittenExam) !== false;
+      const cIn1 = isSubjectActiveInSemester(c, 'first', cOvr);
+      const cIn2 = isSubjectActiveInSemester(c, 'second', cOvr);
+      const rec1 = cIsTechNoWritten ? (isRecorded(written1, c.key) || isRecorded(assess1, c.key)) : isRecorded(assess1, c.key);
+      const rec2 = cIsTechNoWritten ? (isRecorded(written2, c.key) || isRecorded(assess2, c.key)) : isRecorded(assess2, c.key);
       if (
-        !isRecorded(assess1, c.key) ||
-        !isRecorded(assess2, c.key) ||
+        (cIn1 && !rec1) ||
+        (cIn2 && !rec2) ||
         (cHasWritten && (!isRecorded(written1, c.key) || !isRecorded(written2, c.key)))
       ) {
         return;
@@ -3380,9 +3622,9 @@ function evaluateStudentSingleSubjectSummary(
           ? cOvr.maxGrade
           : c.maxGrade !== undefined
           ? c.maxGrade
-          : isMax40
-          ? 40
-          : 70;
+          : cHasWritten
+          ? (isMax40 ? 40 : 70)
+          : 100;
       const cMaxWritten = cHasWritten
         ? cOvr?.maxWrittenGrade !== undefined
           ? cOvr.maxWrittenGrade
@@ -3401,8 +3643,8 @@ function evaluateStudentSingleSubjectSummary(
           : cIsReligion
           ? 70
           : 50;
-      const ca1 = assess1 ? parseVal((assess1 as any)[c.key]) : 0;
-      const ca2 = assess2 ? parseVal((assess2 as any)[c.key]) : 0;
+      const ca1 = cIsTechNoWritten ? parseVal((written1 as any)?.[c.key] ?? (assess1 as any)?.[c.key]) : (assess1 ? parseVal((assess1 as any)[c.key]) : 0);
+      const ca2 = cIsTechNoWritten ? parseVal((written2 as any)?.[c.key] ?? (assess2 as any)?.[c.key]) : (assess2 ? parseVal((assess2 as any)[c.key]) : 0);
       const cw1 = written1 && cHasWritten ? parseVal((written1 as any)[c.key]) : 0;
       const cw2 = written2 && cHasWritten ? parseVal((written2 as any)[c.key]) : 0;
       const cFinal = (ca1 + cw1 + ca2 + cw2) / 2;
@@ -3775,6 +4017,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
       semester: propSemester,
       selectedGrade,
       stage: stage || 'primary',
+      educationType: propEducationType,
       schoolName: resolvedSchoolName,
       administration: resolvedAdmin,
       schoolLogo: options.schoolLogo,
@@ -4446,6 +4689,10 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
     hasWritten: boolean;
     isAdded: boolean;
     isPassFailSubject: boolean;
+    isCompetencyOnly: boolean;
+    isTechNoWritten: boolean;
+    inFirstSemester: boolean;
+    inSecondSemester: boolean;
   }[] = [];
   const controlSheetNonAddedSubjects: {
     key: string;
@@ -4460,6 +4707,10 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
     hasWritten: boolean;
     isAdded: boolean;
     isPassFailSubject: boolean;
+    isCompetencyOnly: boolean;
+    isTechNoWritten: boolean;
+    inFirstSemester: boolean;
+    inSecondSemester: boolean;
   }[] = [];
   let controlSheetAddedTotalMax = 0;
 
@@ -4639,6 +4890,14 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                   c.key === 'art' ||
                   c.key === 'fields' ||
                   c.key === 'music')))));
+      const isCompetencyOnly = isTechCompetencyOnlySubject(c, ovr, propEducationType, stage);
+      const isTechNoWritten = isTechNoWrittenNonAddedSubject(c, ovr, propEducationType, stage);
+      const inFirstSemester = isSubjectActiveInSemester(c, 'first', ovr);
+      const inSecondSemester = isSubjectActiveInSemester(c, 'second', ovr);
+      if (isTechNoWritten && semester === 'first' && !inFirstSemester) {
+        return;
+      }
+
       const item = {
         key: c.key,
         label,
@@ -4652,6 +4911,10 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
         hasWritten,
         isAdded,
         isPassFailSubject,
+        isCompetencyOnly,
+        isTechNoWritten,
+        inFirstSemester,
+        inSecondSemester,
       };
       if (isAdded) {
         controlSheetAddedSubjects.push(item);
@@ -5222,6 +5485,46 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
 
   controlSheetNonAddedSubjects.forEach((sub) => {
     const effectiveHasWritten = isMiddleHomeschool ? false : sub.hasWritten;
+    if (isNonKgControlSheet && sub.isCompetencyOnly) {
+      if (semester === 'second') {
+        if (sub.inFirstSemester && sub.inSecondSemester && !isActualAndPctControlSheet) {
+          columns.push({
+            key: `subj_${sub.key}`,
+            header: sub.label,
+            subHeader: 'ف 1 | ف 2 | التقدير',
+            splitSemGroups: ['ف 1', 'ف 2', 'التقدير'],
+            splitSubHeaders: ['ف 1', 'ف 2', 'التقدير'],
+            splitMaxGrades: ['جدير/غير', 'جدير/غير', 'جدير/غير'],
+            splitKeys: [
+              `subj_sem1_assess_${sub.key}`,
+              `subj_sem2_assess_${sub.key}`,
+              `subj_eval_${sub.key}`,
+            ],
+            weight: 1.35,
+            dir: 'rtl',
+          });
+        } else {
+          columns.push({
+            key: `subj_eval_${sub.key}`,
+            header: sub.label,
+            subHeader: '',
+            maxGradeText: 'جدير - غير جدير',
+            weight: 0.72,
+            dir: 'rtl',
+          });
+        }
+      } else {
+        columns.push({
+          key: `subj_${sub.key}`,
+          header: sub.label,
+          subHeader: '',
+          maxGradeText: 'جدير - غير جدير',
+          weight: 0.72,
+          dir: 'rtl',
+        });
+      }
+      return;
+    }
     if (isNonKgControlSheet) {
       if (isActualAndPctControlSheet) {
         columns.push({
@@ -6026,9 +6329,60 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
           return;
         }
 
+        if (sub.isCompetencyOnly) {
+          const t1 = w1.isRecorded ? w1 : a1;
+          const t2 = w2.isRecorded ? w2 : a2;
+          const rawSrc1 = w1.isRecorded ? written1 : assess1;
+          const rawSrc2 = w2.isRecorded ? written2 : assess2;
+          if (semester === 'first') {
+            const raw1 = t1.isAbsent ? 'غ' : t1.isRecorded ? String((rawSrc1 as any)[sub.key]).trim() : '-';
+            cellValues[`subj_${sub.key}`] = raw1;
+            cellValues[`subj_assess_${sub.key}`] = raw1;
+            cellValues[`subj_written_${sub.key}`] = '-';
+            if (t1.isRecorded && raw1 !== 'جدير') {
+              failedControlSheetSubjKeys.add(`subj_${sub.key}`);
+            }
+          } else {
+            const raw1 = sub.inFirstSemester ? (t1.isAbsent ? 'غ' : t1.isRecorded ? String((rawSrc1 as any)[sub.key]).trim() : '-') : '-';
+            const raw2 = sub.inSecondSemester ? (t2.isAbsent ? 'غ' : t2.isRecorded ? String((rawSrc2 as any)[sub.key]).trim() : '-') : '-';
+            cellValues[`subj_sem1_assess_${sub.key}`] = raw1;
+            cellValues[`subj_sem2_assess_${sub.key}`] = raw2;
+            cellValues[`subj_sem1_${sub.key}`] = raw1;
+            cellValues[`subj_sem2_${sub.key}`] = raw2;
+            if (sub.inFirstSemester && t1.isRecorded && raw1 !== 'جدير') {
+              failedControlSheetSubjKeys.add(`subj_sem1_assess_${sub.key}`);
+            }
+            if (sub.inSecondSemester && t2.isRecorded && raw2 !== 'جدير') {
+              failedControlSheetSubjKeys.add(`subj_sem2_assess_${sub.key}`);
+            }
+            const req1 = !sub.inFirstSemester || t1.isRecorded;
+            const req2 = !sub.inSecondSemester || t2.isRecorded;
+            if (req1 && req2) {
+              const hasAbs = (sub.inFirstSemester && t1.isAbsent) || (sub.inSecondSemester && t2.isAbsent);
+              const fail1 = sub.inFirstSemester && raw1 !== 'جدير';
+              const fail2 = sub.inSecondSemester && raw2 !== 'جدير';
+              const evalText = hasAbs ? 'غ' : (fail1 || fail2) ? 'غير جدير' : 'جدير';
+              cellValues[`subj_eval_${sub.key}`] = evalText;
+              cellValues[`subj_actual_${sub.key}`] = evalText;
+              cellValues[`subj_pct_${sub.key}`] = '-';
+              if (fail1 || fail2) {
+                failedControlSheetSubjKeys.add(`subj_eval_${sub.key}`);
+              }
+            } else {
+              cellValues[`subj_eval_${sub.key}`] = '-';
+              cellValues[`subj_actual_${sub.key}`] = '-';
+              cellValues[`subj_pct_${sub.key}`] = '-';
+            }
+          }
+          return;
+        }
+
+        const techG1 = sub.isTechNoWritten ? (w1.isRecorded ? w1 : a1) : a1;
+        const techG2 = sub.isTechNoWritten ? (w2.isRecorded ? w2 : a2) : a2;
+
         if (semester === 'first') {
-          cellValues[`subj_assess_${sub.key}`] = a1.text;
-          cellValues[`subj_written_${sub.key}`] = w1.text;
+          cellValues[`subj_assess_${sub.key}`] = sub.isTechNoWritten ? techG1.text : a1.text;
+          cellValues[`subj_written_${sub.key}`] = sub.isTechNoWritten ? '-' : w1.text;
           if (effectiveHasWritten) {
             if (w1.isAbsent) {
               cellValues[`subj_${sub.key}`] = 'غ';
@@ -6049,7 +6403,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
               cellValues[`subj_${sub.key}`] = '-';
             }
           } else {
-            const g1 = isMiddleHomeschool ? w1 : a1;
+            const g1 = isMiddleHomeschool ? w1 : techG1;
             cellValues[`subj_${sub.key}`] = g1.text;
             if (g1.isAbsent) {
               failedControlSheetSubjKeys.add(`subj_${sub.key}`);
@@ -6061,12 +6415,12 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
             }
           }
         } else {
-          cellValues[`subj_sem1_assess_${sub.key}`] = a1.text;
-          cellValues[`subj_sem1_written_${sub.key}`] = w1.text;
-          cellValues[`subj_sem2_assess_${sub.key}`] = a2.text;
-          cellValues[`subj_sem2_written_${sub.key}`] = w2.text;
-          cellValues[`subj_sem1_${sub.key}`] = isMiddleHomeschool ? w1.text : a1.text;
-          cellValues[`subj_sem2_${sub.key}`] = isMiddleHomeschool ? w2.text : a2.text;
+          cellValues[`subj_sem1_assess_${sub.key}`] = sub.isTechNoWritten ? techG1.text : a1.text;
+          cellValues[`subj_sem1_written_${sub.key}`] = sub.isTechNoWritten ? '-' : w1.text;
+          cellValues[`subj_sem2_assess_${sub.key}`] = sub.isTechNoWritten ? techG2.text : a2.text;
+          cellValues[`subj_sem2_written_${sub.key}`] = sub.isTechNoWritten ? '-' : w2.text;
+          cellValues[`subj_sem1_${sub.key}`] = isMiddleHomeschool ? w1.text : techG1.text;
+          cellValues[`subj_sem2_${sub.key}`] = isMiddleHomeschool ? w2.text : techG2.text;
 
           if (effectiveHasWritten) {
             if (w1.isAbsent) {
@@ -6114,17 +6468,17 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
             ? w1.isRecorded
             : effectiveHasWritten
             ? a1.isRecorded && w1.isRecorded
-            : a1.isRecorded;
+            : techG1.isRecorded;
           const g2Rec = isMiddleHomeschool
             ? w2.isRecorded
             : isSec2ModernControl && sub.isAdded
             ? w2.isRecorded
             : effectiveHasWritten
             ? a2.isRecorded && w2.isRecorded
-            : a2.isRecorded;
+            : techG2.isRecorded;
 
-          const sem1Abs = isMiddleHomeschool ? w1.isAbsent : effectiveHasWritten ? w1.isAbsent : a1.isAbsent;
-          const sem2Abs = isMiddleHomeschool ? w2.isAbsent : effectiveHasWritten ? w2.isAbsent : a2.isAbsent;
+          const sem1Abs = isMiddleHomeschool ? w1.isAbsent : effectiveHasWritten ? w1.isAbsent : techG1.isAbsent;
+          const sem2Abs = isMiddleHomeschool ? w2.isAbsent : effectiveHasWritten ? w2.isAbsent : techG2.isAbsent;
           const boost = mercyBoosts[sub.key];
 
           if (sem2Abs) {
@@ -6139,12 +6493,12 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
               ? w1.num
               : isSec2ModernControl && sub.isAdded
               ? w1.num
-              : a1.num + (effectiveHasWritten ? w1.num : 0);
+              : techG1.num + (effectiveHasWritten ? w1.num : 0);
             const sem2Sum = isMiddleHomeschool
               ? w2.num
               : isSec2ModernControl && sub.isAdded
               ? w2.num
-              : a2.num + (effectiveHasWritten ? w2.num : 0);
+              : techG2.num + (effectiveHasWritten ? w2.num : 0);
             const rawSum = (sem1Sum + sem2Sum) / 2;
             const actualMax = sub.actualMaxVal ?? sub.maxVal;
             const actualScore = boost
@@ -6627,9 +6981,32 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
         actualPct: number;
         hasWritten: boolean;
         isAdded: boolean;
+        isCompetencyOnly?: boolean;
+        isTechNoWritten?: boolean;
       },
       category: 'added_subject' | 'non_added_subject'
     ) => {
+      if (sub.isCompetencyOnly) {
+        colDefs.push({
+          header0: sub.label,
+          header1: '',
+          header2: 'جدير - غير جدير',
+          isTextCol: true,
+          isNumericCol: false,
+          minWidth: 16,
+          category,
+          getValue: (student, cv) => {
+            if (isStudentExemptFromSubject(student, sub.key)) {
+              return 'معفى';
+            }
+            return semester === 'second'
+              ? (cv[`subj_eval_${sub.key}`] ?? '')
+              : (cv[`subj_${sub.key}`] ?? '');
+          },
+        });
+        return;
+      }
+
       const isPESubj =
         stage !== 'kindergarten' &&
         (sub.key === 'pe' ||
@@ -6768,13 +7145,21 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
 
             let effectiveItem: DetailedAssessmentItem = item || {};
             if (!hasEnteredDetailed) {
-              const generalVal =
+              const generalAssessVal =
                 student.assessments?.[semKey]?.[sub.key] ??
                 (semKey === 'first'
                   ? student.assessments?.['الفصل الدراسي الأول']?.[sub.key] ||
                     (student.assessments as any)?.['الفصل الدراسي الاول']?.[sub.key]
                   : student.assessments?.['الفصل الدراسي الثاني']?.[sub.key] ||
                     (student.assessments as any)?.['الفصل الدراسي الثانى']?.[sub.key]);
+              const generalWrittenVal =
+                student.writtenExams?.[semKey]?.[sub.key] ??
+                (semKey === 'first'
+                  ? student.writtenExams?.['الفصل الدراسي الأول']?.[sub.key] ||
+                    (student.writtenExams as any)?.['الفصل الدراسي الاول']?.[sub.key]
+                  : student.writtenExams?.['الفصل الدراسي الثاني']?.[sub.key] ||
+                    (student.writtenExams as any)?.['الفصل الدراسي الثانى']?.[sub.key]);
+              const generalVal = sub.isTechNoWritten ? (generalWrittenVal ?? generalAssessVal) : generalAssessVal;
 
               if (generalVal !== undefined && generalVal !== null && String(generalVal).trim() !== '') {
                 const maxAssess = isSec2Modern

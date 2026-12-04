@@ -190,6 +190,59 @@ export const isStudentExemptFromSubject = (
   return student.selectedBranches?.[subjectKey]?.trim() === 'معفى';
 };
 
+export const isSubjectActiveInSemester = (
+  col: any,
+  semKey: 'first' | 'second',
+  override?: any
+): boolean => {
+  if (!col) return true;
+  const inFirst =
+    override?.inFirstSemester !== undefined ? override.inFirstSemester : col.inFirstSemester;
+  const inSecond =
+    override?.inSecondSemester !== undefined ? override.inSecondSemester : col.inSecondSemester;
+  if (inFirst === undefined && inSecond === undefined) return true;
+  return semKey === 'first' ? Boolean(inFirst) : Boolean(inSecond);
+};
+
+export const isTechNoWrittenNonAddedSubject = (
+  col: any,
+  override?: any,
+  educationType?: string,
+  stage?: string
+): boolean => {
+  if (!col || !isTechnicalEducationSchool(educationType, stage)) return false;
+  const isAdded =
+    override?.isAddedToTotal !== undefined ? override.isAddedToTotal : col.isAddedToTotal !== false;
+  if (isAdded) return false;
+  const hasWritten =
+    (override?.hasWrittenExam !== undefined ? override.hasWrittenExam : col.hasWrittenExam) !== false;
+  return !hasWritten;
+};
+
+export const isTechCompetencyOnlySubject = (
+  col: any,
+  override?: any,
+  educationType?: string,
+  stage?: string
+): boolean => {
+  if (!col || !isTechnicalEducationSchool(educationType, stage)) return false;
+  const isAdded =
+    override?.isAddedToTotal !== undefined ? override.isAddedToTotal : col.isAddedToTotal !== false;
+  if (isAdded) return false;
+  const hasWritten =
+    (override?.hasWrittenExam !== undefined ? override.hasWrittenExam : col.hasWrittenExam) !== false;
+  if (hasWritten) return false;
+  const inFirst =
+    override?.inFirstSemester !== undefined ? override.inFirstSemester : col.inFirstSemester;
+  const inSecond =
+    override?.inSecondSemester !== undefined ? override.inSecondSemester : col.inSecondSemester;
+  const maxAssess =
+    override?.maxAssessmentsGrade !== undefined ? override.maxAssessmentsGrade : col.maxAssessmentsGrade;
+  const outcomes =
+    override?.learningOutcomesType !== undefined ? override.learningOutcomesType : col.learningOutcomesType;
+  return inFirst !== undefined || inSecond !== undefined || (maxAssess === undefined && outcomes === 'pass_fail');
+};
+
 export const getPrimaryStudentMercyBoosts = (
   student: StudentData | undefined,
   stage: string,
@@ -247,16 +300,42 @@ export const getPrimaryStudentMercyBoosts = (
   };
 
   const activeCols = customCols.filter((c) => !isStudentExemptFromSubject(student, c.key));
+  const assess1Cols = activeCols.filter((c) => {
+    const ovr = defaultSubjectsOverrides?.[c.key];
+    if (isTechNoWrittenNonAddedSubject(c, ovr, undefined, stage)) return false;
+    return isSubjectActiveInSemester(c, 'first', ovr);
+  });
+  const assess2Cols = activeCols.filter((c) => {
+    const ovr = defaultSubjectsOverrides?.[c.key];
+    if (isTechNoWrittenNonAddedSubject(c, ovr, undefined, stage)) return false;
+    return isSubjectActiveInSemester(c, 'second', ovr);
+  });
   const writtenCols = activeCols.filter((c) => {
     const ovr = defaultSubjectsOverrides?.[c.key];
     return (ovr?.hasWrittenExam !== undefined ? ovr.hasWrittenExam : c.hasWrittenExam) !== false;
   });
+  const techNoWrittenSem1Cols = activeCols.filter((c) => {
+    const ovr = defaultSubjectsOverrides?.[c.key];
+    return isTechNoWrittenNonAddedSubject(c, ovr, undefined, stage) && isSubjectActiveInSemester(c, 'first', ovr);
+  });
+  const techNoWrittenSem2Cols = activeCols.filter((c) => {
+    const ovr = defaultSubjectsOverrides?.[c.key];
+    return isTechNoWrittenNonAddedSubject(c, ovr, undefined, stage) && isSubjectActiveInSemester(c, 'second', ovr);
+  });
   const hasAnyWrittenCols = writtenCols.length > 0;
 
-  const isAssess1Complete = isMiddleHomeschool || (activeCols.length > 0 && activeCols.every((c) => isRecorded(assess1, c.key)));
-  const isAssess2Complete = isMiddleHomeschool || (activeCols.length > 0 && activeCols.every((c) => isRecorded(assess2, c.key)));
-  const isWritten1Complete = !hasAnyWrittenCols || writtenCols.every((c) => isRecorded(written1, c.key));
-  const isWritten2Complete = !hasAnyWrittenCols || writtenCols.every((c) => isRecorded(written2, c.key));
+  const isAssess1Complete =
+    isMiddleHomeschool ||
+    (activeCols.length > 0 && assess1Cols.every((c) => isRecorded(assess1, c.key)));
+  const isAssess2Complete =
+    isMiddleHomeschool ||
+    (activeCols.length > 0 && assess2Cols.every((c) => isRecorded(assess2, c.key)));
+  const isWritten1Complete =
+    (!hasAnyWrittenCols || writtenCols.every((c) => isRecorded(written1, c.key))) &&
+    techNoWrittenSem1Cols.every((c) => isRecorded(written1, c.key) || isRecorded(assess1, c.key));
+  const isWritten2Complete =
+    (!hasAnyWrittenCols || writtenCols.every((c) => isRecorded(written2, c.key))) &&
+    techNoWrittenSem2Cols.every((c) => isRecorded(written2, c.key) || isRecorded(assess2, c.key));
 
   if (!isAssess1Complete || !isAssess2Complete || !isWritten1Complete || !isWritten2Complete) {
     return result;
@@ -286,6 +365,20 @@ export const getPrimaryStudentMercyBoosts = (
     const ovr = defaultSubjectsOverrides?.[c.key];
     const isReligion = c.key === 'religion' || Boolean(c.label && c.label.includes('دين'));
     const hasWritten = (ovr?.hasWrittenExam !== undefined ? ovr.hasWrittenExam : c.hasWrittenExam) !== false;
+    const isTechNoWrittenNonAdded = isTechNoWrittenNonAddedSubject(c, ovr, undefined, stage);
+
+    if (isTechCompetencyOnlySubject(c, ovr, undefined, stage)) {
+      const inFirst = isSubjectActiveInSemester(c, 'first', ovr);
+      const inSecond = isSubjectActiveInSemester(c, 'second', ovr);
+      const v1 = String((written1 as any)?.[c.key] ?? (assess1 as any)?.[c.key] ?? '').trim();
+      const v2 = String((written2 as any)?.[c.key] ?? (assess2 as any)?.[c.key] ?? '').trim();
+      const failedSem1 = inFirst && v1 !== 'جدير';
+      const failedSem2 = inSecond && v2 !== 'جدير';
+      if (failedSem1 || failedSem2) {
+        totalFailedSubjects++;
+      }
+      return;
+    }
 
     // فى المرحلة الإعدادية منازل: حذف المواد التى ليس لها امتحان تحريرى من معادلات مواد الرسوب
     if (isMiddleHomeschool && !hasWritten) {
@@ -309,8 +402,12 @@ export const getPrimaryStudentMercyBoosts = (
           : 0.5);
     const actualMaxGrade = customActualMax !== undefined ? customActualMax : roundToOneDecimal(twoSemMax * actualPct);
 
-    const a1 = assess1 ? parseVal((assess1 as any)[c.key]) : 0;
-    const a2 = assess2 ? parseVal((assess2 as any)[c.key]) : 0;
+    const a1 = isTechNoWrittenNonAdded
+      ? parseVal((written1 as any)?.[c.key] ?? (assess1 as any)?.[c.key])
+      : (assess1 ? parseVal((assess1 as any)[c.key]) : 0);
+    const a2 = isTechNoWrittenNonAdded
+      ? parseVal((written2 as any)?.[c.key] ?? (assess2 as any)?.[c.key])
+      : (assess2 ? parseVal((assess2 as any)[c.key]) : 0);
     const w1 = written1 && hasWritten ? parseVal((written1 as any)[c.key]) : 0;
     const w2 = written2 && hasWritten ? parseVal((written2 as any)[c.key]) : 0;
 

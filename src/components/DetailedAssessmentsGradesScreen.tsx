@@ -32,7 +32,7 @@ import {
 } from 'lucide-react';
 import { NumberLang, formatNumberDigits } from '../utils/numberLangHelper';
 import { getDeletedSubjectKeys, filterDeletedSubjects } from '../utils/deletedSubjects';
-import { isStudentExemptFromSubject } from '../utils/gradingSettings';
+import { isStudentExemptFromSubject, isTechNoWrittenNonAddedSubject } from '../utils/gradingSettings';
 import { ActionMenuButton } from './ActionMenuButton';
 import { BrandHeader } from './BrandHeader';
 import { ScrollFadeMenuCard } from './ScrollFadeContainer';
@@ -559,6 +559,16 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
     const deletedKeys = getDeletedSubjectKeys(stage, selectedGrade);
     let hasSavedColsArray = false;
 
+    let defaultOverrides: Record<string, any> = {};
+    try {
+      const savedOverridesStr =
+        localStorage.getItem(`${stage}_${selectedGrade}_assessments_default_overrides`) ||
+        localStorage.getItem(`${stage}_${selectedGrade}_default_subjects_overrides`);
+      if (savedOverridesStr) {
+        defaultOverrides = JSON.parse(savedOverridesStr) || {};
+      }
+    } catch {}
+
     // Check if custom cols are saved in localStorage
     const savedColsStr = localStorage.getItem(`${stage}_${selectedGrade}_assessments_custom_cols`);
     if (savedColsStr) {
@@ -568,16 +578,18 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
           hasSavedColsArray = true;
         }
         if (Array.isArray(parsed) && parsed.length > 0) {
-          resultList = parsed.map((c: any) => {
-            const noWritten = c.hasWrittenExam === false || isSubjectWithoutWrittenExam({ key: c.key, label: c.label || c.name || c.key });
-            return {
-              key: c.key,
-              label: c.label || c.name || c.key,
-              maxGrade: noWritten ? (c.maxAssessmentsGrade || 100) : (c.maxAssessmentsGrade || c.maxGrade || (isMiddleOrSecondary ? 70 : isTechnical ? 100 : 40)),
-              hasWrittenExam: !noWritten,
-              learningOutcomesType: c.learningOutcomesType || (c.key === 'religion' || c.key === 'pe' || c.key === 'art' || c.key === 'fields' || c.key === 'music' || c.key === 'tokkatsu' ? 'pass_fail' : 'grades')
-            };
-          });
+          resultList = parsed
+            .filter((c: any) => !isTechnical || !isTechNoWrittenNonAddedSubject(c, defaultOverrides?.[c.key], educationType, stage))
+            .map((c: any) => {
+              const noWritten = c.hasWrittenExam === false || isSubjectWithoutWrittenExam({ key: c.key, label: c.label || c.name || c.key });
+              return {
+                key: c.key,
+                label: c.label || c.name || c.key,
+                maxGrade: noWritten ? (c.maxAssessmentsGrade || 100) : (c.maxAssessmentsGrade || c.maxGrade || (isMiddleOrSecondary ? 70 : isTechnical ? 100 : 40)),
+                hasWrittenExam: !noWritten,
+                learningOutcomesType: c.learningOutcomesType || (c.key === 'religion' || c.key === 'pe' || c.key === 'art' || c.key === 'fields' || c.key === 'music' || c.key === 'tokkatsu' ? 'pass_fail' : 'grades')
+              };
+            });
         }
       } catch (e) {
         console.error('Failed to parse saved custom cols', e);
@@ -660,16 +672,18 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
       } else if (isTechnical) {
         const cfg = getSubjectsConfigForStageGrade(stage, selectedGrade);
         if (cfg.customCols && cfg.customCols.length > 0) {
-          resultList = cfg.customCols.map(c => {
-            const noWritten = c.hasWrittenExam === false || isSubjectWithoutWrittenExam(c, cfg.customCols);
-            return {
-              key: c.key,
-              label: c.label,
-              maxGrade: noWritten ? 100 : (c.maxAssessmentsGrade ?? c.maxGrade ?? 100),
-              hasWrittenExam: !noWritten,
-              learningOutcomesType: c.learningOutcomesType,
-            };
-          });
+          resultList = cfg.customCols
+            .filter(c => !isTechNoWrittenNonAddedSubject(c, defaultOverrides?.[c.key] ?? cfg.defaultSubjectsOverrides?.[c.key], educationType, stage))
+            .map(c => {
+              const noWritten = c.hasWrittenExam === false || isSubjectWithoutWrittenExam(c, cfg.customCols);
+              return {
+                key: c.key,
+                label: c.label,
+                maxGrade: noWritten ? 100 : (c.maxAssessmentsGrade ?? c.maxGrade ?? 100),
+                hasWrittenExam: !noWritten,
+                learningOutcomesType: c.learningOutcomesType,
+              };
+            });
         } else {
           resultList = [];
         }
@@ -748,7 +762,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
     }
 
     return filterDeletedSubjects(resultList, stage, selectedGrade);
-  }, [stage, selectedGrade, isMiddle, isSecondary, isTechnical, isMiddleOrSecondary]);
+  }, [stage, selectedGrade, isMiddle, isSecondary, isTechnical, isMiddleOrSecondary, educationType]);
 
   // Ensure selectedSubjectKey is valid and restore last selected subject
   useEffect(() => {

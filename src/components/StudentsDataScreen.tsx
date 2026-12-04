@@ -3,7 +3,7 @@ import React, { useState, useEffect, useMemo, Suspense, lazy } from 'react';
 import { translations, applyEntityTerms, isInternationalSchool, applyTechnicalAssessmentTerms } from '../i18n';
 import { Language, StudentData, EducationType } from '../types';
 import { formatNumberDigits, NumberLang } from '../utils/numberLangHelper';
-import { ArrowLeft, ArrowRight, Save, Plus, Trash2, Search, Menu, ChevronDown, ArrowDownUp, Check, X, ArrowUp, ArrowDown, Info, Printer, PieChart, Edit, Calendar, PenTool, AlertTriangle, Palette, Sliders, BarChart3, Award, FileDown, Undo2, Redo2, Pencil, FileSpreadsheet, Loader2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Save, Plus, Trash2, Search, Menu, ChevronDown, ArrowDownUp, Check, X, ArrowUp, ArrowDown, Info, Printer, PieChart, Edit, Calendar, PenTool, AlertTriangle, Palette, Sliders, BarChart3, Award, FileDown, Undo2, Redo2, Pencil, FileSpreadsheet, Loader2, Shuffle } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { FAST_MODAL_FLIP, FAST_BACKDROP_FADE } from '../utils/flipAnimation';
 import { ActionMenuButton } from './ActionMenuButton';
@@ -86,6 +86,101 @@ interface ExamScheduleItem {
 
 const SCHEDULE_DAYS = ['السبت', 'الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'];
 const SCHEDULE_PERIODS = ['الفترة الأولى', 'الفترة الثانية', 'الفترة الثالثة'];
+
+type SecretNumberDirection = 'asc' | 'desc' | 'random';
+type SecretNumberDescMode = 'reverse_range' | 'countdown_from_start';
+
+function buildSecretNumberSequence(
+  count: number,
+  startNum: number,
+  direction: SecretNumberDirection,
+  descMode: SecretNumberDescMode,
+  skipNum1: number | null,
+  skipNum2: number | null,
+  shuffleSeed?: number
+): { sequence: number[]; isInsufficientForCountdown: boolean; minRequiredStartForCountdown: number } {
+  if (count <= 0) {
+    return { sequence: [], isInsufficientForCountdown: false, minRequiredStartForCountdown: 1 };
+  }
+  const safeStart = Math.max(1, Math.floor(Number(startNum) || 1));
+  const s1 = skipNum1 && skipNum1 > 1 ? Math.floor(skipNum1) : null;
+  const s2 = skipNum2 && skipNum2 > 1 ? Math.floor(skipNum2) : null;
+  const isSkipped = (n: number) => Boolean((s1 && n % s1 === 0) || (s2 && n % s2 === 0));
+
+  const generateAscending = (from: number, len: number): number[] => {
+    const res: number[] = [];
+    let curr = Math.max(1, from);
+    while (res.length < len) {
+      if (!isSkipped(curr)) {
+        res.push(curr);
+      }
+      curr++;
+    }
+    return res;
+  };
+
+  if (direction === 'asc') {
+    return {
+      sequence: generateAscending(safeStart, count),
+      isInsufficientForCountdown: false,
+      minRequiredStartForCountdown: 1,
+    };
+  }
+
+  if (direction === 'random') {
+    const arr = generateAscending(safeStart, count);
+    let seed = (typeof shuffleSeed === 'number' && Number.isFinite(shuffleSeed) ? Math.floor(shuffleSeed) : 1) >>> 0;
+    const nextRand = () => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(nextRand() * (i + 1));
+      const tmp = arr[i];
+      arr[i] = arr[j];
+      arr[j] = tmp;
+    }
+    return {
+      sequence: arr,
+      isInsufficientForCountdown: false,
+      minRequiredStartForCountdown: 1,
+    };
+  }
+
+  if (descMode === 'countdown_from_start') {
+    const seq: number[] = [];
+    let curr = safeStart;
+    while (seq.length < count && curr >= 1) {
+      if (!isSkipped(curr)) {
+        seq.push(curr);
+      }
+      curr--;
+    }
+    if (seq.length < count) {
+      const ascendingFrom1 = generateAscending(1, count);
+      const minRequired = ascendingFrom1[ascendingFrom1.length - 1] ?? count;
+      return {
+        sequence: seq,
+        isInsufficientForCountdown: true,
+        minRequiredStartForCountdown: minRequired,
+      };
+    }
+    return {
+      sequence: seq,
+      isInsufficientForCountdown: false,
+      minRequiredStartForCountdown: 1,
+    };
+  }
+
+  const rangeSeq = generateAscending(safeStart, count).reverse();
+  return {
+    sequence: rangeSeq,
+    isInsufficientForCountdown: false,
+    minRequiredStartForCountdown: 1,
+  };
+}
 
 export const sortExamScheduleItems = (items: ExamScheduleItem[]): ExamScheduleItem[] => {
   const DAY_ORDER: Record<string, number> = {
@@ -860,6 +955,31 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
   });
   const [lastValidSkip1, setLastValidSkip1] = useState<number>(5);
   const [lastValidSkip2, setLastValidSkip2] = useState<number>(9);
+  const [secretNumModalTab, setSecretNumModalTab] = useState<'settings' | 'order'>('settings');
+  const [secretNumRandomSeed, setSecretNumRandomSeed] = useState<number>(() => Date.now());
+  const [secretNumDirection, setSecretNumDirection] = useState<SecretNumberDirection>(() => {
+    try {
+      const raw = localStorage.getItem('sheet_control_numbering_settings_by_grade');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const entry = parsed?.[numberingStorageKey] ?? parsed?.[committeeStorageKey];
+        if (entry?.secretNumDirection === 'desc') return 'desc';
+        if (entry?.secretNumDirection === 'random') return 'random';
+      }
+    } catch {}
+    return 'asc';
+  });
+  const [secretNumDescMode, setSecretNumDescMode] = useState<SecretNumberDescMode>(() => {
+    try {
+      const raw = localStorage.getItem('sheet_control_numbering_settings_by_grade');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const entry = parsed?.[numberingStorageKey] ?? parsed?.[committeeStorageKey];
+        if (entry?.secretNumDescMode === 'countdown_from_start') return 'countdown_from_start';
+      }
+    } catch {}
+    return 'reverse_range';
+  });
 
   useEffect(() => {
     try {
@@ -882,6 +1002,14 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
             setSecretNumSkipMultiple2(has2 ? Number(entry.secretNumSkipMultiple2) : '');
             if (has2) setLastValidSkip2(Number(entry.secretNumSkipMultiple2));
           }
+          setSecretNumDirection(
+            entry.secretNumDirection === 'desc'
+              ? 'desc'
+              : entry.secretNumDirection === 'random'
+                ? 'random'
+                : 'asc'
+          );
+          setSecretNumDescMode(entry.secretNumDescMode === 'countdown_from_start' ? 'countdown_from_start' : 'reverse_range');
         }
       }
     } catch {}
@@ -898,10 +1026,12 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
         secretNumStart: secretNumStart >= 1 ? secretNumStart : 1,
         secretNumSkipMultiple: enableSkipMultiple1 ? secretNumSkipMultiple : '',
         secretNumSkipMultiple2: enableSkipMultiple2 ? secretNumSkipMultiple2 : '',
+        secretNumDirection,
+        secretNumDescMode,
       };
       localStorage.setItem('sheet_control_numbering_settings_by_grade', JSON.stringify(parsed));
     } catch {}
-  }, [seatNumStart, secretNumStart, secretNumSkipMultiple, secretNumSkipMultiple2, enableSkipMultiple1, enableSkipMultiple2, numberingStorageKey]);
+  }, [seatNumStart, secretNumStart, secretNumSkipMultiple, secretNumSkipMultiple2, enableSkipMultiple1, enableSkipMultiple2, secretNumDirection, secretNumDescMode, numberingStorageKey]);
   
   const [internalSortBy, setInternalSortBy] = useState<{id: string, direction: 'asc' | 'desc'}[]>([]);
   const sortBy = externalSortBy !== undefined ? externalSortBy : internalSortBy;
@@ -1360,16 +1490,24 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
     if (field === 'seatNumbers' || field === 'secretNumbers') {
       userEditedExamNumbersRef.current = true;
     }
+    let nextValue = value;
+    if (field === 'secretNumbers') {
+      const normalized = formatNumberDigits(value, 'en').trim();
+      if (normalized.startsWith('-') || (normalized !== '' && !isNaN(Number(normalized)) && Number(normalized) < 0)) {
+        return;
+      }
+      nextValue = normalized.replace(/[^\d]/g, '');
+    }
     onChange(data.map(s => {
       if (s.id === id) {
         const existingField = s[field];
         const newFieldVal = {
           ...(typeof existingField === 'object' && existingField !== null ? existingField : {}),
-          [semester]: value
+          [semester]: nextValue
         };
         return {
           ...s,
-          ...(field === 'committeeNumbers' ? { committeeNumber: value } : {}),
+          ...(field === 'committeeNumbers' ? { committeeNumber: nextValue } : {}),
           [field]: newFieldVal
         };
       }
@@ -1477,10 +1615,17 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
       const skip1 = typeof rawSkip1 === 'number' && rawSkip1 > 0 ? rawSkip1 : (Number(rawSkip1) > 0 ? Number(rawSkip1) : null);
       const skip2 = typeof rawSkip2 === 'number' && rawSkip2 > 0 ? rawSkip2 : (Number(rawSkip2) > 0 ? Number(rawSkip2) : null);
 
+      const semDirection: SecretNumberDirection = sem === semester
+        ? secretNumDirection
+        : (semSaved.secretNumDirection === 'desc' ? 'desc' : semSaved.secretNumDirection === 'random' ? 'random' : 'asc');
+      const semDescMode: SecretNumberDescMode = sem === semester
+        ? secretNumDescMode
+        : (semSaved.secretNumDescMode === 'countdown_from_start' ? 'countdown_from_start' : 'reverse_range');
+
       const getNextValidSecret = (candidate: number): number => {
         let num = candidate;
         if (skip1 || skip2) {
-          while ((skip1 && num % skip1 === 0) || (skip2 && num % skip2 === 0)) {
+          while ((skip1 && skip1 > 1 && num % skip1 === 0) || (skip2 && skip2 > 1 && num % skip2 === 0)) {
             num++;
           }
         }
@@ -1503,14 +1648,26 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
           ? Math.min(...existingSeats)
           : semSeatStart;
 
-        let currentSecret = (!semSaved.userSetSecret && semSecretStart === 1 && existingSecrets.length > 0)
+        const effectiveSecretStart = (!semSaved.userSetSecret && semSecretStart === 1 && existingSecrets.length > 0)
           ? Math.min(...existingSecrets)
           : semSecretStart;
 
-        ordered.forEach(student => {
+        const { sequence: secretSeq, isInsufficientForCountdown } = buildSecretNumberSequence(
+          ordered.length,
+          effectiveSecretStart,
+          semDirection,
+          semDescMode,
+          skip1,
+          skip2,
+          secretNumRandomSeed
+        );
+        const safeSecretSeq = isInsufficientForCountdown
+          ? buildSecretNumberSequence(ordered.length, effectiveSecretStart, semDirection, 'reverse_range', skip1, skip2).sequence
+          : secretSeq;
+
+        ordered.forEach((student, sIdx) => {
           seatMap.set(student.id, String(currentSeat++));
-          currentSecret = getNextValidSecret(currentSecret);
-          secretMap.set(student.id, String(currentSecret++));
+          secretMap.set(student.id, String(safeSecretSeq[sIdx] ?? (effectiveSecretStart + sIdx)));
         });
       } else {
         let currentSeat = semSeatStart;
@@ -2066,19 +2223,29 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
 
   const handleGenerateSecretNumbers = () => {
     const updatedData = [...data];
-    let currentNum = secretNumStart;
-    const skipNum1 = enableSkipMultiple1 && typeof secretNumSkipMultiple === 'number' && secretNumSkipMultiple > 0 ? secretNumSkipMultiple : null;
-    const skipNum2 = enableSkipMultiple2 && typeof secretNumSkipMultiple2 === 'number' && secretNumSkipMultiple2 > 0 ? secretNumSkipMultiple2 : null;
-    
-    filteredData.forEach(student => {
+    const skipNum1 = enableSkipMultiple1 && typeof secretNumSkipMultiple === 'number' && secretNumSkipMultiple > 1 ? secretNumSkipMultiple : null;
+    const skipNum2 = enableSkipMultiple2 && typeof secretNumSkipMultiple2 === 'number' && secretNumSkipMultiple2 > 1 ? secretNumSkipMultiple2 : null;
+    const safeStart = secretNumStart >= 1 ? secretNumStart : 1;
+
+    const { sequence, isInsufficientForCountdown } = buildSecretNumberSequence(
+      filteredData.length,
+      safeStart,
+      secretNumDirection,
+      secretNumDescMode,
+      skipNum1,
+      skipNum2,
+      secretNumRandomSeed
+    );
+
+    if (isInsufficientForCountdown) {
+      setSecretNumModalTab('order');
+      return;
+    }
+
+    filteredData.forEach((student, idx) => {
       const index = updatedData.findIndex(s => s.id === student.id);
       if (index !== -1) {
-        if (skipNum1 || skipNum2) {
-          while ((skipNum1 && currentNum % skipNum1 === 0) || (skipNum2 && currentNum % skipNum2 === 0)) {
-            currentNum++;
-          }
-        }
-        const secretStr = String(currentNum++);
+        const secretStr = String(sequence[idx] ?? safeStart + idx);
         updatedData[index] = {
           ...updatedData[index],
           ...(semester === 'first' ? { secretNumber: secretStr } : {}),
@@ -2094,9 +2261,11 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
       const parsed = raw ? JSON.parse(raw) : {};
       parsed[numberingStorageKey] = {
         ...(parsed[numberingStorageKey] || {}),
-        secretNumStart: secretNumStart >= 1 ? secretNumStart : 1,
+        secretNumStart: safeStart,
         secretNumSkipMultiple: enableSkipMultiple1 ? secretNumSkipMultiple : '',
         secretNumSkipMultiple2: enableSkipMultiple2 ? secretNumSkipMultiple2 : '',
+        secretNumDirection,
+        secretNumDescMode,
         userSetSecret: true,
       };
       localStorage.setItem('sheet_control_numbering_settings_by_grade', JSON.stringify(parsed));
@@ -2650,9 +2819,18 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
           const { field: targetField, isSemesterField } = fieldInfo;
           
           if (isSemesterField) {
-             student[targetField as any] = { ...(student[targetField as any] || {}), [semester]: val };
+             let finalSemVal = val;
+             if (targetField === 'secretNumbers') {
+               const normalized = formatNumberDigits(val, 'en').trim();
+               if (normalized.startsWith('-') || (normalized !== '' && !isNaN(Number(normalized)) && Number(normalized) < 0)) {
+                 finalSemVal = '';
+               } else {
+                 finalSemVal = normalized.replace(/[^\d]/g, '');
+               }
+             }
+             student[targetField as any] = { ...(student[targetField as any] || {}), [semester]: finalSemVal };
              if (targetField === 'committeeNumbers') {
-               student.committeeNumber = val;
+               student.committeeNumber = finalSemVal;
              }
           } else {
              let finalVal = val;
@@ -2979,7 +3157,11 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                               bgGradient="bg-[linear-gradient(to_right,#10b981,#059669,#10b981)]"
                             />
                             <ActionMenuButton
-                              onClick={() => { setIsToolsMenuOpen(false); setIsSecretNumModalOpen(true); }}
+                              onClick={() => {
+                                setIsToolsMenuOpen(false);
+                                setSecretNumRandomSeed(Date.now());
+                                setIsSecretNumModalOpen(true);
+                              }}
                               icon={<Plus className="w-4 h-4" />}
                               text={(t as any).generateSecretNumbers}
                               bgGradient="bg-[linear-gradient(to_right,#f59e0b,#ef4444,#f59e0b)]"
@@ -4839,7 +5021,13 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                           type="text"
                           value={formatNumberDigits(student.secretNumbers?.[semester] || (semester === 'first' ? student.secretNumber : '') || '', numberLang)}
                           onChange={(e) => handleSemesterFieldChange(student.id, 'secretNumbers', formatNumberDigits(e.target.value, 'en'))}
-                          onKeyDown={(e) => handleKeyDown(e, idx, 8 + colOffset)}
+                          onKeyDown={(e) => {
+                            if (e.key === '-' || e.key === '+') {
+                              e.preventDefault();
+                              return;
+                            }
+                            handleKeyDown(e, idx, 8 + colOffset);
+                          }}
                           onFocus={(e) => {
                             e.target.select();
                             ensureCellVisible(e.target);
@@ -6959,7 +7147,26 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
 
       {/* Secret Number Modal */}
       <AnimatePresence>
-        {isSecretNumModalOpen && (
+        {isSecretNumModalOpen && (() => {
+          const skipNum1 = enableSkipMultiple1 && typeof secretNumSkipMultiple === 'number' && secretNumSkipMultiple > 1 ? secretNumSkipMultiple : null;
+          const skipNum2 = enableSkipMultiple2 && typeof secretNumSkipMultiple2 === 'number' && secretNumSkipMultiple2 > 1 ? secretNumSkipMultiple2 : null;
+          const safeStart = secretNumStart >= 1 ? secretNumStart : 1;
+          const previewResult = buildSecretNumberSequence(
+            filteredData.length,
+            safeStart,
+            secretNumDirection,
+            secretNumDescMode,
+            skipNum1,
+            skipNum2,
+            secretNumRandomSeed
+          );
+          const seq = previewResult.sequence;
+          const firstPreview = seq.length > 0 ? formatNumberDigits(seq[0], numberLang) : '-';
+          const secondPreview = seq.length > 1 ? formatNumberDigits(seq[1], numberLang) : null;
+          const lastPreview = seq.length > 1 ? formatNumberDigits(seq[seq.length - 1], numberLang) : null;
+          const isSubmitBlocked = previewResult.isInsufficientForCountdown;
+
+          return (
           <motion.div 
             {...FAST_BACKDROP_FADE}
             className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm" 
@@ -6968,138 +7175,421 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
           >
             <motion.div 
               {...FAST_MODAL_FLIP}
-              className="relative w-full max-w-lg rounded-[24px] shadow-2xl overflow-hidden p-[4px] flex flex-col"
+              className="relative w-full max-w-[864px] max-h-[92vh] rounded-[24px] shadow-2xl overflow-hidden p-[4px] flex flex-col"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Slow Moving Light Glow */}
               <div className="absolute inset-[-100%] animate-[spin_12s_linear_infinite] bg-[conic-gradient(from_0deg,transparent_0_30%,#ffffff_50%,#ffffff_70%,transparent_100%)] pointer-events-none" />
               
-              <div className="relative z-10 flex flex-col w-full h-full rounded-[20px] overflow-hidden border-2 border-slate-900 bg-white">
-                <div className="bg-[linear-gradient(to_right,#be123c,#db2777,#c2410c,#be123c,#db2777)] bg-[length:200%_auto] animate-shine border-b-2 border-slate-900 p-6 flex items-center justify-center text-center">
+              <div className="relative z-10 flex flex-col w-full h-full max-h-[calc(92vh-8px)] rounded-[20px] overflow-hidden border-2 border-slate-900 bg-white">
+                <div className="shrink-0 bg-[linear-gradient(to_right,#be123c,#db2777,#c2410c,#be123c,#db2777)] bg-[length:200%_auto] animate-shine border-b-2 border-slate-900 p-5 flex items-center justify-center text-center">
                   <div>
                     <h3 className="text-xl font-bold text-white">{(t as any).generateSecretNumbers}</h3>
                   </div>
                 </div>
 
-                <div className="p-8 flex flex-col items-center bg-[linear-gradient(to_right,#ffe4e6,#fce7f3,#ffedd5,#ffe4e6,#fce7f3)] bg-[length:200%_auto] animate-shine gap-6">
-                  <div className="w-full max-w-xs relative flex flex-col gap-2">
-                    <label className="text-slate-800 font-bold text-center">
-                      {(t as any).secretNumberStartLabel}
-                    </label>
-                    <input
-                      type="number"
-                      value={secretNumStart}
-                      onChange={(e) => setSecretNumStart(parseInt(e.target.value) || 0)}
-                      className="w-full bg-white/80 backdrop-blur-sm border-2 border-slate-900 p-4 rounded-xl text-center font-bold text-3xl text-slate-800 outline-none focus:ring-4 ring-rose-500/40 focus:border-rose-700 transition-all shadow-inner"
-                      dir="ltr"
-                    />
+                <div className="flex-1 overflow-y-auto p-5 sm:p-6 flex flex-col items-center bg-[linear-gradient(to_right,#ffe4e6,#fce7f3,#ffedd5,#ffe4e6,#fce7f3)] bg-[length:200%_auto] animate-shine gap-5">
+                  {/* Modal Tabs */}
+                  <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-white/85 backdrop-blur-sm p-2 rounded-2xl border-2 border-slate-900 shadow-sm">
+                    <button
+                      type="button"
+                      onClick={() => setSecretNumModalTab('settings')}
+                      className={`py-2.5 px-3 rounded-xl font-black text-xs sm:text-sm border border-slate-900 transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                        secretNumModalTab === 'settings'
+                          ? 'bg-rose-600 text-white shadow-md ring-2 ring-rose-900/15'
+                          : 'bg-white text-slate-700 hover:bg-rose-50'
+                      }`}
+                    >
+                      <Sliders className="w-4 h-4 shrink-0" />
+                      <span>بداية الترقيم والمضاعفات</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSecretNumModalTab('order')}
+                      className={`py-2.5 px-3 rounded-xl font-black text-xs sm:text-sm border border-slate-900 transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                        secretNumModalTab === 'order'
+                          ? 'bg-rose-600 text-white shadow-md ring-2 ring-rose-900/15'
+                          : 'bg-white text-slate-700 hover:bg-rose-50'
+                      }`}
+                    >
+                      <ArrowDownUp className="w-4 h-4 shrink-0" />
+                      <span>اتجاه الترقيم ( تصاعدى - تنازلى - عشوائى )</span>
+                    </button>
                   </div>
 
-                  <div className="w-full max-w-xs relative flex flex-col gap-4">
-                    <div className="flex flex-col gap-2">
-                      <label className="flex items-center justify-start gap-2.5 px-3 py-2 rounded-xl bg-white/80 border-2 border-slate-900 hover:bg-white transition-all cursor-pointer select-none shadow-xs">
+                  {secretNumModalTab === 'settings' ? (
+                    <>
+                      <div className="w-full max-w-md relative flex flex-col gap-2">
+                        <label className="text-slate-800 font-bold text-center">
+                          {(t as any).secretNumberStartLabel}
+                        </label>
                         <input
-                          type="checkbox"
-                          checked={enableSkipMultiple1}
-                          onChange={(e) => {
-                            const isChecked = e.target.checked;
-                            setEnableSkipMultiple1(isChecked);
-                            if (isChecked) {
-                              setSecretNumSkipMultiple(lastValidSkip1 > 0 ? lastValidSkip1 : 5);
-                            } else {
-                              if (typeof secretNumSkipMultiple === 'number' && secretNumSkipMultiple > 0) {
-                                setLastValidSkip1(secretNumSkipMultiple);
-                              }
-                              setSecretNumSkipMultiple('');
+                          type="number"
+                          min="1"
+                          value={secretNumStart === 0 ? '' : secretNumStart}
+                          onKeyDown={(e) => {
+                            if (e.key === '-' || e.key === '+' || e.key === 'e' || e.key === 'E') {
+                              e.preventDefault();
                             }
                           }}
-                          className="w-5 h-5 rounded border-2 border-slate-900 text-rose-600 focus:ring-rose-500 cursor-pointer accent-rose-600 shrink-0"
-                        />
-                        <span className="text-slate-800 font-bold text-sm">
-                          {(t as any).skipMultiplesLabel}
-                        </span>
-                      </label>
-                      <input
-                        type="number"
-                        min="1"
-                        disabled={!enableSkipMultiple1}
-                        value={enableSkipMultiple1 ? secretNumSkipMultiple : ''}
-                        onChange={(e) => {
-                          const val = e.target.value === '' ? '' : parseInt(e.target.value);
-                          if (typeof val === 'number' && val <= 0) return;
-                          setSecretNumSkipMultiple(val);
-                          if (typeof val === 'number' && val > 0) setLastValidSkip1(val);
-                          if (val !== '' && val === secretNumSkipMultiple2) {
-                            setSecretNumSkipMultiple2('');
-                          }
-                        }}
-                        placeholder={(t as any).skipMultiplesPlaceholder}
-                        className={`w-full border-2 border-slate-900 p-4 rounded-xl text-center font-bold text-3xl transition-all shadow-inner ${
-                          enableSkipMultiple1
-                            ? 'bg-white/90 backdrop-blur-sm text-slate-800 outline-none focus:ring-4 ring-rose-500/40 focus:border-rose-700 cursor-text'
-                            : 'bg-slate-200/50 text-slate-400 border-slate-400 cursor-not-allowed opacity-50'
-                        }`}
-                        dir="ltr"
-                      />
-                    </div>
-                    <div className="flex flex-col gap-2">
-                      <label className="flex items-center justify-start gap-2.5 px-3 py-2 rounded-xl bg-white/80 border-2 border-slate-900 hover:bg-white transition-all cursor-pointer select-none shadow-xs">
-                        <input
-                          type="checkbox"
-                          checked={enableSkipMultiple2}
                           onChange={(e) => {
-                            const isChecked = e.target.checked;
-                            setEnableSkipMultiple2(isChecked);
-                            if (isChecked) {
-                              const fallback = (lastValidSkip2 > 0 && lastValidSkip2 !== secretNumSkipMultiple) ? lastValidSkip2 : (secretNumSkipMultiple === 9 ? 7 : 9);
-                              setSecretNumSkipMultiple2(fallback);
-                            } else {
-                              if (typeof secretNumSkipMultiple2 === 'number' && secretNumSkipMultiple2 > 0) {
-                                setLastValidSkip2(secretNumSkipMultiple2);
-                              }
-                              setSecretNumSkipMultiple2('');
+                            const rawVal = e.target.value;
+                            if (rawVal.trim().startsWith('-')) return;
+                            const digits = formatNumberDigits(rawVal, 'en').replace(/[^\d]/g, '');
+                            if (digits === '') {
+                              setSecretNumStart(0);
+                              return;
                             }
+                            const parsed = parseInt(digits, 10);
+                            setSecretNumStart(!isNaN(parsed) && parsed >= 1 ? parsed : 0);
                           }}
-                          className="w-5 h-5 rounded border-2 border-slate-900 text-rose-600 focus:ring-rose-500 cursor-pointer accent-rose-600 shrink-0"
+                          onBlur={() => {
+                            if (!secretNumStart || secretNumStart < 1) setSecretNumStart(1);
+                          }}
+                          className="w-full bg-white/80 backdrop-blur-sm border-2 border-slate-900 p-4 rounded-xl text-center font-bold text-3xl text-slate-800 outline-none focus:ring-4 ring-rose-500/40 focus:border-rose-700 transition-all shadow-inner"
+                          dir="ltr"
                         />
-                        <span className="text-slate-800 font-bold text-sm">
-                          {(t as any).skipMultiplesLabel}
+                        <p className="text-[11px] font-bold text-rose-900/80 text-center">
+                          لا يجوز إدراج الأرقام السالبة.
+                        </p>
+                      </div>
+
+                      <div className="w-full max-w-md relative flex flex-col gap-4">
+                        <div className="flex flex-col gap-2">
+                          <label className="flex items-center justify-start gap-2.5 px-3 py-2 rounded-xl bg-white/80 border-2 border-slate-900 hover:bg-white transition-all cursor-pointer select-none shadow-xs">
+                            <input
+                              type="checkbox"
+                              checked={enableSkipMultiple1}
+                              onChange={(e) => {
+                                const isChecked = e.target.checked;
+                                setEnableSkipMultiple1(isChecked);
+                                if (isChecked) {
+                                  setSecretNumSkipMultiple(lastValidSkip1 > 1 ? lastValidSkip1 : 5);
+                                } else {
+                                  if (typeof secretNumSkipMultiple === 'number' && secretNumSkipMultiple > 1) {
+                                    setLastValidSkip1(secretNumSkipMultiple);
+                                  }
+                                  setSecretNumSkipMultiple('');
+                                }
+                              }}
+                              className="w-5 h-5 rounded border-2 border-slate-900 text-rose-600 focus:ring-rose-500 cursor-pointer accent-rose-600 shrink-0"
+                            />
+                            <span className="text-slate-800 font-bold text-sm">
+                              {(t as any).skipMultiplesLabel}
+                            </span>
+                          </label>
+                          <input
+                            type="number"
+                            min="2"
+                            disabled={!enableSkipMultiple1}
+                            value={enableSkipMultiple1 ? secretNumSkipMultiple : ''}
+                            onKeyDown={(e) => {
+                              if (e.key === '-' || e.key === '+' || e.key === 'e' || e.key === 'E') {
+                                e.preventDefault();
+                              }
+                            }}
+                            onChange={(e) => {
+                              if (e.target.value.trim().startsWith('-')) return;
+                              const val = e.target.value === '' ? '' : parseInt(e.target.value);
+                              if (typeof val === 'number' && val <= 0) return;
+                              setSecretNumSkipMultiple(val);
+                              if (typeof val === 'number' && val > 1) setLastValidSkip1(val);
+                              if (val !== '' && val === secretNumSkipMultiple2) {
+                                setSecretNumSkipMultiple2('');
+                              }
+                            }}
+                            placeholder={(t as any).skipMultiplesPlaceholder}
+                            className={`w-full border-2 border-slate-900 p-4 rounded-xl text-center font-bold text-3xl transition-all shadow-inner ${
+                              enableSkipMultiple1
+                                ? 'bg-white/90 backdrop-blur-sm text-slate-800 outline-none focus:ring-4 ring-rose-500/40 focus:border-rose-700 cursor-text'
+                                : 'bg-slate-200/50 text-slate-400 border-slate-400 cursor-not-allowed opacity-50'
+                            }`}
+                            dir="ltr"
+                          />
+                        </div>
+                        <div className="flex flex-col gap-2">
+                          <label className="flex items-center justify-start gap-2.5 px-3 py-2 rounded-xl bg-white/80 border-2 border-slate-900 hover:bg-white transition-all cursor-pointer select-none shadow-xs">
+                            <input
+                              type="checkbox"
+                              checked={enableSkipMultiple2}
+                              onChange={(e) => {
+                                const isChecked = e.target.checked;
+                                setEnableSkipMultiple2(isChecked);
+                                if (isChecked) {
+                                  const fallback = (lastValidSkip2 > 1 && lastValidSkip2 !== secretNumSkipMultiple) ? lastValidSkip2 : (secretNumSkipMultiple === 9 ? 7 : 9);
+                                  setSecretNumSkipMultiple2(fallback);
+                                } else {
+                                  if (typeof secretNumSkipMultiple2 === 'number' && secretNumSkipMultiple2 > 1) {
+                                    setLastValidSkip2(secretNumSkipMultiple2);
+                                  }
+                                  setSecretNumSkipMultiple2('');
+                                }
+                              }}
+                              className="w-5 h-5 rounded border-2 border-slate-900 text-rose-600 focus:ring-rose-500 cursor-pointer accent-rose-600 shrink-0"
+                            />
+                            <span className="text-slate-800 font-bold text-sm">
+                              {(t as any).skipMultiplesLabel}
+                            </span>
+                          </label>
+                          <input
+                            type="number"
+                            min="2"
+                            disabled={!enableSkipMultiple2}
+                            value={enableSkipMultiple2 ? secretNumSkipMultiple2 : ''}
+                            onKeyDown={(e) => {
+                              if (e.key === '-' || e.key === '+' || e.key === 'e' || e.key === 'E') {
+                                e.preventDefault();
+                              }
+                            }}
+                            onChange={(e) => {
+                              if (e.target.value.trim().startsWith('-')) return;
+                              const val = e.target.value === '' ? '' : parseInt(e.target.value);
+                              if (typeof val === 'number' && val <= 0) return;
+                              if (val !== '' && val === secretNumSkipMultiple) return;
+                              setSecretNumSkipMultiple2(val);
+                              if (typeof val === 'number' && val > 1) setLastValidSkip2(val);
+                            }}
+                            placeholder={(t as any).skipMultiplesPlaceholder}
+                            className={`w-full border-2 border-slate-900 p-4 rounded-xl text-center font-bold text-3xl transition-all shadow-inner ${
+                              enableSkipMultiple2
+                                ? 'bg-white/90 backdrop-blur-sm text-slate-800 outline-none focus:ring-4 ring-rose-500/40 focus:border-rose-700 cursor-text'
+                                : 'bg-slate-200/50 text-slate-400 border-slate-400 cursor-not-allowed opacity-50'
+                            }`}
+                            dir="ltr"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Subtle status summary showing active insertion direction */}
+                      <button
+                        type="button"
+                        onClick={() => setSecretNumModalTab('order')}
+                        className="w-full max-w-md flex items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-white/85 border-2 border-slate-900 hover:bg-white text-xs sm:text-sm font-bold text-slate-800 transition-all shadow-xs cursor-pointer"
+                      >
+                        <span className="flex items-center gap-1.5">
+                          {secretNumDirection === 'asc' ? (
+                            <ArrowUp className="w-4 h-4 text-emerald-600" strokeWidth={2.5} />
+                          ) : secretNumDirection === 'desc' ? (
+                            <ArrowDown className="w-4 h-4 text-rose-600" strokeWidth={2.5} />
+                          ) : (
+                            <Shuffle className="w-4 h-4 text-purple-600" strokeWidth={2.5} />
+                          )}
+                          <span>اتجاه الترقيم الحالى :</span>
                         </span>
-                      </label>
-                      <input
-                        type="number"
-                        min="1"
-                        disabled={!enableSkipMultiple2}
-                        value={enableSkipMultiple2 ? secretNumSkipMultiple2 : ''}
-                        onChange={(e) => {
-                          const val = e.target.value === '' ? '' : parseInt(e.target.value);
-                          if (typeof val === 'number' && val <= 0) return;
-                          if (val !== '' && val === secretNumSkipMultiple) return;
-                          setSecretNumSkipMultiple2(val);
-                          if (typeof val === 'number' && val > 0) setLastValidSkip2(val);
-                        }}
-                        placeholder={(t as any).skipMultiplesPlaceholder}
-                        className={`w-full border-2 border-slate-900 p-4 rounded-xl text-center font-bold text-3xl transition-all shadow-inner ${
-                          enableSkipMultiple2
-                            ? 'bg-white/90 backdrop-blur-sm text-slate-800 outline-none focus:ring-4 ring-rose-500/40 focus:border-rose-700 cursor-text'
-                            : 'bg-slate-200/50 text-slate-400 border-slate-400 cursor-not-allowed opacity-50'
-                        }`}
-                        dir="ltr"
-                      />
+                        <span className={
+                          secretNumDirection === 'asc'
+                            ? 'text-emerald-700 font-black'
+                            : secretNumDirection === 'desc'
+                              ? 'text-rose-700 font-black'
+                              : 'text-purple-700 font-black'
+                        }>
+                          {secretNumDirection === 'asc' ? 'تصاعدياً' : secretNumDirection === 'desc' ? 'تنازلياً' : 'عشوائياً'}
+                        </span>
+                      </button>
+                    </>
+                  ) : (
+                    <div className="w-full flex flex-col gap-3.5">
+                      <div className="bg-white/85 backdrop-blur-sm border-2 border-slate-900 rounded-2xl p-4 flex flex-col gap-3 shadow-sm">
+                        {/* Ascending Option */}
+                        <button
+                          type="button"
+                          onClick={() => setSecretNumDirection('asc')}
+                          className={`w-full flex items-center gap-3 p-3.5 rounded-xl border-2 border-slate-900 text-right transition-all cursor-pointer select-none ${
+                            secretNumDirection === 'asc'
+                              ? 'bg-emerald-50 text-emerald-950 shadow-sm ring-2 ring-emerald-500/35'
+                              : 'bg-white text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className={`w-10 h-10 rounded-xl border-2 border-slate-900 flex items-center justify-center shrink-0 ${
+                            secretNumDirection === 'asc' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600'
+                          }`}>
+                            <ArrowUp className="w-5 h-5" strokeWidth={3} />
+                          </div>
+                          <div className="flex-1">
+                            <div className="font-black text-sm sm:text-base">إدراج الأرقام السرية تصاعدياً</div>
+                            <div className="text-xs font-bold text-slate-600 mt-0.5">
+                              يبدأ الترقيم من العدد المحدد صعوداً ( +1 لكل طالب ) مع استبعاد المضاعفات المحددة.
+                            </div>
+                          </div>
+                          <div className={`w-6 h-6 rounded-full border-2 border-slate-900 flex items-center justify-center shrink-0 ${
+                            secretNumDirection === 'asc' ? 'bg-emerald-600 text-white' : 'bg-white'
+                          }`}>
+                            {secretNumDirection === 'asc' && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
+                          </div>
+                        </button>
+
+                        {/* Descending Option */}
+                        <button
+                          type="button"
+                          onClick={() => setSecretNumDirection('desc')}
+                          className={`w-full flex items-center gap-3 p-3.5 rounded-xl border-2 border-slate-900 text-right transition-all cursor-pointer select-none ${
+                            secretNumDirection === 'desc'
+                              ? 'bg-rose-50 text-rose-950 shadow-sm ring-2 ring-rose-500/35'
+                              : 'bg-white text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className={`w-10 h-10 rounded-xl border-2 border-slate-900 flex items-center justify-center shrink-0 ${
+                            secretNumDirection === 'desc' ? 'bg-rose-600 text-white' : 'bg-slate-100 text-slate-600'
+                          }`}>
+                            <ArrowDown className="w-5 h-5" strokeWidth={3} />
+                          </div>
+                          <div className="flex-1">
+                            <div className="font-black text-sm sm:text-base">إدراج الأرقام السرية تنازلياً</div>
+                            <div className="text-xs font-bold text-slate-600 mt-0.5">
+                              يتم توزيع الأرقام السرية من الأكبر إلى الأصغر مع استبعاد المضاعفات المحددة.
+                            </div>
+                          </div>
+                          <div className={`w-6 h-6 rounded-full border-2 border-slate-900 flex items-center justify-center shrink-0 ${
+                            secretNumDirection === 'desc' ? 'bg-rose-600 text-white' : 'bg-white'
+                          }`}>
+                            {secretNumDirection === 'desc' && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
+                          </div>
+                        </button>
+
+                        {/* Random Option */}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSecretNumDirection('random');
+                            setSecretNumRandomSeed((prev) => prev + 1);
+                          }}
+                          className={`w-full flex items-center gap-3 p-3.5 rounded-xl border-2 border-slate-900 text-right transition-all cursor-pointer select-none ${
+                            secretNumDirection === 'random'
+                              ? 'bg-purple-50 text-purple-950 shadow-sm ring-2 ring-purple-500/35'
+                              : 'bg-white text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className={`w-10 h-10 rounded-xl border-2 border-slate-900 flex items-center justify-center shrink-0 ${
+                            secretNumDirection === 'random' ? 'bg-purple-600 text-white' : 'bg-slate-100 text-slate-600'
+                          }`}>
+                            <Shuffle className="w-5 h-5" strokeWidth={2.5} />
+                          </div>
+                          <div className="flex-1">
+                            <div className="font-black text-sm sm:text-base">إدراج الأرقام السرية بترتيب عشوائى</div>
+                            <div className="text-xs font-bold text-slate-600 mt-0.5">
+                              يتم توزيع الأرقام السرية على الطلاب بشكل عشوائى بدون تكرار مع استبعاد المضاعفات المحددة.
+                            </div>
+                          </div>
+                          <div className={`w-6 h-6 rounded-full border-2 border-slate-900 flex items-center justify-center shrink-0 ${
+                            secretNumDirection === 'random' ? 'bg-purple-600 text-white' : 'bg-white'
+                          }`}>
+                            {secretNumDirection === 'random' && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
+                          </div>
+                        </button>
+                      </div>
+
+                      {/* Descending mode details */}
+                      {secretNumDirection === 'desc' && (
+                        <div className="bg-white/90 backdrop-blur-sm border-2 border-slate-900 rounded-2xl p-3.5 flex flex-col gap-2.5 shadow-sm">
+                          <span className="text-xs font-black text-slate-800">أسلوب الترقيم التنازلي :</span>
+                          <label
+                            onClick={() => setSecretNumDescMode('reverse_range')}
+                            className={`flex items-start gap-2.5 p-2.5 rounded-xl border border-slate-900 cursor-pointer transition-all select-none ${
+                              secretNumDescMode === 'reverse_range'
+                                ? 'bg-rose-50 text-rose-950 ring-2 ring-rose-500/25'
+                                : 'bg-white text-slate-700 hover:bg-slate-50'
+                            }`}
+                          >
+                            <input
+                              type="radio"
+                              name="secretNumDescMode"
+                              checked={secretNumDescMode === 'reverse_range'}
+                              onChange={() => setSecretNumDescMode('reverse_range')}
+                              className="mt-1 accent-rose-600 shrink-0"
+                            />
+                            <div className="text-xs font-bold leading-relaxed">
+                              <span className="font-black block text-slate-900">عكس تسلسل النطاق ( من أعلى رقم إلى البداية {formatNumberDigits(safeStart, numberLang)} )</span>
+                              <span className="text-slate-600">يحافظ على الأرقام أعلى من أو تساوي عدد البداية لجميع الطلاب.</span>
+                            </div>
+                          </label>
+
+                          <label
+                            onClick={() => setSecretNumDescMode('countdown_from_start')}
+                            className={`flex items-start gap-2.5 p-2.5 rounded-xl border border-slate-900 cursor-pointer transition-all select-none ${
+                              secretNumDescMode === 'countdown_from_start'
+                                ? 'bg-rose-50 text-rose-950 ring-2 ring-rose-500/25'
+                                : 'bg-white text-slate-700 hover:bg-slate-50'
+                            }`}
+                          >
+                            <input
+                              type="radio"
+                              name="secretNumDescMode"
+                              checked={secretNumDescMode === 'countdown_from_start'}
+                              onChange={() => setSecretNumDescMode('countdown_from_start')}
+                              className="mt-1 accent-rose-600 shrink-0"
+                            />
+                            <div className="text-xs font-bold leading-relaxed">
+                              <span className="font-black block text-slate-900">النزول مباشرة بدءاً من العدد {formatNumberDigits(safeStart, numberLang)}</span>
+                              <span className="text-slate-600">يأخذ الطالب الأول العدد {formatNumberDigits(safeStart, numberLang)} ثم ينقص الرقم تدريجياً ( -1 لكل طالب )</span>
+                            </div>
+                          </label>
+                        </div>
+                      )}
+
+                      {/* Validation warning or Live Preview */}
+                      {previewResult.isInsufficientForCountdown ? (
+                        <div className="w-full bg-red-50 border-2 border-red-600 rounded-2xl p-3.5 flex flex-col gap-2.5 text-red-900 shadow-sm">
+                          <div className="flex items-start gap-2 text-xs sm:text-sm font-bold">
+                            <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+                            <span>
+                              العدد بداية الترقيم ( {formatNumberDigits(safeStart, numberLang)} ) غير كافٍ للعد التنازلي المباشر لعدد {formatNumberDigits(filteredData.length, numberLang)} طالب دون النزول عن ١. المطلوب بداية لا تقل عن {formatNumberDigits(previewResult.minRequiredStartForCountdown, numberLang)}.
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setSecretNumStart(previewResult.minRequiredStartForCountdown)}
+                            className="self-start px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-black border border-slate-900 cursor-pointer transition-colors"
+                          >
+                            ضبط بداية الأرقام السرية إلى {formatNumberDigits(previewResult.minRequiredStartForCountdown, numberLang)}
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="w-full bg-white/90 border-2 border-slate-900 rounded-2xl p-3.5 flex flex-col gap-1.5 shadow-sm text-center">
+                          <div className="text-xs font-bold text-slate-600">
+                            معاينة الإدراج لعدد {formatNumberDigits(filteredData.length, numberLang)} طالب ( {secretNumDirection === 'asc' ? 'تصاعدياً' : secretNumDirection === 'desc' ? 'تنازلياً' : 'عشوائياً'} )
+                          </div>
+                          {seq.length > 0 ? (
+                            <div className="flex flex-col items-center gap-2">
+                              <div className="text-base sm:text-lg font-black text-slate-900 tracking-wide" dir="rtl">
+                                {firstPreview}
+                                {secondPreview ? ` ← ${secondPreview}` : ''}
+                                {seq.length > 2 && lastPreview ? ` ← ... ← ${lastPreview}` : ''}
+                              </div>
+                              {secretNumDirection === 'random' && seq.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setSecretNumRandomSeed((prev) => prev + 1)}
+                                  className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[36px] rounded-lg bg-purple-100 hover:bg-purple-200 text-purple-900 text-xs font-black border border-slate-900 cursor-pointer transition-colors"
+                                >
+                                  <Shuffle className="w-3.5 h-3.5" />
+                                  <span>إعادة التوزيع العشوائى</span>
+                                </button>
+                              )}
+                            </div>
+                          ) : (
+                            <div className="text-sm font-bold text-slate-500">لا يوجد طلاب في القائمة الحالية</div>
+                          )}
+                        </div>
+                      )}
                     </div>
-                  </div>
+                  )}
                 </div>
 
-                <div className="bg-[linear-gradient(to_right,#be123c,#db2777,#c2410c,#be123c,#db2777)] bg-[length:200%_auto] animate-shine border-t-2 border-slate-900 p-6 flex justify-end gap-3 items-center">
+                <div className="shrink-0 bg-[linear-gradient(to_right,#be123c,#db2777,#c2410c,#be123c,#db2777)] bg-[length:200%_auto] animate-shine border-t-2 border-slate-900 p-5 sm:p-6 flex justify-end gap-3 items-center">
                   <button
                     onClick={handleGenerateSecretNumbers}
-                    className="flex-1 py-3 px-6 rounded-xl font-bold text-white bg-slate-900 hover:bg-black transition-all shadow-md border-2 border-white active:scale-95 text-lg"
+                    disabled={isSubmitBlocked}
+                    className={`flex-1 py-3 px-6 rounded-xl font-bold text-white transition-all shadow-md border-2 border-white text-lg ${
+                      isSubmitBlocked
+                        ? 'bg-slate-600/70 opacity-60 cursor-not-allowed'
+                        : 'bg-slate-900 hover:bg-black active:scale-95 cursor-pointer'
+                    }`}
                   >
                     {(t as any).insertSecretNumbers}
                   </button>
                   <button
                     onClick={() => setIsSecretNumModalOpen(false)}
-                    className="w-14 h-14 flex items-center justify-center rounded-xl font-bold text-white bg-red-600 hover:bg-red-700 transition-colors border-2 border-slate-900 shadow-md active:scale-95 shrink-0"
+                    className="w-14 h-14 flex items-center justify-center rounded-xl font-bold text-white bg-red-600 hover:bg-red-700 transition-colors border-2 border-slate-900 shadow-md active:scale-95 shrink-0 cursor-pointer"
                   >
                     <X className="w-8 h-8" strokeWidth={3} />
                   </button>
@@ -7107,7 +7597,8 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
               </div>
             </motion.div>
           </motion.div>
-        )}
+          );
+        })()}
       </AnimatePresence>
 
       <Suspense fallback={null}>

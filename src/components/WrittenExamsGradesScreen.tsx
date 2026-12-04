@@ -6,7 +6,7 @@ import { ArrowRight, ArrowLeft, Search, CheckCircle2, Check, Plus, X, Trash2, Ro
 import { Language, StudentData, AssessmentGrades, EducationType } from '../types';
 import { formatNumberDigits, NumberLang, parseNumberDigits } from '../utils/numberLangHelper';
 import { translations, applyTechnicalAssessmentTerms, isTechnicalEducationSchool } from '../i18n';
-import { getGradingSettings, GradingSettings, getPrimaryStudentMercyBoosts, roundToOneDecimal, isStudentExemptFromSubject } from '../utils/gradingSettings';
+import { getGradingSettings, GradingSettings, getPrimaryStudentMercyBoosts, roundToOneDecimal, isStudentExemptFromSubject, isSubjectActiveInSemester, isTechCompetencyOnlySubject, isTechNoWrittenNonAddedSubject } from '../utils/gradingSettings';
 import { ActionMenuButton } from './ActionMenuButton';
 import { BrandHeader } from './BrandHeader';
 import { ScrollFadeMenuCard } from './ScrollFadeContainer';
@@ -237,7 +237,7 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
   }, [hoveredNotesTooltip]);
 
   
-  const [customCols, setCustomCols] = useState<{key: string, label: string, labelEn?: string, isAddedToTotal?: boolean, maxGrade?: number, actualMaxGrade?: number, maxAssessmentsGrade?: number, maxWrittenGrade?: number, hasWrittenExam?: boolean, minPassPercentage?: number, minTotalPassPercentage?: number, learningOutcomesType?: 'pass_fail' | 'grades', learningDomain?: string, hasPracticalExam?: boolean, maxPracticalGrade?: number, isBranched?: boolean, branches?: string[]}[]>(() => {
+  const [customCols, setCustomCols] = useState<{key: string, label: string, labelEn?: string, isAddedToTotal?: boolean, maxGrade?: number, actualMaxGrade?: number, maxAssessmentsGrade?: number, maxWrittenGrade?: number, hasWrittenExam?: boolean, minPassPercentage?: number, minTotalPassPercentage?: number, learningOutcomesType?: 'pass_fail' | 'grades', learningDomain?: string, hasPracticalExam?: boolean, maxPracticalGrade?: number, isBranched?: boolean, branches?: string[], inFirstSemester?: boolean, inSecondSemester?: boolean}[]>(() => {
     const isHomeschoolInit = systemType === 'homeschool' || Boolean(title && (title.includes('منازل') || title.toLowerCase().includes('homeschool')));
     const isMiddleOrSecStage = stage === 'middle' || stage === 'prep' || stage === 'secondary';
     const isMiddleHomeschoolInit = (isMiddleOrSecStage || Boolean(title && (title.includes('المرحلة الإعدادية') || title.includes('المرحلة الثانوية') || title.includes('ثانوي')))) && isHomeschoolInit;
@@ -790,7 +790,7 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
   }, [stage, selectedGrade]);
 
 
-  const [defaultSubjectsOverrides, setDefaultSubjectsOverrides] = useState<{ [key: string]: { label?: string, labelEn?: string, maxAssessmentsGrade?: number, maxWrittenGrade?: number, minPassPercentage?: number, minTotalPassPercentage?: number, maxGrade?: number, actualMaxGrade?: number, isAddedToTotal?: boolean, hasWrittenExam?: boolean, learningOutcomesType?: 'pass_fail' | 'grades', hasPracticalExam?: boolean, maxPracticalGrade?: number, isBranched?: boolean, branches?: string[] } }>(() => {
+  const [defaultSubjectsOverrides, setDefaultSubjectsOverrides] = useState<{ [key: string]: { label?: string, labelEn?: string, maxAssessmentsGrade?: number, maxWrittenGrade?: number, minPassPercentage?: number, minTotalPassPercentage?: number, maxGrade?: number, actualMaxGrade?: number, isAddedToTotal?: boolean, hasWrittenExam?: boolean, learningOutcomesType?: 'pass_fail' | 'grades', hasPracticalExam?: boolean, maxPracticalGrade?: number, isBranched?: boolean, branches?: string[], inFirstSemester?: boolean, inSecondSemester?: boolean } }>(() => {
     const saved = localStorage.getItem(`${stage}_${selectedGrade}_assessments_default_overrides`);
     const parsedOvr = saved ? JSON.parse(saved) : {};
     const isP1Init = stage === 'primary' && (
@@ -1246,7 +1246,8 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
   );
   const isKindergarten = stage === 'kindergarten';
   const isMax40 = stage === 'primary';
-  const isMiddleOrSecondaryOrTechnical = stage === 'middle' || stage === 'prep' || stage === 'secondary' || stage.includes('technical');
+  const isTechnicalStage = isTechnicalEducationSchool(educationType, stage);
+  const isMiddleOrSecondaryOrTechnical = stage === 'middle' || stage === 'prep' || stage === 'secondary' || isTechnicalStage || stage.includes('technical');
   const showTotalAndEval = true;
   const subjectMax = isMax40 ? 40 : 100;
   const isFirstSemester = semester === 'first' || semester === 'الفصل الدراسي الأول';
@@ -1357,6 +1358,9 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
   const [newFieldMinTotalPassPercentage, setNewFieldMinTotalPassPercentage] = useState('50');
   const [newFieldActualMaxGrade, setNewFieldActualMaxGrade] = useState('100');
   const [newFieldLearningOutcomes, setNewFieldLearningOutcomes] = useState<'pass_fail' | 'grades'>('grades');
+  const [newFieldInFirstSemester, setNewFieldInFirstSemester] = useState(false);
+  const [newFieldInSecondSemester, setNewFieldInSecondSemester] = useState(false);
+  const [newFieldSemError, setNewFieldSemError] = useState('');
   const [newFieldKgDomain, setNewFieldKgDomain] = useState<string>(KG_LEARNING_DOMAINS[0]);
   const [newFieldIsBranched, setNewFieldIsBranched] = useState(false);
   const [newFieldBranches, setNewFieldBranches] = useState<string[]>([]);
@@ -1396,6 +1400,9 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
     setNewFieldMaxWrittenGrade(getDefaultWrittenGrade(stage));
     setNewFieldHasPracticalExam(false);
     setNewFieldMaxPracticalGrade('');
+    setNewFieldInFirstSemester(false);
+    setNewFieldInSecondSemester(false);
+    setNewFieldSemError('');
   }, [stage, systemType, title]);
 
   const [isSelectEditFieldModalOpen, setIsSelectEditFieldModalOpen] = useState(false);
@@ -1434,6 +1441,9 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
   const [editFieldMinTotalPassPercentage, setEditFieldMinTotalPassPercentage] = useState('50');
   const [editFieldActualMaxGrade, setEditFieldActualMaxGrade] = useState('100');
   const [editFieldLearningOutcomes, setEditFieldLearningOutcomes] = useState<'pass_fail' | 'grades'>('grades');
+  const [editFieldInFirstSemester, setEditFieldInFirstSemester] = useState(false);
+  const [editFieldInSecondSemester, setEditFieldInSecondSemester] = useState(false);
+  const [editFieldSemError, setEditFieldSemError] = useState('');
   const [editFieldKgDomain, setEditFieldKgDomain] = useState<string>(KG_LEARNING_DOMAINS[0]);
   const [editFieldIsBranched, setEditFieldIsBranched] = useState(false);
   const [editFieldBranches, setEditFieldBranches] = useState<string[]>([]);
@@ -1463,6 +1473,38 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
     if (targetStudent && isStudentExemptFromSubject(targetStudent, String(field))) {
       return;
     }
+    const customCol = customCols.find(c => c.key === field);
+    const ovr = defaultSubjectsOverrides?.[field as string];
+    const isCompetencyOnly = isTechCompetencyOnlySubject(customCol, ovr, educationType, stage);
+    const isTechNoWritten = isTechNoWrittenNonAddedSubject(customCol, ovr, educationType, stage);
+
+    if (isCompetencyOnly) {
+      const trimmedComp = value.trim();
+      const normalizedComp = (trimmedComp === 'غ' || trimmedComp.toLowerCase() === 'a') ? 'غ' : trimmedComp;
+      if (!['', 'جدير', 'غير جدير', 'غ'].includes(normalizedComp)) {
+        return;
+      }
+      const newData = localData.map(student => {
+        if (student.id === id) {
+          const currentWrittenExams = student.writtenExams || {};
+          const currentSemesterGrades = currentWrittenExams[semester] || {};
+          return {
+            ...student,
+            writtenExams: {
+              ...currentWrittenExams,
+              [semester]: {
+                ...currentSemesterGrades,
+                [field]: normalizedComp,
+              }
+            }
+          };
+        }
+        return student;
+      });
+      onChange(newData);
+      return;
+    }
+
     // Validate number between 0 and subjectMax, or allow absence marks based on language
     const trimmedValue = value.trim();
     const isAbsence = trimmedValue === 'غ' || trimmedValue.toLowerCase() === 'a';
@@ -1474,9 +1516,9 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
         const numVal = parseFloat(value.replace(',', '.'));
         
         let colMax = isMiddleHomeschool ? 100 : subjectMax;
-        const customCol = customCols.find(c => c.key === field);
-        const ovr = defaultSubjectsOverrides?.[field as string];
-        if (isMiddleHomeschool) {
+        if (isTechNoWritten) {
+          colMax = ovr?.maxAssessmentsGrade ?? customCol?.maxAssessmentsGrade ?? ovr?.maxGrade ?? customCol?.maxGrade ?? 100;
+        } else if (isMiddleHomeschool) {
           colMax = ovr?.maxWrittenGrade !== undefined ? ovr.maxWrittenGrade : 100;
         } else if (ovr?.maxWrittenGrade !== undefined) {
           colMax = ovr.maxWrittenGrade;
@@ -1547,6 +1589,8 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
     const targetSubjects = customCols.filter(c => {
       if (isStudentExemptFromSubject(student, c.key)) return false;
       const override = defaultSubjectsOverrides?.[c.key];
+      if (!isSubjectActiveInSemester(c, semKey, override)) return false;
+      if (isTechCompetencyOnlySubject(c, override, educationType, stage)) return false;
       const isAdded = override?.isAddedToTotal !== undefined ? override.isAddedToTotal : (c.isAddedToTotal !== false);
       return forAdded ? isAdded : !isAdded;
     });
@@ -1559,11 +1603,12 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
     targetSubjects.forEach(c => {
       const override = defaultSubjectsOverrides?.[c.key];
       const hasWritten = override?.hasWrittenExam !== undefined ? override.hasWrittenExam : (c.hasWrittenExam !== false);
+      const isTechNoWrittenNonAdded = isTechNoWrittenNonAddedSubject(c, override, educationType, stage);
       const boost = mercyBoosts[c.key];
 
       const includeAssess = !(isSec2Modern && forAdded);
-      if (includeAssess && assess) {
-        const rawVal = (assess as any)[c.key];
+      if (isTechNoWrittenNonAdded) {
+        const rawVal = (written as any)?.[c.key] ?? (assess as any)?.[c.key];
         if (rawVal !== undefined && rawVal !== null && rawVal !== '') {
           const trimmedVal = typeof rawVal === 'string' ? rawVal.trim() : rawVal;
           const isAbsence = trimmedVal === 'غ' || (typeof trimmedVal === 'string' && trimmedVal.toLowerCase() === 'a');
@@ -1573,17 +1618,30 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
             hasValue = true;
           }
         }
-      }
+      } else {
+        if (includeAssess && assess) {
+          const rawVal = (assess as any)[c.key];
+          if (rawVal !== undefined && rawVal !== null && rawVal !== '') {
+            const trimmedVal = typeof rawVal === 'string' ? rawVal.trim() : rawVal;
+            const isAbsence = trimmedVal === 'غ' || (typeof trimmedVal === 'string' && trimmedVal.toLowerCase() === 'a');
+            const baseVal = isAbsence ? 0 : parseFloat(typeof rawVal === 'string' ? rawVal.replace(',', '.') : rawVal);
+            if (!isNaN(baseVal) || isAbsence) {
+              semTotal += isNaN(baseVal) ? 0 : baseVal;
+              hasValue = true;
+            }
+          }
+        }
 
-      if (written && hasWritten) {
-        const rawVal = (written as any)[c.key];
-        if (rawVal !== undefined && rawVal !== null && rawVal !== '') {
-          const trimmedVal = typeof rawVal === 'string' ? rawVal.trim() : rawVal;
-          const isAbsence = trimmedVal === 'غ' || (typeof trimmedVal === 'string' && trimmedVal.toLowerCase() === 'a');
-          const baseVal = isAbsence ? 0 : parseFloat(typeof rawVal === 'string' ? rawVal.replace(',', '.') : rawVal);
-          if (!isNaN(baseVal) || isAbsence) {
-            semTotal += isNaN(baseVal) ? 0 : baseVal;
-            hasValue = true;
+        if (written && hasWritten) {
+          const rawVal = (written as any)[c.key];
+          if (rawVal !== undefined && rawVal !== null && rawVal !== '') {
+            const trimmedVal = typeof rawVal === 'string' ? rawVal.trim() : rawVal;
+            const isAbsence = trimmedVal === 'غ' || (typeof trimmedVal === 'string' && trimmedVal.toLowerCase() === 'a');
+            const baseVal = isAbsence ? 0 : parseFloat(typeof rawVal === 'string' ? rawVal.replace(',', '.') : rawVal);
+            if (!isNaN(baseVal) || isAbsence) {
+              semTotal += isNaN(baseVal) ? 0 : baseVal;
+              hasValue = true;
+            }
           }
         }
       }
@@ -1619,6 +1677,8 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
     let hasValue = false;
     const addedSubjects = customCols.filter(c => {
       const override = defaultSubjectsOverrides?.[c.key];
+      if (!isSubjectActiveInSemester(c, isSecondSemester ? 'second' : 'first', override)) return false;
+      if (isTechCompetencyOnlySubject(c, override, educationType, stage)) return false;
       return override?.isAddedToTotal !== undefined ? override.isAddedToTotal : (c.isAddedToTotal !== false);
     });
     addedSubjects.forEach(c => {
@@ -1661,12 +1721,15 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
     let total = 0;
     const notAddedSubjects = customCols.filter(c => {
       const override = defaultSubjectsOverrides?.[c.key];
+      if (!isSubjectActiveInSemester(c, isSecondSemester ? 'second' : 'first', override)) return false;
+      if (isTechCompetencyOnlySubject(c, override, educationType, stage)) return false;
       return override?.isAddedToTotal !== undefined ? !override.isAddedToTotal : (c.isAddedToTotal === false);
     });
     notAddedSubjects.forEach(c => {
       const override = defaultSubjectsOverrides?.[c.key];
       const hasWritten = override?.hasWrittenExam !== undefined ? override.hasWrittenExam : (c.hasWrittenExam !== false);
-      if (writtenGrades && hasWritten) {
+      const isTechNoWrittenNonAdded = isTechNoWrittenNonAddedSubject(c, override, educationType, stage);
+      if (writtenGrades && (hasWritten || isTechNoWrittenNonAdded)) {
         const rawVal = (writtenGrades as any)[c.key];
         if (rawVal !== undefined && rawVal !== null && rawVal !== '') {
           const trimmedVal = typeof rawVal === 'string' ? rawVal.trim() : rawVal;
@@ -2135,7 +2198,6 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
   const isPrimary = stage === 'primary';
   const isMiddle = stage === 'middle' || stage === 'prep';
   const isSecondary = stage === 'secondary';
-  const isTechnicalStage = isTechnicalEducationSchool(educationType, stage);
 
   const splitSubjectMaxMap: Record<string, number> = isMiddle
     ? {
@@ -2173,7 +2235,7 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
   const totalMax = isSec2Modern ? 400 : customCols.reduce((sum, c) => {
     const ovr = defaultSubjectsOverrides?.[c.key];
     const isAdded = ovr?.isAddedToTotal !== undefined ? ovr.isAddedToTotal : (c.isAddedToTotal !== false);
-    if (!isAdded) return sum;
+    if (!isAdded || isTechCompetencyOnlySubject(c, ovr, educationType, stage)) return sum;
     if (isKindergarten) {
       return sum + (ovr?.maxGrade !== undefined ? ovr.maxGrade : (c.maxGrade !== undefined ? c.maxGrade : 100));
     }
@@ -2202,7 +2264,7 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
     return customCols.reduce((sum, c) => {
       const ovr = defaultSubjectsOverrides?.[c.key];
       const isAdded = ovr?.isAddedToTotal !== undefined ? ovr.isAddedToTotal : (c.isAddedToTotal !== false);
-      if (!isAdded) return sum;
+      if (!isAdded || isTechCompetencyOnlySubject(c, ovr, educationType, stage)) return sum;
       if (isStudentExemptFromSubject(student, c.key)) return sum;
       if (isKindergarten) {
         return sum + (ovr?.maxGrade !== undefined ? ovr.maxGrade : (c.maxGrade !== undefined ? c.maxGrade : 100));
@@ -2284,32 +2346,56 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
     };
   });
 
+  const activeWrittenSemKey: 'first' | 'second' = isFirstSemester ? 'first' : 'second';
+
   const notAddedCols = customCols.filter(c => {
     const override = defaultSubjectsOverrides?.[c.key];
     const hasWritten = override?.hasWrittenExam !== undefined ? override.hasWrittenExam : (c.hasWrittenExam !== false);
     const isAdded = override?.isAddedToTotal !== undefined ? override.isAddedToTotal : (c.isAddedToTotal !== false);
+    const isTechNoWritten = isTechNoWrittenNonAddedSubject(c, override, educationType, stage);
+    if (isTechNoWritten) {
+      return isSubjectActiveInSemester(c, activeWrittenSemKey, override);
+    }
     return hasWritten && !isAdded;
   }).map(c => {
     const override = defaultSubjectsOverrides?.[c.key];
-    const maxWrittenGrade = isMiddleHomeschool
-      ? (override?.maxWrittenGrade !== undefined ? override.maxWrittenGrade : 100)
-      : (override?.maxWrittenGrade !== undefined ? override.maxWrittenGrade : c.maxWrittenGrade);
-    const maxAssessmentsGrade = isMiddleHomeschool
-      ? 0
-      : (override?.maxAssessmentsGrade !== undefined ? override.maxAssessmentsGrade : c.maxAssessmentsGrade);
-    const actualMaxGrade = override?.actualMaxGrade !== undefined 
-      ? override.actualMaxGrade 
-      : (c.actualMaxGrade !== undefined ? c.actualMaxGrade : (splitSubjectMaxMap[c.key] ?? 100));
-    const minPassPercentage = override?.minPassPercentage !== undefined ? override.minPassPercentage : c.minPassPercentage;
+    const isTechNoWritten = isTechNoWrittenNonAddedSubject(c, override, educationType, stage);
+    const isCompetencyOnly = isTechCompetencyOnlySubject(c, override, educationType, stage);
+    const hasWritten = !isTechNoWritten && ((override?.hasWrittenExam !== undefined ? override.hasWrittenExam : c.hasWrittenExam) !== false);
+    const maxWrittenGrade = isCompetencyOnly
+      ? undefined
+      : isMiddleHomeschool
+        ? (override?.maxWrittenGrade !== undefined ? override.maxWrittenGrade : 100)
+        : (hasWritten ? (override?.maxWrittenGrade !== undefined ? override.maxWrittenGrade : c.maxWrittenGrade) : undefined);
+    const maxAssessmentsGrade = isCompetencyOnly
+      ? undefined
+      : isMiddleHomeschool
+        ? 0
+        : (override?.maxAssessmentsGrade !== undefined ? override.maxAssessmentsGrade : c.maxAssessmentsGrade);
+    const actualMaxGrade = isCompetencyOnly
+      ? undefined
+      : (override?.actualMaxGrade !== undefined 
+          ? override.actualMaxGrade 
+          : (c.actualMaxGrade !== undefined ? c.actualMaxGrade : (splitSubjectMaxMap[c.key] ?? (isTechNoWritten ? (maxAssessmentsGrade ?? c.maxGrade ?? 100) : 100))));
+    const minPassPercentage = isCompetencyOnly ? undefined : (override?.minPassPercentage !== undefined ? override.minPassPercentage : c.minPassPercentage);
     const label = override?.label || c.label;
-    const learningOutcomesType = override?.learningOutcomesType || c.learningOutcomesType || 'grades';
+    const learningOutcomesType = isCompetencyOnly ? 'pass_fail' : (override?.learningOutcomesType || c.learningOutcomesType || 'grades');
+    const maxVal = isCompetencyOnly
+      ? undefined
+      : isTechNoWritten
+        ? (maxAssessmentsGrade ?? override?.maxGrade ?? c.maxGrade ?? 100)
+        : (isMiddleHomeschool ? 100 : (maxWrittenGrade !== undefined ? maxWrittenGrade : (isMax40 ? 60 : 100)));
     return {
       ...c,
       key: c.key, 
       label: (label || '').slice(0, 30), 
-      max: isMiddleHomeschool ? 100 : (maxWrittenGrade !== undefined ? maxWrittenGrade : (isMax40 ? 60 : 100)), 
+      max: maxVal, 
       isAddedToTotal: false,
-      hasWrittenExam: true,
+      hasWrittenExam: hasWritten,
+      isCompetencyOnly,
+      isTechNoWritten,
+      inFirstSemester: override?.inFirstSemester !== undefined ? override.inFirstSemester : c.inFirstSemester,
+      inSecondSemester: override?.inSecondSemester !== undefined ? override.inSecondSemester : c.inSecondSemester,
       maxWrittenGrade,
       maxAssessmentsGrade,
       actualMaxGrade,
@@ -2476,17 +2562,39 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
     const activeCustomCols = 'id' in studentOrGrades
       ? customCols.filter(c => !isStudentExemptFromSubject(studentOrGrades as StudentData, c.key))
       : customCols;
+    const assess1Cols = activeCustomCols.filter(c => {
+      const ovr = defaultSubjectsOverrides?.[c.key];
+      if (isTechNoWrittenNonAddedSubject(c, ovr, educationType, stage)) return false;
+      return isSubjectActiveInSemester(c, 'first', ovr);
+    });
+    const assess2Cols = activeCustomCols.filter(c => {
+      const ovr = defaultSubjectsOverrides?.[c.key];
+      if (isTechNoWrittenNonAddedSubject(c, ovr, educationType, stage)) return false;
+      return isSubjectActiveInSemester(c, 'second', ovr);
+    });
     const writtenCols = activeCustomCols.filter(c => c.hasWrittenExam !== false);
+    const techNoWrittenSem1Cols = activeCustomCols.filter(c => {
+      const ovr = defaultSubjectsOverrides?.[c.key];
+      return isTechNoWrittenNonAddedSubject(c, ovr, educationType, stage) && isSubjectActiveInSemester(c, 'first', ovr);
+    });
+    const techNoWrittenSem2Cols = activeCustomCols.filter(c => {
+      const ovr = defaultSubjectsOverrides?.[c.key];
+      return isTechNoWrittenNonAddedSubject(c, ovr, educationType, stage) && isSubjectActiveInSemester(c, 'second', ovr);
+    });
     const hasAnyWrittenCols = writtenCols.length > 0;
 
     // 1. تقييمات الفصل الدراسي الأول (كافة المواد)
-    const isAssess1Complete = isMiddleHomeschool || (activeCustomCols.length > 0 && activeCustomCols.every(c => isRecorded(assess1, c.key)));
+    const isAssess1Complete = isMiddleHomeschool || (activeCustomCols.length > 0 && assess1Cols.every(c => isRecorded(assess1, c.key)));
     // 2. تقييمات الفصل الدراسي الثاني (كافة المواد)
-    const isAssess2Complete = isMiddleHomeschool || (activeCustomCols.length > 0 && activeCustomCols.every(c => isRecorded(assess2, c.key)));
+    const isAssess2Complete = isMiddleHomeschool || (activeCustomCols.length > 0 && assess2Cols.every(c => isRecorded(assess2, c.key)));
     // 3. امتحانات الفصل الدراسي الأول (كافة المواد التي لها امتحان تحريري)
-    const isWritten1Complete = !hasAnyWrittenCols || writtenCols.every(c => isRecorded(written1, c.key));
+    const isWritten1Complete =
+      (!hasAnyWrittenCols || writtenCols.every(c => isRecorded(written1, c.key))) &&
+      techNoWrittenSem1Cols.every(c => isRecorded(written1, c.key) || isRecorded(assess1, c.key));
     // 4. امتحانات الفصل الدراسي الثاني (كافة المواد التي لها امتحان تحريري)
-    const isWritten2Complete = !hasAnyWrittenCols || writtenCols.every(c => isRecorded(written2, c.key));
+    const isWritten2Complete =
+      (!hasAnyWrittenCols || writtenCols.every(c => isRecorded(written2, c.key))) &&
+      techNoWrittenSem2Cols.every(c => isRecorded(written2, c.key) || isRecorded(assess2, c.key));
 
     // عند عدم رصد درجات أى مادة فى أى شاشة من الشاشات الأربعة:
     if (!isAssess1Complete || !isAssess2Complete || !isWritten1Complete || !isWritten2Complete) {
@@ -2532,20 +2640,45 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
       const isReligion = c.key === 'religion' || (c.label && c.label.includes('دين'));
       const hasWritten = (ovr?.hasWrittenExam !== undefined ? ovr.hasWrittenExam : c.hasWrittenExam) !== false;
 
+      const isTechNoWrittenNonAdded = isTechNoWrittenNonAddedSubject(c, ovr, educationType, stage);
+
+      if (isTechCompetencyOnlySubject(c, ovr, educationType, stage)) {
+        const inSem1 = isSubjectActiveInSemester(c, 'first', ovr);
+        const inSem2 = isSubjectActiveInSemester(c, 'second', ovr);
+        const raw1 = String((written1 as any)?.[c.key] ?? (assess1 as any)?.[c.key] ?? '').trim();
+        const raw2 = String((written2 as any)?.[c.key] ?? (assess2 as any)?.[c.key] ?? '').trim();
+        const failSem1 = inSem1 && raw1 !== 'جدير';
+        const failSem2 = inSem2 && raw2 !== 'جدير';
+        if (failSem1 || failSem2) {
+          failingSubjectsCount++;
+          if (isReligion) failedReligion = true;
+          secondSessionSubjectNames.push(c.label);
+          const reasons: string[] = [];
+          if (failSem1) reasons.push(`الفصل الدراسي الأول: ${raw1 || 'غير مرصود'}`);
+          if (failSem2) reasons.push(`الفصل الدراسي الثاني: ${raw2 || 'غير مرصود'}`);
+          failingDetails.push(applyTechnicalAssessmentTerms(`مادة ${c.label} : ${reasons.join(' - ')}`, educationType, stage));
+        }
+        return;
+      }
+
       // فى المرحلة الإعدادية منازل: حذف المواد التى ليس لها امتحان تحريرى من معادلات مواد الرسوب
       if (isMiddleHomeschool && !hasWritten) {
         return;
       }
       const maxAssess = isMiddleHomeschool
         ? 0
-        : (ovr?.maxAssessmentsGrade !== undefined ? ovr.maxAssessmentsGrade : (c.maxAssessmentsGrade !== undefined ? c.maxAssessmentsGrade : (c.maxGrade !== undefined ? c.maxGrade : (isMax40 ? 40 : 70))));
+        : (ovr?.maxAssessmentsGrade !== undefined ? ovr.maxAssessmentsGrade : (c.maxAssessmentsGrade !== undefined ? c.maxAssessmentsGrade : (c.maxGrade !== undefined ? c.maxGrade : (hasWritten ? (isMax40 ? 40 : 70) : 100))));
       const maxWritten = hasWritten ? (ovr?.maxWrittenGrade !== undefined ? ovr.maxWrittenGrade : (c.maxWrittenGrade !== undefined ? c.maxWrittenGrade : (isMiddleHomeschool ? 100 : (isMax40 ? 60 : 30)))) : 0;
       const subjectMax = maxAssess + maxWritten;
       const boost = mercyBoosts[c.key];
 
       // مجموع الفصل الدراسي الأول = تقييمات + امتحانات
-      const a1 = assess1 ? parseVal((assess1 as any)[c.key]) : 0;
-      const a2 = assess2 ? parseVal((assess2 as any)[c.key]) : 0;
+      const a1 = isTechNoWrittenNonAdded
+        ? parseVal((written1 as any)?.[c.key] ?? (assess1 as any)?.[c.key])
+        : (assess1 ? parseVal((assess1 as any)[c.key]) : 0);
+      const a2 = isTechNoWrittenNonAdded
+        ? parseVal((written2 as any)?.[c.key] ?? (assess2 as any)?.[c.key])
+        : (assess2 ? parseVal((assess2 as any)[c.key]) : 0);
       const w1 = (written1 && hasWritten) ? parseVal((written1 as any)[c.key]) : 0;
       const w2 = (written2 && hasWritten) ? parseVal((written2 as any)[c.key]) : 0;
 
@@ -2823,8 +2956,10 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
       [...addedCols, ...notAddedCols].map((c) => ({
         key: c.key,
         label: c.label,
-        max: isMiddleHomeschool ? 100 : (c.max ?? c.maxWrittenGrade),
+        max: (c as any).isCompetencyOnly ? undefined : (isMiddleHomeschool ? 100 : (c.max ?? c.maxWrittenGrade)),
         isAddedToTotal: c.isAddedToTotal,
+        isCompetencyOnly: (c as any).isCompetencyOnly,
+        isTechNoWritten: (c as any).isTechNoWritten,
       })),
     [addedCols, notAddedCols, isMiddleHomeschool]
   );
@@ -2896,7 +3031,11 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
     return 200;
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>, rowIndex: number, colKey: string) => {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement | HTMLSelectElement>, rowIndex: number, colKey: string) => {
+    if ((e.target as HTMLElement)?.tagName === 'SELECT' && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      return;
+    }
+
     const editableCols = cols.filter(c => !(c as any).isReadonly).map(c => c.key);
     const currentEditableIndex = editableCols.indexOf(colKey);
 
@@ -2945,7 +3084,7 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
     if (nextRow !== rowIndex || nextEditableIndex !== currentEditableIndex) {
       e.preventDefault();
       const nextColKey = editableCols[nextEditableIndex];
-      const nextInput = document.getElementById(`grade-cell-${nextRow}-${nextColKey}`) as HTMLInputElement;
+      const nextInput = document.getElementById(`grade-cell-${nextRow}-${nextColKey}`) as (HTMLInputElement | HTMLSelectElement | null);
       if (nextInput) {
         try {
           nextInput.focus({ preventScroll: true });
@@ -2953,12 +3092,17 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
           nextInput.focus();
         }
         try {
-          nextInput.select();
+          if ('select' in nextInput && typeof nextInput.select === 'function') {
+            nextInput.select();
+          }
         } catch {}
         ensureCellVisible(nextInput);
       }
     }
   };
+
+  const isAddTechNonTotal = isTechnicalStage && !isKindergarten && !newFieldIsAddedToTotal;
+  const isEditTechNonTotal = isTechnicalStage && !isKindergarten && !editFieldIsAddedToTotal;
 
   return (
     <div
@@ -3887,21 +4031,26 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                       {cols.map((col, idx) => {
                         if (col.key === 'percentage' || col.key === 'evaluation' || col.key === 'procedure' || col.key === 'finalResult' || col.key === 'studentRank' || col.key === 'notes' || col.key === 'notesCount' || col.key === 'failedSubjects' || col.key === 'failedCount') return null;
                         const colWidth = getSubjectColWidth(col);
-                        const isSplitSubjectHeader = isSecondSemester && (
+                        const isSplitSubjectHeader = isSecondSemester && !(col as any).isCompetencyOnly && (
                           (isMiddle && (splitSubjectMaxMap[col.key] !== undefined || !(col as any).isReadonly)) ||
                           ((isPrimary || isSecondary || isTechnicalStage) && !(col as any).isReadonly)
                         );
                         if (isSplitSubjectHeader) {
+                          const isTechNoWrittenCol = Boolean((col as any).isTechNoWritten);
                           const actualMaxGrade = (isPrimary && col.key === 'arabic')
                             ? 100
                             : ((col as any).actualMaxGrade !== undefined)
                               ? (col as any).actualMaxGrade
                               : (splitSubjectMaxMap[col.key] !== undefined)
                                 ? splitSubjectMaxMap[col.key]
-                                : (isPrimary || isSecondary || isTechnicalStage)
-                                  ? (((col as any).maxAssessmentsGrade ?? (isPrimary ? 40 : 70)) + ((col as any).maxWrittenGrade ?? (col.max ?? (isPrimary ? 60 : 30))))
-                                  : (((col as any).maxAssessmentsGrade ?? 70) + ((col as any).maxWrittenGrade ?? (col.max ?? 30)));
-                          const writtenMaxGrade = isMiddleHomeschool ? 100 : (col.max ?? (isMiddle || isSecondary || isTechnicalStage ? 30 : 60));
+                                : isTechNoWrittenCol
+                                  ? ((col as any).maxAssessmentsGrade ?? col.max ?? 100)
+                                  : (isPrimary || isSecondary || isTechnicalStage)
+                                    ? (((col as any).maxAssessmentsGrade ?? (isPrimary ? 40 : 70)) + ((col as any).maxWrittenGrade ?? (col.max ?? (isPrimary ? 60 : 30))))
+                                    : (((col as any).maxAssessmentsGrade ?? 70) + ((col as any).maxWrittenGrade ?? (col.max ?? 30)));
+                          const writtenMaxGrade = isTechNoWrittenCol
+                            ? ((col as any).maxAssessmentsGrade ?? col.max ?? 100)
+                            : (isMiddleHomeschool ? 100 : (col.max ?? (isMiddle || isSecondary || isTechnicalStage ? 30 : 60)));
                           return (
                             <th 
                               key={`${col.key}-score`} 
@@ -3961,9 +4110,11 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                             style={{ minWidth: `${colWidth}px`, width: `${colWidth}px` }}
                             className="py-2 px-2 border-2 border-slate-900 bg-transparent text-center h-[50px]"
                           >
-                            {col.max !== undefined && (
+                            {(col as any).isCompetencyOnly ? (
+                              <span className="text-lg font-black inline-block mt-1 text-indigo-800">جدير - غير جدير</span>
+                            ) : col.max !== undefined ? (
                               <span className="text-2xl font-black inline-block mt-1 text-blue-700">{formatNumberDigits(col.key === "total" ? (isSec2Modern ? 400 : (isMiddleHomeschool && !(col as any).isReadonly ? 100 : col.max)) : (isSec2Modern && isFirstSemester ? ((col as any).maxWrittenGrade ?? col.max) : (isMiddleHomeschool && !(col as any).isReadonly ? 100 : col.max)), numberLang)}</span>
-                            )}
+                            ) : null}
                           </th>
                         );
                       })}
@@ -3980,6 +4131,7 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                     {filteredData.map((student, index) => {
                       const sIdx = localData.findIndex(s => s.id === student.id);
                       const grades = student.writtenExams?.[semester] || {};
+                      const fallbackAssessGrades = student.assessments?.[semester] || {};
                       const studentMercyBoosts = isSecondSemester && hasMercyStage
                         ? getPrimaryStudentMercyBoosts(student, stage, customCols, defaultSubjectsOverrides, gradingSettings, selectedGrade)
                         : {};
@@ -3987,7 +4139,7 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                       const isMissingData = !student.name || cols.some(col => {
                         if ((col as any).isReadonly) return false;
                         if (isStudentExemptFromSubject(student, col.key)) return false;
-                        const val = (grades as any)[col.key];
+                        const val = (grades as any)[col.key] ?? ((col as any).isTechNoWritten ? (fallbackAssessGrades as any)[col.key] : undefined);
                         return val === undefined || val === null || val === '';
                       });
 
@@ -4563,7 +4715,7 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                                 national_education: 0.125
                               }
                             : {};
-                        const isSplitSubjectCell = isSecondSemester && (
+                        const isSplitSubjectCell = isSecondSemester && !(col as any).isCompetencyOnly && (
                           (isMiddle && (splitSubjectPercentageMap[col.key] !== undefined || !(col as any).isReadonly)) ||
                           ((isPrimary || isSecondary || isTechnicalStage) && !(col as any).isReadonly)
                         );
@@ -4584,19 +4736,24 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                             return { val: num, has: true };
                           };
 
+                          const isTechNoWrittenCol = Boolean((col as any).isTechNoWritten);
                           const a1 = extractGradeNum(assess1);
                           const w1 = extractGradeNum(written1);
                           const a2 = extractGradeNum(assess2);
                           const w2 = extractGradeNum(written2);
 
                           const mercyBoost = isSecondSemester && hasMercyStage ? studentMercyBoosts[col.key] : undefined;
-                          const cellDisplayValue = (grades as any)[col.key] ?? '';
+                          const cellDisplayValue = (grades as any)[col.key] ?? (isTechNoWrittenCol ? (fallbackAssessGrades as any)[col.key] : undefined) ?? '';
 
-                          const hasAnySubjectGrade = a1.has || w1.has || a2.has || w2.has;
-                          const allSubjectGradesSum = a1.val + w1.val + a2.val + w2.val;
-                          const twoSemRawMax = isMiddleHomeschool
-                            ? 200
-                            : (((col as any).maxAssessmentsGrade ?? (isPrimary ? 40 : 70)) + ((col as any).maxWrittenGrade ?? (col.max ?? (isPrimary ? 60 : 30)))) * 2;
+                          const techS1 = w1.has ? w1 : a1;
+                          const techS2 = w2.has ? w2 : a2;
+                          const hasAnySubjectGrade = isTechNoWrittenCol ? (techS1.has || techS2.has) : (a1.has || w1.has || a2.has || w2.has);
+                          const allSubjectGradesSum = isTechNoWrittenCol ? (techS1.val + techS2.val) : (a1.val + w1.val + a2.val + w2.val);
+                          const twoSemRawMax = isTechNoWrittenCol
+                            ? (((col as any).maxAssessmentsGrade ?? col.max ?? 100) * 2)
+                            : (isMiddleHomeschool
+                                ? 200
+                                : (((col as any).maxAssessmentsGrade ?? (isPrimary ? 40 : 70)) + ((col as any).maxWrittenGrade ?? (col.max ?? (isPrimary ? 60 : 30)))) * 2);
                           const customActualPct = (col as any).actualMaxGrade !== undefined && twoSemRawMax > 0
                             ? ((col as any).actualMaxGrade / twoSemRawMax)
                             : undefined;
@@ -4660,7 +4817,41 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                           );
                         }
 
-                        const cellDisplayValue = (grades as any)[col.key] ?? '';
+                        const cellDisplayValue = (grades as any)[col.key] ?? ((col as any).isTechNoWritten ? (fallbackAssessGrades as any)[col.key] : undefined) ?? '';
+
+                        if ((col as any).isCompetencyOnly) {
+                          const compVal = String(cellDisplayValue).trim();
+                          const normalizedCompVal = (compVal === 'غ' || compVal.toLowerCase() === 'a') ? 'غ' : compVal;
+                          const isCompFail = normalizedCompVal === 'غير جدير' || normalizedCompVal === 'غ';
+                          const isCompPass = normalizedCompVal === 'جدير';
+                          return (
+                            <td
+                              key={col.key}
+                              style={{ minWidth: `${colWidth}px`, width: `${colWidth}px` }}
+                              className="p-0 border-2 border-slate-900 relative group/cell focus-within:ring-2 focus-within:ring-inset focus-within:ring-blue-600 focus-within:z-10 focus-within:bg-blue-50/40"
+                            >
+                              <select
+                                id={`grade-cell-${index}-${col.key}`}
+                                value={['جدير', 'غير جدير', 'غ'].includes(normalizedCompVal) ? normalizedCompVal : ''}
+                                onChange={(e) => handleGradeChange(student.id, col.key as keyof AssessmentGrades, e.target.value)}
+                                onKeyDown={(e) => handleKeyDown(e, index, col.key)}
+                                onFocus={(e) => {
+                                  ensureCellVisible(e.target);
+                                }}
+                                className={`w-full h-full bg-transparent border-none px-1 py-3 text-center text-xl focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-blue-600 cursor-pointer font-black ${
+                                  isCompFail ? 'text-red-600' : isCompPass ? 'text-emerald-700' : 'text-slate-800'
+                                }`}
+                                style={{ textAlignLast: 'center' }}
+                                dir="rtl"
+                              >
+                                <option value=""></option>
+                                <option value="جدير">جدير</option>
+                                <option value="غير جدير">غير جدير</option>
+                                <option value="غ">غ</option>
+                              </select>
+                            </td>
+                          );
+                        }
 
                         return (
                           <td 
@@ -4778,7 +4969,23 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                             type="radio"
                             name="isAddedToTotal"
                             checked={newFieldIsAddedToTotal}
-                            onChange={() => setNewFieldIsAddedToTotal(true)}
+                            onChange={() => {
+                              setNewFieldIsAddedToTotal(true);
+                              if (isTechnicalStage && !isKindergarten) {
+                                setNewFieldInFirstSemester(false);
+                                setNewFieldInSecondSemester(false);
+                                setNewFieldSemError('');
+                                setNewFieldMaxAssessmentsGrade(getDefaultAssessmentsGrade(stage));
+                                setNewFieldHasWrittenExam(true);
+                                setNewFieldMaxWrittenGrade(getDefaultWrittenGrade(stage));
+                                setNewFieldHasPracticalExam(false);
+                                setNewFieldMaxPracticalGrade('');
+                                setNewFieldMinPassPercentage('25');
+                                setNewFieldMinTotalPassPercentage('50');
+                                setNewFieldActualMaxGrade('100');
+                                setNewFieldLearningOutcomes('grades');
+                              }
+                            }}
                             className="w-5 h-5 text-indigo-600 border-amber-300 focus:ring-indigo-500"
                           />
                           <span className="font-bold text-indigo-900">{(t as any).addedToTotal}</span>
@@ -4788,12 +4995,65 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                             type="radio"
                             name="isAddedToTotal"
                             checked={!newFieldIsAddedToTotal}
-                            onChange={() => setNewFieldIsAddedToTotal(false)}
+                            onChange={() => {
+                              setNewFieldIsAddedToTotal(false);
+                              if (isTechnicalStage && !isKindergarten) {
+                                setNewFieldMaxAssessmentsGrade('');
+                                setNewFieldHasWrittenExam(false);
+                                setNewFieldMaxWrittenGrade('');
+                                setNewFieldHasPracticalExam(false);
+                                setNewFieldMaxPracticalGrade('');
+                                setNewFieldMinPassPercentage('');
+                                setNewFieldMinTotalPassPercentage('');
+                                setNewFieldActualMaxGrade('');
+                                setNewFieldLearningOutcomes('pass_fail');
+                                setNewFieldSemError('');
+                              }
+                            }}
                             className="w-5 h-5 text-indigo-600 border-amber-300 focus:ring-indigo-500"
                           />
                           <span className="font-bold text-indigo-900">{(t as any).notAddedToTotal}</span>
                         </label>
                       </div>
+                      {isTechnicalStage && !isKindergarten && (
+                        <div className={`mt-1 flex flex-col gap-1.5 rounded-xl border p-3 transition-all ${
+                          newFieldIsAddedToTotal
+                            ? 'border-slate-300/80 bg-white/40 opacity-50'
+                            : 'border-indigo-300 bg-white/75'
+                        }`}>
+                          <div className="flex flex-wrap items-center gap-5">
+                            <label className={`flex items-center gap-2 ${newFieldIsAddedToTotal ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
+                              <input
+                                type="checkbox"
+                                disabled={newFieldIsAddedToTotal}
+                                checked={newFieldInFirstSemester}
+                                onChange={(e) => {
+                                  setNewFieldInFirstSemester(e.target.checked);
+                                  if (e.target.checked || newFieldInSecondSemester) setNewFieldSemError('');
+                                }}
+                                className="w-5 h-5 rounded border-indigo-300 text-indigo-600 focus:ring-indigo-500 disabled:cursor-not-allowed"
+                              />
+                              <span className="font-bold text-indigo-900 text-sm">فى الفصل الدراسي الأول</span>
+                            </label>
+                            <label className={`flex items-center gap-2 ${newFieldIsAddedToTotal ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
+                              <input
+                                type="checkbox"
+                                disabled={newFieldIsAddedToTotal}
+                                checked={newFieldInSecondSemester}
+                                onChange={(e) => {
+                                  setNewFieldInSecondSemester(e.target.checked);
+                                  if (e.target.checked || newFieldInFirstSemester) setNewFieldSemError('');
+                                }}
+                                className="w-5 h-5 rounded border-indigo-300 text-indigo-600 focus:ring-indigo-500 disabled:cursor-not-allowed"
+                              />
+                              <span className="font-bold text-indigo-900 text-sm">فى الفصل الدراسي الثانى</span>
+                            </label>
+                          </div>
+                          {newFieldSemError && (
+                            <p className="text-xs font-bold text-red-600">{newFieldSemError}</p>
+                          )}
+                        </div>
+                      )}
                       {isKindergarten ? (
                         <>
                           <div>
@@ -4872,44 +5132,48 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                       ) : (
                         <>
                           {!isMiddleHomeschool && (
-                            <div>
+                            <div className={isAddTechNonTotal ? "opacity-50 pointer-events-none" : ""}>
                               <label className="block text-sm font-bold text-black mb-1.5 opacity-80">{applyTechnicalAssessmentTerms((t as any).maxAssessmentsGrade || 'الدرجة العظمى للتقييمات', educationType, stage)}</label>
                               <input
                                   type="text"
                                   inputMode="decimal"
+                                  disabled={isAddTechNonTotal}
                                   value={newFieldMaxAssessmentsGrade}
                                   onChange={(e) => handleSubjectModalNumberInput(e.target.value, setNewFieldMaxAssessmentsGrade)}
-                                  className="w-full bg-white/70 backdrop-blur-sm border border-slate-900 rounded-xl px-4 py-3.5 text-indigo-900 focus:outline-none focus:border-indigo-500 font-bold transition-colors shadow-inner"
+                                  className="w-full bg-white/70 backdrop-blur-sm border border-slate-900 rounded-xl px-4 py-3.5 text-indigo-900 focus:outline-none focus:border-indigo-500 font-bold transition-colors shadow-inner disabled:cursor-not-allowed disabled:bg-slate-100/60"
                               />
                             </div>
                           )}
                                       
-              <div className="mb-4">
-                <label className="flex items-center gap-2 cursor-pointer">
+              <div className={`mb-4 ${isAddTechNonTotal ? "opacity-50 pointer-events-none" : ""}`}>
+                <label className={`flex items-center gap-2 ${isAddTechNonTotal ? "cursor-not-allowed" : "cursor-pointer"}`}>
                   <input
                     type="checkbox"
+                    disabled={isAddTechNonTotal}
                     checked={newFieldHasWrittenExam}
                     onChange={(e) => setNewFieldHasWrittenExam(e.target.checked)}
-                    className="w-5 h-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                    className="w-5 h-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 disabled:cursor-not-allowed"
                   />
                   <span className="text-sm font-bold text-black opacity-80">{applyTechnicalAssessmentTerms('المادة لها إمتحان تحريرى', educationType, stage)}</span>
                 </label>
               </div>
-          <div className={!newFieldHasWrittenExam ? "opacity-50 pointer-events-none" : ""}>
+          <div className={(!newFieldHasWrittenExam || isAddTechNonTotal) ? "opacity-50 pointer-events-none" : ""}>
             <label className="block text-sm font-bold text-black mb-1.5 opacity-80">{(t as any).maxWrittenGrade}</label>
             <input
                 type="text"
                 inputMode="decimal"
+                disabled={!newFieldHasWrittenExam || isAddTechNonTotal}
                 value={newFieldMaxWrittenGrade}
                 onChange={(e) => handleSubjectModalNumberInput(e.target.value, setNewFieldMaxWrittenGrade)}
-                className="w-full bg-white/70 backdrop-blur-sm border border-slate-900 rounded-xl px-4 py-3.5 text-indigo-900 focus:outline-none focus:border-indigo-500 font-bold transition-colors shadow-inner"
+                className="w-full bg-white/70 backdrop-blur-sm border border-slate-900 rounded-xl px-4 py-3.5 text-indigo-900 focus:outline-none focus:border-indigo-500 font-bold transition-colors shadow-inner disabled:cursor-not-allowed disabled:bg-slate-100/60"
             />
         </div>
 
-              <div className="mt-4 mb-4">
-                <label className="flex items-center gap-2 cursor-pointer">
+              <div className={`mt-4 mb-4 ${isAddTechNonTotal ? "opacity-50 pointer-events-none" : ""}`}>
+                <label className={`flex items-center gap-2 ${isAddTechNonTotal ? "cursor-not-allowed" : "cursor-pointer"}`}>
                   <input
                     type="checkbox"
+                    disabled={isAddTechNonTotal}
                     checked={newFieldHasPracticalExam}
                     onChange={(e) => {
                       const checked = e.target.checked;
@@ -4918,26 +5182,26 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                         setNewFieldMaxPracticalGrade('');
                       }
                     }}
-                    className="w-5 h-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                    className="w-5 h-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer disabled:cursor-not-allowed"
                   />
                   <span className="text-sm font-bold text-black opacity-80">{applyTechnicalAssessmentTerms('المادة لها امتحان عملى', educationType, stage)}</span>
                 </label>
               </div>
-              <div className={`mb-3 ${!newFieldHasPracticalExam ? "opacity-50" : ""}`}>
+              <div className={`mb-3 ${(!newFieldHasPracticalExam || isAddTechNonTotal) ? "opacity-50 pointer-events-none" : ""}`}>
                 <label className="block text-sm font-bold text-black mb-1.5 opacity-80">
                   الدرجة العظمى للإمتحان العملى
                 </label>
                 <input
                   type="text"
                   inputMode="decimal"
-                  disabled={!newFieldHasPracticalExam}
+                  disabled={!newFieldHasPracticalExam || isAddTechNonTotal}
                   value={newFieldMaxPracticalGrade}
                   onChange={(e) => handleSubjectModalNumberInput(e.target.value, setNewFieldMaxPracticalGrade)}
                   placeholder={!newFieldHasPracticalExam ? "غير مفعل ( حدد الخيار أعلاه للتفعيل )" : "أدخل الدرجة العظمى للإمتحان العملى"}
                   className="w-full bg-white/70 backdrop-blur-sm border border-slate-900 rounded-xl px-4 py-3.5 text-indigo-900 focus:outline-none focus:border-indigo-500 font-bold transition-colors shadow-inner disabled:cursor-not-allowed disabled:bg-slate-100/60"
                 />
               </div>
-                            <div className={!newFieldHasWrittenExam ? "opacity-50 pointer-events-none" : ""}>
+                            <div className={(!newFieldHasWrittenExam || isAddTechNonTotal) ? "opacity-50 pointer-events-none" : ""}>
             <label className="block text-sm font-bold text-black mb-1.5 opacity-80">
               {applyTechnicalAssessmentTerms((t as any).minPassPercentage || 'النسبة المئوية للدرجة الأدنى لنجاح الطالب فى الامتحان التحريرى للمادة فى الفصل الدراسي الثانى', educationType, stage)}
             </label>
@@ -4945,15 +5209,16 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                 <input
                     type="text"
                     inputMode="decimal"
+                    disabled={!newFieldHasWrittenExam || isAddTechNonTotal}
                     value={newFieldMinPassPercentage}
                     onChange={(e) => handleSubjectModalNumberInput(e.target.value, setNewFieldMinPassPercentage)}
-                    className="w-full bg-white/70 backdrop-blur-sm border border-slate-900 rounded-xl px-4 py-3.5 text-indigo-900 focus:outline-none focus:border-indigo-500 font-bold transition-colors shadow-inner"
+                    className="w-full bg-white/70 backdrop-blur-sm border border-slate-900 rounded-xl px-4 py-3.5 text-indigo-900 focus:outline-none focus:border-indigo-500 font-bold transition-colors shadow-inner disabled:cursor-not-allowed disabled:bg-slate-100/60"
                 />
                 <span className="absolute end-4 font-bold text-slate-900">%</span>
             </div>
         </div>
 
-                            <div className="mt-1">
+                            <div className={`mt-1 ${isAddTechNonTotal ? "opacity-50 pointer-events-none" : ""}`}>
                               <label className="block text-sm font-bold text-black mb-1.5 opacity-80">
                                 {applyTechnicalAssessmentTerms('النسبة المئوية للدرجة الأدنى لنجاح الطالب فى كل الدرجات المخصصة للمادة', educationType, stage)}
                               </label>
@@ -4961,24 +5226,26 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                                 <input
                                   type="text"
                                   inputMode="decimal"
+                                  disabled={isAddTechNonTotal}
                                   value={newFieldMinTotalPassPercentage}
                                   onChange={(e) => handleSubjectModalNumberInput(e.target.value, setNewFieldMinTotalPassPercentage)}
-                                  className="w-full bg-white/70 backdrop-blur-sm border border-slate-900 rounded-xl px-4 py-3.5 text-indigo-900 focus:outline-none focus:border-indigo-500 font-bold transition-colors shadow-inner"
+                                  className="w-full bg-white/70 backdrop-blur-sm border border-slate-900 rounded-xl px-4 py-3.5 text-indigo-900 focus:outline-none focus:border-indigo-500 font-bold transition-colors shadow-inner disabled:cursor-not-allowed disabled:bg-slate-100/60"
                                 />
                                 <span className="absolute end-4 font-bold text-slate-900">%</span>
                               </div>
                             </div>
 
-                          <div className="mt-3">
+                          <div className={`mt-3 ${isAddTechNonTotal ? "opacity-50 pointer-events-none" : ""}`}>
                             <label className="block text-sm font-bold text-black mb-1.5 opacity-80">
                               {applyTechnicalAssessmentTerms((t as any).actualSubjectGrade || 'الدرجة الفعلية للمادة', educationType, stage)}
                             </label>
                             <input
                               type="text"
                               inputMode="decimal"
+                              disabled={isAddTechNonTotal}
                               value={newFieldActualMaxGrade}
                               onChange={(e) => handleSubjectModalNumberInput(e.target.value, setNewFieldActualMaxGrade)}
-                              className="w-full bg-white/70 backdrop-blur-sm border border-slate-900 rounded-xl px-4 py-3.5 text-indigo-900 focus:outline-none focus:border-indigo-500 font-bold transition-colors shadow-inner"
+                              className="w-full bg-white/70 backdrop-blur-sm border border-slate-900 rounded-xl px-4 py-3.5 text-indigo-900 focus:outline-none focus:border-indigo-500 font-bold transition-colors shadow-inner disabled:cursor-not-allowed disabled:bg-slate-100/60"
                             />
                           </div>
 
@@ -5150,11 +5417,21 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                           setNewFieldIsBranched(false);
                           setNewFieldBranches([]);
                           setNewBranchInput('');
+                          setNewFieldInFirstSemester(false);
+                          setNewFieldInSecondSemester(false);
+                          setNewFieldSemError('');
+                          setNewFieldIsAddedToTotal(true);
+                          setNewFieldLearningOutcomes('grades');
                           if (isKindergarten) {
                             setNewFieldMaxGrade('100');
                           } else {
                             setNewFieldMaxAssessmentsGrade(getDefaultAssessmentsGrade(stage));
+                            setNewFieldHasWrittenExam(true);
                             setNewFieldMaxWrittenGrade(getDefaultWrittenGrade(stage));
+                            setNewFieldHasPracticalExam(false);
+                            setNewFieldMaxPracticalGrade('');
+                            setNewFieldMinPassPercentage((stage === 'secondary' || isTechnicalStage) ? '25' : '30');
+                            setNewFieldMinTotalPassPercentage('50');
                           }
                         }} className="relative flex items-center justify-center w-full h-full px-6 py-4 rounded-[9px] font-bold text-indigo-800 bg-white/90 hover:bg-white transition-all shadow-sm text-lg">
                           <span className="inline-block transform -translate-y-0.5">{(t as any).cancel}</span>
@@ -5167,6 +5444,11 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                             ? (newFieldName.trim() !== '' || Boolean(newFieldKgDomain))
                             : newFieldName.trim() !== '';
                           if (!isBaseValid) return;
+
+                          if (isAddTechNonTotal && !newFieldInFirstSemester && !newFieldInSecondSemester) {
+                            setNewFieldSemError('يرجى اختيار الفصل الدراسي الأول أو الفصل الدراسي الثانى أو كليهما');
+                            return;
+                          }
                           
                           const newKey = `custom_${Date.now()}`;
                           const chosenName = (newFieldName.trim() || (isKindergarten ? newFieldKgDomain : '')).trim();
@@ -5204,6 +5486,45 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                               setNewBranchInput('');
                               setIsAddFieldModalOpen(false);
                             }
+                          } else if (isAddTechNonTotal) {
+                            setCustomCols(prev => [...prev, {
+                              key: newKey,
+                              label: cleanLabel,
+                              labelEn: cleanEn || undefined,
+                              isAddedToTotal: false,
+                              inFirstSemester: newFieldInFirstSemester,
+                              inSecondSemester: newFieldInSecondSemester,
+                              maxAssessmentsGrade: undefined,
+                              maxWrittenGrade: undefined,
+                              hasWrittenExam: false,
+                              hasPracticalExam: false,
+                              maxPracticalGrade: undefined,
+                              actualMaxGrade: undefined,
+                              minPassPercentage: undefined,
+                              minTotalPassPercentage: undefined,
+                              learningOutcomesType: newFieldLearningOutcomes,
+                              isBranched: newFieldIsBranched,
+                              branches: newFieldIsBranched ? newFieldBranches : []
+                            }]);
+                            setNewFieldName('');
+                            setNewFieldNameEn('');
+                            setNewFieldActualMaxGrade('100');
+                            setNewFieldMaxAssessmentsGrade(getDefaultAssessmentsGrade(stage));
+                            setNewFieldHasWrittenExam(true);
+                            setNewFieldMaxWrittenGrade(getDefaultWrittenGrade(stage));
+                            setNewFieldHasPracticalExam(false);
+                            setNewFieldMaxPracticalGrade('');
+                            setNewFieldMinPassPercentage('25');
+                            setNewFieldMinTotalPassPercentage('50');
+                            setNewFieldLearningOutcomes('grades');
+                            setNewFieldIsAddedToTotal(true);
+                            setNewFieldInFirstSemester(false);
+                            setNewFieldInSecondSemester(false);
+                            setNewFieldSemError('');
+                            setNewFieldIsBranched(false);
+                            setNewFieldBranches([]);
+                            setNewBranchInput('');
+                            setIsAddFieldModalOpen(false);
                           } else {
                             
                             const isValidAssessments = isMiddleHomeschool
@@ -5242,6 +5563,9 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                                 setNewFieldMinTotalPassPercentage('50');
                                 setNewFieldLearningOutcomes('grades');
                                 setNewFieldIsAddedToTotal(true);
+                                setNewFieldInFirstSemester(false);
+                                setNewFieldInSecondSemester(false);
+                                setNewFieldSemError('');
                                 setNewFieldIsBranched(false);
                                 setNewFieldBranches([]);
                                 setNewBranchInput('');
@@ -5334,28 +5658,32 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                                   : (targetCol?.actualMaxGrade !== undefined ? targetCol.actualMaxGrade.toString() : "100");
 
                                 const outcomes = ovr?.learningOutcomesType || targetCol?.learningOutcomesType || 'grades';
+                                const isTechComp = isTechCompetencyOnlySubject(targetCol, ovr, educationType, stage);
 
                                 const enName = (targetCol as any)?.labelEn || (ovr as any)?.labelEn || getStoredSubjectEn(c.key, label);
                                 setFieldToEdit(c.key);
                                 setEditFieldName(label);
                                 setEditFieldNameEn(enName || '');
                                 setEditFieldIsAddedToTotal(isAdded);
-                                setEditFieldHasWrittenExam(hasExam);
+                                setEditFieldInFirstSemester(Boolean((targetCol as any)?.inFirstSemester ?? (ovr as any)?.inFirstSemester));
+                                setEditFieldInSecondSemester(Boolean((targetCol as any)?.inSecondSemester ?? (ovr as any)?.inSecondSemester));
+                                setEditFieldSemError('');
+                                setEditFieldHasWrittenExam(isTechComp ? false : hasExam);
                                 const hasPractical = (targetCol as any)?.hasPracticalExam ?? (ovr as any)?.hasPracticalExam ?? false;
                                 const maxPractical = (targetCol as any)?.maxPracticalGrade !== undefined
                                   ? String((targetCol as any).maxPracticalGrade)
                                   : (ovr as any)?.maxPracticalGrade !== undefined
                                   ? String((ovr as any).maxPracticalGrade)
                                   : '';
-                                setEditFieldHasPracticalExam(hasPractical);
-                                setEditFieldMaxPracticalGrade(maxPractical);
-                                setEditFieldMaxAssessmentsGrade(maxAssess);
-                                setEditFieldMaxWrittenGrade(maxWritten);
-                                setEditFieldMinPassPercentage(minPass);
-                                setEditFieldMinTotalPassPercentage(minTotalPass);
-                                setEditFieldMaxGrade(maxG);
-                                setEditFieldActualMaxGrade(actualG);
-                                setEditFieldLearningOutcomes(outcomes);
+                                setEditFieldHasPracticalExam(isTechComp ? false : hasPractical);
+                                setEditFieldMaxPracticalGrade(isTechComp ? '' : maxPractical);
+                                setEditFieldMaxAssessmentsGrade(isTechComp ? '' : maxAssess);
+                                setEditFieldMaxWrittenGrade(isTechComp ? '' : maxWritten);
+                                setEditFieldMinPassPercentage(isTechComp ? '' : minPass);
+                                setEditFieldMinTotalPassPercentage(isTechComp ? '' : minTotalPass);
+                                setEditFieldMaxGrade(isTechComp ? '' : maxG);
+                                setEditFieldActualMaxGrade(isTechComp ? '' : actualG);
+                                setEditFieldLearningOutcomes(isTechComp ? (ovr?.learningOutcomesType || targetCol?.learningOutcomesType || 'pass_fail') : outcomes);
                                 const isBranchedVal = Boolean((targetCol as any)?.isBranched ?? (ovr as any)?.isBranched);
                                 const branchesVal = Array.isArray((targetCol as any)?.branches) 
                                   ? (targetCol as any).branches 
@@ -5478,7 +5806,21 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                             type="radio"
                             name="isAddedToTotal"
                             checked={editFieldIsAddedToTotal}
-                            onChange={() => setEditFieldIsAddedToTotal(true)}
+                            onChange={() => {
+                              setEditFieldIsAddedToTotal(true);
+                              if (isTechnicalStage && !isKindergarten) {
+                                setEditFieldInFirstSemester(false);
+                                setEditFieldInSecondSemester(false);
+                                setEditFieldSemError('');
+                                if (!editFieldMaxAssessmentsGrade.trim()) setEditFieldMaxAssessmentsGrade(getDefaultAssessmentsGrade(stage));
+                                setEditFieldHasWrittenExam(true);
+                                if (!editFieldMaxWrittenGrade.trim()) setEditFieldMaxWrittenGrade(getDefaultWrittenGrade(stage));
+                                if (!editFieldMinPassPercentage.trim()) setEditFieldMinPassPercentage('25');
+                                if (!editFieldMinTotalPassPercentage.trim()) setEditFieldMinTotalPassPercentage('50');
+                                if (!editFieldActualMaxGrade.trim()) setEditFieldActualMaxGrade('100');
+                                setEditFieldLearningOutcomes('grades');
+                              }
+                            }}
                             className="w-5 h-5 text-amber-600 border-amber-300 focus:ring-indigo-500"
                           />
                           <span className="font-bold text-amber-900">{(t as any).addedToTotal}</span>
@@ -5488,12 +5830,65 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                             type="radio"
                             name="isAddedToTotal"
                             checked={!editFieldIsAddedToTotal}
-                            onChange={() => setEditFieldIsAddedToTotal(false)}
+                            onChange={() => {
+                              setEditFieldIsAddedToTotal(false);
+                              if (isTechnicalStage && !isKindergarten) {
+                                setEditFieldMaxAssessmentsGrade('');
+                                setEditFieldHasWrittenExam(false);
+                                setEditFieldMaxWrittenGrade('');
+                                setEditFieldHasPracticalExam(false);
+                                setEditFieldMaxPracticalGrade('');
+                                setEditFieldMinPassPercentage('');
+                                setEditFieldMinTotalPassPercentage('');
+                                setEditFieldActualMaxGrade('');
+                                setEditFieldLearningOutcomes('pass_fail');
+                                setEditFieldSemError('');
+                              }
+                            }}
                             className="w-5 h-5 text-amber-600 border-amber-300 focus:ring-indigo-500"
                           />
                           <span className="font-bold text-amber-900">{(t as any).notAddedToTotal}</span>
                         </label>
                       </div>
+                      {isTechnicalStage && !isKindergarten && (
+                        <div className={`mt-1 flex flex-col gap-1.5 rounded-xl border p-3 transition-all ${
+                          editFieldIsAddedToTotal
+                            ? 'border-slate-300/80 bg-white/40 opacity-50'
+                            : 'border-amber-300 bg-white/75'
+                        }`}>
+                          <div className="flex flex-wrap items-center gap-5">
+                            <label className={`flex items-center gap-2 ${editFieldIsAddedToTotal ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
+                              <input
+                                type="checkbox"
+                                disabled={editFieldIsAddedToTotal}
+                                checked={editFieldInFirstSemester}
+                                onChange={(e) => {
+                                  setEditFieldInFirstSemester(e.target.checked);
+                                  if (e.target.checked || editFieldInSecondSemester) setEditFieldSemError('');
+                                }}
+                                className="w-5 h-5 rounded border-amber-300 text-amber-600 focus:ring-amber-500 disabled:cursor-not-allowed"
+                              />
+                              <span className="font-bold text-amber-900 text-sm">فى الفصل الدراسي الأول</span>
+                            </label>
+                            <label className={`flex items-center gap-2 ${editFieldIsAddedToTotal ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
+                              <input
+                                type="checkbox"
+                                disabled={editFieldIsAddedToTotal}
+                                checked={editFieldInSecondSemester}
+                                onChange={(e) => {
+                                  setEditFieldInSecondSemester(e.target.checked);
+                                  if (e.target.checked || editFieldInFirstSemester) setEditFieldSemError('');
+                                }}
+                                className="w-5 h-5 rounded border-amber-300 text-amber-600 focus:ring-amber-500 disabled:cursor-not-allowed"
+                              />
+                              <span className="font-bold text-amber-900 text-sm">فى الفصل الدراسي الثانى</span>
+                            </label>
+                          </div>
+                          {editFieldSemError && (
+                            <p className="text-xs font-bold text-red-600">{editFieldSemError}</p>
+                          )}
+                        </div>
+                      )}
                       {isKindergarten ? (
                         <>
                           <div>
@@ -5572,44 +5967,48 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                       ) : (
                         <>
                           {!isMiddleHomeschool && (
-                            <div>
+                            <div className={isEditTechNonTotal ? "opacity-50 pointer-events-none" : ""}>
                               <label className="block text-sm font-bold text-black mb-1.5 opacity-80">{applyTechnicalAssessmentTerms((t as any).maxAssessmentsGrade || 'الدرجة العظمى للتقييمات', educationType, stage)}</label>
                               <input
                                   type="text"
                                   inputMode="decimal"
+                                  disabled={isEditTechNonTotal}
                                   value={editFieldMaxAssessmentsGrade}
                                   onChange={(e) => handleSubjectModalNumberInput(e.target.value, setEditFieldMaxAssessmentsGrade)}
-                                  className="w-full bg-white/70 backdrop-blur-sm border border-slate-900 rounded-xl px-4 py-3.5 text-amber-900 focus:outline-none focus:border-amber-500 font-bold transition-colors shadow-inner"
+                                  className="w-full bg-white/70 backdrop-blur-sm border border-slate-900 rounded-xl px-4 py-3.5 text-amber-900 focus:outline-none focus:border-amber-500 font-bold transition-colors shadow-inner disabled:cursor-not-allowed disabled:bg-slate-100/60"
                               />
                             </div>
                           )}
                                       
-              <div className="mb-4">
-                <label className="flex items-center gap-2 cursor-pointer">
+              <div className={`mb-4 ${isEditTechNonTotal ? "opacity-50 pointer-events-none" : ""}`}>
+                <label className={`flex items-center gap-2 ${isEditTechNonTotal ? "cursor-not-allowed" : "cursor-pointer"}`}>
                   <input
                     type="checkbox"
+                    disabled={isEditTechNonTotal}
                     checked={editFieldHasWrittenExam}
                     onChange={(e) => setEditFieldHasWrittenExam(e.target.checked)}
-                    className="w-5 h-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                    className="w-5 h-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 disabled:cursor-not-allowed"
                   />
                   <span className="text-sm font-bold text-black opacity-80">{applyTechnicalAssessmentTerms('المادة لها إمتحان تحريرى', educationType, stage)}</span>
                 </label>
               </div>
-          <div className={!editFieldHasWrittenExam ? "opacity-50 pointer-events-none" : ""}>
+          <div className={(!editFieldHasWrittenExam || isEditTechNonTotal) ? "opacity-50 pointer-events-none" : ""}>
             <label className="block text-sm font-bold text-black mb-1.5 opacity-80">{(t as any).maxWrittenGrade}</label>
             <input
                 type="text"
                 inputMode="decimal"
+                disabled={!editFieldHasWrittenExam || isEditTechNonTotal}
                 value={editFieldMaxWrittenGrade}
                 onChange={(e) => handleSubjectModalNumberInput(e.target.value, setEditFieldMaxWrittenGrade)}
-                className="w-full bg-white/70 backdrop-blur-sm border border-slate-900 rounded-xl px-4 py-3.5 text-amber-900 focus:outline-none focus:border-amber-500 font-bold transition-colors shadow-inner"
+                className="w-full bg-white/70 backdrop-blur-sm border border-slate-900 rounded-xl px-4 py-3.5 text-amber-900 focus:outline-none focus:border-amber-500 font-bold transition-colors shadow-inner disabled:cursor-not-allowed disabled:bg-slate-100/60"
             />
         </div>
 
-              <div className="mt-4 mb-4">
-                <label className="flex items-center gap-2 cursor-pointer">
+              <div className={`mt-4 mb-4 ${isEditTechNonTotal ? "opacity-50 pointer-events-none" : ""}`}>
+                <label className={`flex items-center gap-2 ${isEditTechNonTotal ? "cursor-not-allowed" : "cursor-pointer"}`}>
                   <input
                     type="checkbox"
+                    disabled={isEditTechNonTotal}
                     checked={editFieldHasPracticalExam}
                     onChange={(e) => {
                       const checked = e.target.checked;
@@ -5618,26 +6017,26 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                         setEditFieldMaxPracticalGrade('');
                       }
                     }}
-                    className="w-5 h-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                    className="w-5 h-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer disabled:cursor-not-allowed"
                   />
                   <span className="text-sm font-bold text-black opacity-80">{applyTechnicalAssessmentTerms('المادة لها امتحان عملى', educationType, stage)}</span>
                 </label>
               </div>
-              <div className={`mb-3 ${!editFieldHasPracticalExam ? "opacity-50" : ""}`}>
+              <div className={`mb-3 ${(!editFieldHasPracticalExam || isEditTechNonTotal) ? "opacity-50 pointer-events-none" : ""}`}>
                 <label className="block text-sm font-bold text-black mb-1.5 opacity-80">
                   الدرجة العظمى للإمتحان العملى
                 </label>
                 <input
                   type="text"
                   inputMode="decimal"
-                  disabled={!editFieldHasPracticalExam}
+                  disabled={!editFieldHasPracticalExam || isEditTechNonTotal}
                   value={editFieldMaxPracticalGrade}
                   onChange={(e) => handleSubjectModalNumberInput(e.target.value, setEditFieldMaxPracticalGrade)}
                   placeholder={!editFieldHasPracticalExam ? "غير مفعل ( حدد الخيار أعلاه للتفعيل )" : "أدخل الدرجة العظمى للإمتحان العملى"}
                   className="w-full bg-white/70 backdrop-blur-sm border border-slate-900 rounded-xl px-4 py-3.5 text-amber-900 focus:outline-none focus:border-amber-500 font-bold transition-colors shadow-inner disabled:cursor-not-allowed disabled:bg-slate-100/60"
                 />
               </div>
-                          <div className={!editFieldHasWrittenExam ? "opacity-50 pointer-events-none" : ""}>
+                          <div className={(!editFieldHasWrittenExam || isEditTechNonTotal) ? "opacity-50 pointer-events-none" : ""}>
                             <label className="block text-sm font-bold text-black mb-1.5 opacity-80">
                               {applyTechnicalAssessmentTerms((t as any).minPassPercentage || 'النسبة المئوية للدرجة الأدنى لنجاح الطالب فى الامتحان التحريرى للمادة فى الفصل الدراسي الثانى', educationType, stage)}
                             </label>
@@ -5645,15 +6044,16 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                               <input
                                 type="text"
                                 inputMode="decimal"
+                                disabled={!editFieldHasWrittenExam || isEditTechNonTotal}
                                 value={editFieldMinPassPercentage}
                                 onChange={(e) => handleSubjectModalNumberInput(e.target.value, setEditFieldMinPassPercentage)}
-                                className="w-full bg-white/70 backdrop-blur-sm border border-slate-900 rounded-xl px-4 py-3.5 text-amber-900 focus:outline-none focus:border-amber-500 font-bold transition-colors shadow-inner"
+                                className="w-full bg-white/70 backdrop-blur-sm border border-slate-900 rounded-xl px-4 py-3.5 text-amber-900 focus:outline-none focus:border-amber-500 font-bold transition-colors shadow-inner disabled:cursor-not-allowed disabled:bg-slate-100/60"
                               />
                               <span className="absolute end-4 font-bold text-slate-900">%</span>
                             </div>
                           </div>
 
-                          <div className="mt-1">
+                          <div className={`mt-1 ${isEditTechNonTotal ? "opacity-50 pointer-events-none" : ""}`}>
                             <label className="block text-sm font-bold text-black mb-1.5 opacity-80">
                               {applyTechnicalAssessmentTerms('النسبة المئوية للدرجة الأدنى لنجاح الطالب فى كل الدرجات المخصصة للمادة', educationType, stage)}
                             </label>
@@ -5661,24 +6061,26 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                               <input
                                 type="text"
                                 inputMode="decimal"
+                                disabled={isEditTechNonTotal}
                                 value={editFieldMinTotalPassPercentage}
                                 onChange={(e) => handleSubjectModalNumberInput(e.target.value, setEditFieldMinTotalPassPercentage)}
-                                className="w-full bg-white/70 backdrop-blur-sm border border-slate-900 rounded-xl px-4 py-3.5 text-amber-900 focus:outline-none focus:border-amber-500 font-bold transition-colors shadow-inner"
+                                className="w-full bg-white/70 backdrop-blur-sm border border-slate-900 rounded-xl px-4 py-3.5 text-amber-900 focus:outline-none focus:border-amber-500 font-bold transition-colors shadow-inner disabled:cursor-not-allowed disabled:bg-slate-100/60"
                               />
                               <span className="absolute end-4 font-bold text-slate-900">%</span>
                             </div>
                           </div>
 
-                          <div className="mt-3">
+                          <div className={`mt-3 ${isEditTechNonTotal ? "opacity-50 pointer-events-none" : ""}`}>
                             <label className="block text-sm font-bold text-black mb-1.5 opacity-80">
                               {applyTechnicalAssessmentTerms((t as any).actualSubjectGrade || 'الدرجة الفعلية للمادة', educationType, stage)}
                             </label>
                             <input
                               type="text"
                               inputMode="decimal"
+                              disabled={isEditTechNonTotal}
                               value={editFieldActualMaxGrade}
                               onChange={(e) => handleSubjectModalNumberInput(e.target.value, setEditFieldActualMaxGrade)}
-                              className="w-full bg-white/70 backdrop-blur-sm border border-slate-900 rounded-xl px-4 py-3.5 text-amber-900 focus:outline-none focus:border-amber-500 font-bold transition-colors shadow-inner"
+                              className="w-full bg-white/70 backdrop-blur-sm border border-slate-900 rounded-xl px-4 py-3.5 text-amber-900 focus:outline-none focus:border-amber-500 font-bold transition-colors shadow-inner disabled:cursor-not-allowed disabled:bg-slate-100/60"
                             />
                           </div>
 
@@ -5908,6 +6310,65 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                               });
                             }
                             setIsEditFieldFormOpen(false);
+                          } else if (isEditTechNonTotal) {
+                            if (!editFieldInFirstSemester && !editFieldInSecondSemester) {
+                              setEditFieldSemError('يرجى اختيار الفصل الدراسي الأول أو الفصل الدراسي الثانى أو كليهما');
+                              return;
+                            }
+                            setCustomCols(prev => {
+                              const updated = prev.map(col => col.key === fieldToEdit ? {
+                                ...col,
+                                label: editLabel,
+                                labelEn: cleanEn || undefined,
+                                isAddedToTotal: false,
+                                inFirstSemester: editFieldInFirstSemester,
+                                inSecondSemester: editFieldInSecondSemester,
+                                maxAssessmentsGrade: undefined,
+                                maxWrittenGrade: undefined,
+                                hasWrittenExam: false,
+                                hasPracticalExam: false,
+                                maxPracticalGrade: undefined,
+                                actualMaxGrade: undefined,
+                                minPassPercentage: undefined,
+                                minTotalPassPercentage: undefined,
+                                maxGrade: undefined,
+                                learningOutcomesType: editFieldLearningOutcomes,
+                                isBranched: editFieldIsBranched,
+                                branches: editFieldIsBranched ? editFieldBranches : []
+                              } : col);
+                              localStorage.setItem(`${stage}_${selectedGrade}_assessments_custom_cols`, JSON.stringify(updated));
+                              return updated;
+                            });
+                            if (['arabic', 'english'].includes(fieldToEdit!)) {
+                              setDefaultSubjectsOverrides(prev => {
+                                const nextOvr = {
+                                  ...prev,
+                                  [fieldToEdit!]: {
+                                    ...prev[fieldToEdit!],
+                                    label: editLabel,
+                                    labelEn: cleanEn || undefined,
+                                    isAddedToTotal: false,
+                                    inFirstSemester: editFieldInFirstSemester,
+                                    inSecondSemester: editFieldInSecondSemester,
+                                    maxAssessmentsGrade: undefined,
+                                    maxWrittenGrade: undefined,
+                                    hasWrittenExam: false,
+                                    hasPracticalExam: false,
+                                    maxPracticalGrade: undefined,
+                                    actualMaxGrade: undefined,
+                                    minPassPercentage: undefined,
+                                    minTotalPassPercentage: undefined,
+                                    maxGrade: undefined,
+                                    learningOutcomesType: editFieldLearningOutcomes,
+                                    isBranched: editFieldIsBranched,
+                                    branches: editFieldIsBranched ? editFieldBranches : []
+                                  }
+                                };
+                                localStorage.setItem(`${stage}_${selectedGrade}_assessments_default_overrides`, JSON.stringify(nextOvr));
+                                return nextOvr;
+                              });
+                            }
+                            setIsEditFieldFormOpen(false);
                           } else {
                             const isValidAssessments = isMiddleHomeschool
                               ? true
@@ -5937,6 +6398,8 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                                   label: editLabel,
                                   labelEn: cleanEn || undefined,
                                   isAddedToTotal: editFieldIsAddedToTotal,
+                                  inFirstSemester: undefined,
+                                  inSecondSemester: undefined,
                                   maxAssessmentsGrade: maxA,
                                   maxWrittenGrade: maxW,
                                   hasWrittenExam: editFieldHasWrittenExam,
@@ -5963,6 +6426,8 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                                       label: editLabel,
                                       labelEn: cleanEn || undefined,
                                       isAddedToTotal: editFieldIsAddedToTotal,
+                                      inFirstSemester: undefined,
+                                      inSecondSemester: undefined,
                                       maxAssessmentsGrade: maxA,
                                       maxWrittenGrade: maxW,
                                       hasWrittenExam: editFieldHasWrittenExam,
