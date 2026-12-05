@@ -2,7 +2,119 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import path from 'path';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
+
+function oklchToSrgbCss(lRaw: string, cRaw: string, hRaw: string, alphaRaw?: string): string {
+  const L = lRaw.endsWith('%') ? parseFloat(lRaw) / 100 : parseFloat(lRaw);
+  const C = parseFloat(cRaw);
+  const H = hRaw === 'none' ? 0 : parseFloat(hRaw);
+  const hRad = (H * Math.PI) / 180;
+  const a = C * Math.cos(hRad);
+  const b = C * Math.sin(hRad);
+  const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+  const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+  const s_ = L - 0.0894841775 * a - 1.2914855480 * b;
+  const l = l_ * l_ * l_;
+  const m = m_ * m_ * m_;
+  const s = s_ * s_ * s_;
+  const rLin = +4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
+  const gLin = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+  const bLin = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s;
+  const toSrgb = (v: number) => {
+    const clamped = Math.max(0, Math.min(1, v));
+    return clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * Math.pow(clamped, 1 / 2.4) - 0.055;
+  };
+  const r = Math.round(toSrgb(rLin) * 255);
+  const g = Math.round(toSrgb(gLin) * 255);
+  const bl = Math.round(toSrgb(bLin) * 255);
+  if (alphaRaw !== undefined && alphaRaw.trim() !== '') {
+    const cleanAlpha = alphaRaw.trim();
+    const alphaNum = cleanAlpha.endsWith('%') ? parseFloat(cleanAlpha) / 100 : parseFloat(cleanAlpha);
+    if (!Number.isNaN(alphaNum) && alphaNum < 1) {
+      return `rgba(${r}, ${g}, ${bl}, ${Number(alphaNum.toFixed(4))})`;
+    }
+  }
+  const toHex = (n: number) => n.toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(bl)}`;
+}
+
+function oklabToSrgbCss(lRaw: string, aRaw: string, bRaw: string, alphaRaw?: string): string {
+  const L = lRaw.endsWith('%') ? parseFloat(lRaw) / 100 : parseFloat(lRaw);
+  const a = aRaw === 'none' ? 0 : (aRaw.endsWith('%') ? parseFloat(aRaw) * 0.004 : parseFloat(aRaw));
+  const b = bRaw === 'none' ? 0 : (bRaw.endsWith('%') ? parseFloat(bRaw) * 0.004 : parseFloat(bRaw));
+  const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+  const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+  const s_ = L - 0.0894841775 * a - 1.2914855480 * b;
+  const l = l_ * l_ * l_;
+  const m = m_ * m_ * m_;
+  const s = s_ * s_ * s_;
+  const rLin = +4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
+  const gLin = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+  const bLin = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s;
+  const toSrgb = (v: number) => {
+    const clamped = Math.max(0, Math.min(1, v));
+    return clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * Math.pow(clamped, 1 / 2.4) - 0.055;
+  };
+  const r = Math.round(toSrgb(rLin) * 255);
+  const g = Math.round(toSrgb(gLin) * 255);
+  const bl = Math.round(toSrgb(bLin) * 255);
+  if (alphaRaw !== undefined && alphaRaw.trim() !== '') {
+    const cleanAlpha = alphaRaw.trim();
+    const alphaNum = cleanAlpha.endsWith('%') ? parseFloat(cleanAlpha) / 100 : parseFloat(cleanAlpha);
+    if (!Number.isNaN(alphaNum) && alphaNum < 1) {
+      return `rgba(${r}, ${g}, ${bl}, ${Number(alphaNum.toFixed(4))})`;
+    }
+  }
+  const toHex = (n: number) => n.toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(bl)}`;
+}
+
+function sanitizeCssForLegacyBrowsers(css: string): string {
+  // 1. Strip CSS Color 4 gradient interpolation syntax (`in oklab`, `in oklch`, etc.)
+  // which causes Chrome 109 (Windows 7) and older browsers to reject the entire gradient.
+  let out = css.replace(
+    /(--tw-gradient-position\s*:[^;}]*?)\s+in\s+(?:oklab|oklch|lab|lch|srgb(?:-linear)?|hsl|hwb|xyz(?:-d(?:50|65))?)(?:\s+(?:shorter|longer|increasing|decreasing)\s+hue)?/gi,
+    '$1'
+  );
+  out = out.replace(
+    /((?:repeating-)?(?:linear|radial|conic)-gradient\([^;{}]*?)\s+in\s+(?:oklab|oklch|lab|lch|srgb(?:-linear)?|hsl|hwb|xyz(?:-d(?:50|65))?)(?:\s+(?:shorter|longer|increasing|decreasing)\s+hue)?/gi,
+    '$1'
+  );
+
+  // 2. Convert any remaining oklch(...) / oklab(...) color expressions to sRGB HEX / rgba()
+  out = out.replace(/oklch\(\s*([^\s/)]+)\s+([^\s/)]+)\s+([^\s/)]+)(?:\s*\/\s*([^)]+))?\s*\)/gi, (_m, l, c, h, a) =>
+    oklchToSrgbCss(l, c, h, a)
+  );
+  out = out.replace(/oklab\(\s*([^\s/)]+)\s+([^\s/)]+)\s+([^\s/)]+)(?:\s*\/\s*([^)]+))?\s*\)/gi, (_m, l, a, b, alpha) =>
+    oklabToSrgbCss(l, a, b, alpha)
+  );
+
+  return out;
+}
+
+function legacyBrowserCssCompatPlugin(): Plugin {
+  return {
+    name: 'legacy-browser-css-compat',
+    transform(code, id) {
+      const cleanId = id.split('?')[0];
+      if (!cleanId.endsWith('.css') && !id.includes('&lang.css')) {
+        return null;
+      }
+      const transformed = sanitizeCssForLegacyBrowsers(code);
+      if (transformed === code) return null;
+      return { code: transformed, map: null };
+    },
+    generateBundle(_options, bundle) {
+      for (const fileName of Object.keys(bundle)) {
+        if (!fileName.endsWith('.css')) continue;
+        const asset = bundle[fileName];
+        if (asset.type === 'asset' && typeof asset.source === 'string') {
+          asset.source = sanitizeCssForLegacyBrowsers(asset.source);
+        }
+      }
+    },
+  };
+}
 
 export default defineConfig(() => {
   return {
@@ -10,6 +122,7 @@ export default defineConfig(() => {
     plugins: [
       react(), 
       tailwindcss(),
+      legacyBrowserCssCompatPlugin(),
       VitePWA({
         registerType: 'autoUpdate',
         injectRegister: null,
