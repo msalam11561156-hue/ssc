@@ -8,7 +8,6 @@ import splashModernControlUrl from '../assets/images/smart_control_room_modern.j
 import splashGoldShieldUrl from '../assets/images/smart_control_gold_shield.jpg';
 import splashCloudDashboardUrl from '../assets/images/smart_control_cloud_dashboard.jpg';
 import splashScreenshotUrl from '../assets/images/meeting_room_smart.jpg';
-import splashSpeakerStageUrl from '../assets/images/speaker_stage_enhanced_1796429541302.jpg';
 import adPrivilegeExampleUrl from '../assets/images/ad_privilege_seat_number_example.jpg';
 import brandShieldUrl from '../assets/images/brand_shield.png';
 import sponsorAdBannerUrl from '../assets/images/sponsor_ad_banner.jpg';
@@ -139,7 +138,7 @@ export async function getCachedCertificateTemplate(design: 'classic' | 'royal'):
   }
 }
 
-export type SplashType = 'blue_shield' | 'illustration' | 'brand' | 'modern_control' | 'gold_shield' | 'cloud_dashboard' | 'screenshot' | 'speaker_stage';
+export type SplashType = 'blue_shield' | 'illustration' | 'brand' | 'modern_control' | 'gold_shield' | 'cloud_dashboard' | 'screenshot';
 
 export const SPLASH_SLIDE_ORDER: SplashType[] = [
   'blue_shield',
@@ -149,7 +148,6 @@ export const SPLASH_SLIDE_ORDER: SplashType[] = [
   'gold_shield',
   'cloud_dashboard',
   'screenshot',
-  'speaker_stage',
 ];
 
 function getSplashCacheKey(type: SplashType): string {
@@ -170,8 +168,6 @@ function getSplashAssetUrl(type: SplashType): string {
       return splashGoldShieldUrl;
     case 'screenshot':
       return splashScreenshotUrl;
-    case 'speaker_stage':
-      return splashSpeakerStageUrl;
     case 'cloud_dashboard':
     default:
       return splashCloudDashboardUrl;

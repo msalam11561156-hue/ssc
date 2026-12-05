@@ -10,7 +10,6 @@ import blueShieldBg from '../assets/images/blue_shield_bg.jpg';
 import goldShieldBg from '../assets/images/smart_control_gold_shield.jpg';
 import cloudDashboardBg from '../assets/images/smart_control_cloud_dashboard.jpg';
 import screenshotBg from '../assets/images/meeting_room_smart.jpg';
-import speakerStageBg from '../assets/images/speaker_stage_enhanced_1796429541302.jpg';
 import {
   getCachedSplashBackground,
   getSplashBackgroundSync,
@@ -278,72 +277,6 @@ const MeetingRoomSmartEffect: React.FC = () => (
   </div>
 );
 
-const SpeakerStageShineEffect: React.FC = () => (
-  <div className="absolute inset-0 z-10 pointer-events-none select-none overflow-hidden">
-    {/* لمعة ضوئية انسيابية ناعمة تضيف بريقاً فاخراً على المشهد */}
-    <motion.div
-      animate={{
-        x: ['-120%', '160%'],
-      }}
-      transition={{
-        duration: 3.4,
-        repeat: Infinity,
-        ease: 'easeInOut',
-        repeatDelay: 2.2,
-      }}
-      className="absolute inset-y-0 w-44 bg-gradient-to-r from-transparent via-white/20 to-transparent skew-x-[-22deg] mix-blend-screen pointer-events-none"
-    />
-
-    {/* توهج ذهبي أنيق حول شعار الدرع على شاشة العرض */}
-    <motion.div
-      animate={{
-        opacity: [0.2, 0.55, 0.2],
-        scale: [0.95, 1.08, 0.95],
-      }}
-      transition={{
-        duration: 3.2,
-        repeat: Infinity,
-        ease: 'easeInOut',
-      }}
-      style={{
-        position: 'absolute',
-        left: '56.5%',
-        top: '36.5%',
-        width: '7%',
-        height: '10%',
-      }}
-      className="rounded-full bg-amber-300/30 blur-md mix-blend-screen pointer-events-none"
-    />
-
-    {/* ومضة نجمية خفيفة على رأس السهم الذهبي في شاشة العرض */}
-    <motion.div
-      animate={{
-        scale: [0, 1.2, 0],
-        opacity: [0, 0.95, 0],
-        rotate: [0, 90, 180],
-      }}
-      transition={{
-        duration: 2,
-        repeat: Infinity,
-        ease: 'easeInOut',
-        repeatDelay: 2.8,
-      }}
-      style={{
-        position: 'absolute',
-        left: '61.2%',
-        top: '38.2%',
-      }}
-      className="w-4 h-4 flex items-center justify-center pointer-events-none"
-    >
-      <div className="w-full h-[1.5px] bg-white rounded-full shadow-[0_0_8px_#fbbf24]" />
-      <div className="h-full w-[1.5px] bg-white rounded-full shadow-[0_0_8px_#fbbf24] absolute" />
-    </motion.div>
-
-    {/* تدرج سينمائي خفيف لعمق الإضاءة والوضوح */}
-    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/20 via-transparent to-amber-100/5 pointer-events-none" />
-  </div>
-);
-
 interface SplashScreenProps {
   onNext: (isTrial?: boolean) => void;
   lang: Language;
@@ -371,11 +304,10 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
   const [goldShieldImg, setGoldShieldImg] = useState(() => getSplashBackgroundSync('gold_shield'));
   const [cloudDashboardImg, setCloudDashboardImg] = useState(() => getSplashBackgroundSync('cloud_dashboard'));
   const [screenshotImg, setScreenshotImg] = useState(() => getSplashBackgroundSync('screenshot'));
-  const [speakerStageImg, setSpeakerStageImg] = useState(() => getSplashBackgroundSync('speaker_stage'));
   const [allSlidesReady, setAllSlidesReady] = useState(false);
   const [activeBgIndex, setActiveBgIndex] = useState(0);
   const [failedSlides, setFailedSlides] = useState<Record<number, boolean>>({});
-  const totalSlides = 8;
+  const totalSlides = 7;
 
   // السماح بتحميل الشرائح التالية بعد جاهزية الشريحة الأولى أو مهلة قصيرة كحد أقصى
   useEffect(() => {
@@ -396,7 +328,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
       gold_shield: setGoldShieldImg,
       cloud_dashboard: setCloudDashboardImg,
       screenshot: setScreenshotImg,
-      speaker_stage: setSpeakerStageImg,
     };
 
     const hydrateAndDecodeSlides = async () => {
@@ -717,7 +648,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
                   </div>
                 </div>
 
-                {/* 7. Meeting Room Image (الصورة السابعة - قاعة الاجتماعات وشاشة الكنترول التفاعلية الذكية) */}
+                {/* 7. Last Gallery Image (الصورة السابعة والأخيرة - قاعة الاجتماعات وشاشة الكنترول التفاعلية الذكية) */}
                 <div 
                   className={`absolute inset-0 flex items-center justify-center overflow-hidden transition-opacity duration-1000 ${
                     activeBgIndex === 6 ? 'opacity-100 z-[2]' : 'opacity-0 z-[1] pointer-events-none'
@@ -734,27 +665,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
                       className="w-full h-full object-fill pointer-events-none select-none contrast-[1.10] saturate-[1.08] brightness-[1.02]"
                     />
                     <MeetingRoomSmartEffect />
-                  </div>
-                </div>
-
-                {/* 8. Last Gallery Image (الصورة الثامنة والأخيرة - منصة المؤتمر وشعار SMART CONTROL) */}
-                <div 
-                  className={`absolute inset-0 flex items-center justify-center overflow-hidden transition-opacity duration-1000 ${
-                    activeBgIndex === 7 ? 'opacity-100 z-[2]' : 'opacity-0 z-[1] pointer-events-none'
-                  }`}
-                >
-                  <div className="relative w-full h-full flex items-center justify-center">
-                    <img
-                      src={speakerStageImg}
-                      alt="Smart Control Conference Speaker"
-                      loading="eager"
-                      decoding="async"
-                      fetchPriority="low"
-                      referrerPolicy="no-referrer"
-                      onError={() => handleSlideImageError(7, 'speaker_stage', speakerStageBg, speakerStageImg, setSpeakerStageImg)}
-                      className="w-full h-full object-fill pointer-events-none select-none contrast-[1.08] saturate-[1.08] brightness-[1.03]"
-                    />
-                    <SpeakerStageShineEffect />
                   </div>
                 </div>
               </>
