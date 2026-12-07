@@ -479,3 +479,42 @@ body,
   }
 }
 
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 8mm;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  body.saqia-printing {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body.saqia-printing > #root {
+    display: none !important;
+  }
+
+  body.saqia-printing > #saqia-print-portal {
+    display: block !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    width: 100% !important;
+  }
+
+  .saqia-print-page {
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .saqia-print-page:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+}
+
+

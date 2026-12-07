@@ -3,9 +3,10 @@ import { motion } from 'motion/react';
 
 interface BrandHeaderProps {
   variant?: 'gold' | 'black';
+  hideLine?: boolean;
 }
 
-export const BrandHeader: React.FC<BrandHeaderProps> = ({ variant = 'black' }) => {
+export const BrandHeader: React.FC<BrandHeaderProps> = ({ variant = 'black', hideLine = false }) => {
   const [logoSrc, setLogoSrc] = useState<string>('/pwa-256x256.png');
 
   const handleImageError = () => {
@@ -21,7 +22,7 @@ export const BrandHeader: React.FC<BrandHeaderProps> = ({ variant = 'black' }) =
     : "text-black";
 
   return (
-    <div className="flex flex-col items-center gap-2 pb-3 mb-2 shrink-0 w-full">
+    <div className={`flex flex-col items-center gap-2 ${hideLine ? 'pb-1 mb-0' : 'pb-3 mb-2'} shrink-0 w-full`}>
       {/* Professional Floating & Glowing Logo */}
       <motion.div
         animate={{ 
@@ -49,13 +50,15 @@ export const BrandHeader: React.FC<BrandHeaderProps> = ({ variant = 'black' }) =
       </h3>
       
       {/* Animated Horizontal Line */}
-      <div className="w-full h-[2px] bg-slate-700/80 rounded-full overflow-hidden">
-        <motion.div
-          animate={{ x: ['-100%', '100%'] }}
-          transition={{ repeat: Infinity, duration: 3, ease: 'linear' }}
-          className="w-full h-full bg-gradient-to-r from-transparent via-amber-400 to-transparent"
-        />
-      </div>
+      {!hideLine && (
+        <div className="w-full h-[2px] bg-slate-700/80 rounded-full overflow-hidden">
+          <motion.div
+            animate={{ x: ['-100%', '100%'] }}
+            transition={{ repeat: Infinity, duration: 3, ease: 'linear' }}
+            className="w-full h-full bg-gradient-to-r from-transparent via-amber-400 to-transparent"
+          />
+        </div>
+      )}
     </div>
   );
 };

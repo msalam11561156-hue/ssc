@@ -5,13 +5,20 @@ import { ColorThemeKey, getSavedColorTheme, saveColorTheme } from './utils/theme
 import { SchoolData, ControlData, Language, StudentData } from './types';
 import { translations, setCurrentAffiliatedEntity, setCurrentEducationContext } from './i18n';
 import { AnimatedBackground } from './components/AnimatedBackground';
-import { Languages, FileDown, Share2, Menu, Megaphone, X, Settings, HardDrive, FolderOutput, LogOut, LayoutDashboard, Home, CheckCircle2, AlertTriangle, Bell, Clock, Crown } from 'lucide-react';
+import { Languages, FileDown, Share2, Menu, Megaphone, X, Settings, HardDrive, FolderOutput, LogOut, LayoutDashboard, Home, CheckCircle2, AlertTriangle, Bell, Clock, Crown, Users, Layers, Calendar, Printer } from 'lucide-react';
 
 import { BrandHeader } from './components/BrandHeader';
 import { ScrollFadeContainer } from './components/ScrollFadeContainer';
 import type { SponsorScheduleInterval } from './components/SponsorSettingsModal';
 import type { BackupPayload } from './utils/backupRestore';
 import { MAX_LOCAL_STORAGE_STUDENTS_CHARS, safeLocalStorageSet } from './utils/backupRestore';
+import {
+  DigitalSaqiaInstance,
+  getDefaultGradesForStage,
+  getSaqiaScopedBucketKey,
+  loadDigitalSaqiasForStage,
+} from './utils/saqiaCommitteeSync';
+import { SaqiaStageSemesterBanner } from './components/SaqiaCornerRibbon';
 import { getTrialInfo, startTrial, setTrialExpired, formatTrialTime, consumeTrialTime, syncTrialWithServer, TrialInfo } from './utils/trialManager';
 import { idbSet, idbGet, idbRemove } from './utils/idbStorage';
 import { isMobilePhoneDevice, isDeveloperPreviewMode } from './utils/deviceHelper';
@@ -53,6 +60,12 @@ const FooterSettingsModal = lazyWithRetry(() => import('./components/FooterSetti
 const AdvertisingPrivilegeModal = lazyWithRetry(() => import('./components/AdvertisingPrivilegeModal').then(m => ({ default: m.AdvertisingPrivilegeModal })));
 const SponsorAdCard = lazyWithRetry(() => import('./components/SponsorAdCard').then(m => ({ default: m.SponsorAdCard })));
 const SponsorSettingsModal = lazyWithRetry(() => import('./components/SponsorSettingsModal').then(m => ({ default: m.SponsorSettingsModal })));
+const DigitalSaqiaStaffModal = lazyWithRetry(() => import('./components/DigitalSaqiaStaffModal').then(m => ({ default: m.DigitalSaqiaStaffModal })));
+const DigitalSaqiaCommitteesModal = lazyWithRetry(() => import('./components/DigitalSaqiaCommitteesModal').then(m => ({ default: m.DigitalSaqiaCommitteesModal })));
+const DigitalSaqiaExamGradeModal = lazyWithRetry(() => import('./components/DigitalSaqiaExamGradeModal').then(m => ({ default: m.DigitalSaqiaExamGradeModal })));
+const DigitalSaqiaSemesterModal = lazyWithRetry(() => import('./components/DigitalSaqiaSemesterModal').then(m => ({ default: m.DigitalSaqiaSemesterModal })));
+const DigitalSaqiaSelectorModal = lazyWithRetry(() => import('./components/DigitalSaqiaSelectorModal').then(m => ({ default: m.DigitalSaqiaSelectorModal })));
+const DigitalSaqiaReportsModal = lazyWithRetry(() => import('./components/DigitalSaqiaReportsModal').then(m => ({ default: m.DigitalSaqiaReportsModal })));
 
 const ScreenSuspenseFallback = () => (
   <div className="w-full min-h-[260px] flex items-center justify-center p-8">
@@ -268,6 +281,20 @@ export default function App() {
   const isApplyingRemoteStudentsRef = React.useRef(false);
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isDigitalSaqiaSemesterOpen, setIsDigitalSaqiaSemesterOpen] = useState(false);
+  const [isDigitalSaqiaMenuOpen, setIsDigitalSaqiaMenuOpen] = useState(false);
+  const [isDigitalSaqiaSelectorOpen, setIsDigitalSaqiaSelectorOpen] = useState(false);
+  const [activeDigitalSaqia, setActiveDigitalSaqia] = useState<DigitalSaqiaInstance | null>(null);
+  const [isDigitalSaqiaStaffModalOpen, setIsDigitalSaqiaStaffModalOpen] = useState(false);
+  const [isDigitalSaqiaCommitteesModalOpen, setIsDigitalSaqiaCommitteesModalOpen] = useState(false);
+  const [isDigitalSaqiaExamGradeModalOpen, setIsDigitalSaqiaExamGradeModalOpen] = useState(false);
+  const [isDigitalSaqiaReportsModalOpen, setIsDigitalSaqiaReportsModalOpen] = useState(false);
+  const [autoOpenExamSchedule, setAutoOpenExamSchedule] = useState(false);
+  const [openedExamScheduleFromSaqia, setOpenedExamScheduleFromSaqia] = useState(false);
+  const stepBeforeSaqiaExamScheduleRef = React.useRef<number>(1);
+  const saqiaNavStackRef = React.useRef<
+    Array<'semester' | 'selector' | 'menu' | 'examGrade' | 'committees' | 'staff' | 'reports' | 'examSchedule'>
+  >([]);
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
   const [isRestoreModalOpen, setIsRestoreModalOpen] = useState(false);
   const [isBackupReminderModalOpen, setIsBackupReminderModalOpen] = useState(false);
@@ -1288,9 +1315,92 @@ export default function App() {
     window.location.reload();
   };
 
+  type SaqiaWindowKey =
+    | 'semester'
+    | 'selector'
+    | 'menu'
+    | 'examGrade'
+    | 'committees'
+    | 'staff'
+    | 'reports'
+    | 'examSchedule';
+
+  const applySaqiaWindowState = (target: SaqiaWindowKey | null) => {
+    setIsDigitalSaqiaSemesterOpen(target === 'semester');
+    setIsDigitalSaqiaSelectorOpen(target === 'selector');
+    setIsDigitalSaqiaMenuOpen(target === 'menu');
+    setIsDigitalSaqiaExamGradeModalOpen(target === 'examGrade');
+    setIsDigitalSaqiaCommitteesModalOpen(target === 'committees');
+    setIsDigitalSaqiaStaffModalOpen(target === 'staff');
+    setIsDigitalSaqiaReportsModalOpen(target === 'reports');
+  };
+
+  const openSaqiaWindow = (target: SaqiaWindowKey, fromWindow?: SaqiaWindowKey) => {
+    if (fromWindow) {
+      if (target === 'menu' && fromWindow === 'selector') {
+        const selectorIdx = saqiaNavStackRef.current.lastIndexOf('selector');
+        saqiaNavStackRef.current =
+          selectorIdx !== -1
+            ? saqiaNavStackRef.current.slice(0, selectorIdx + 1)
+            : [...saqiaNavStackRef.current, 'selector'];
+      } else {
+        const last = saqiaNavStackRef.current[saqiaNavStackRef.current.length - 1];
+        if (last !== fromWindow) {
+          saqiaNavStackRef.current = [...saqiaNavStackRef.current, fromWindow];
+        }
+      }
+    } else {
+      saqiaNavStackRef.current = [];
+    }
+    applySaqiaWindowState(target);
+  };
+
+  const closeCurrentSaqiaWindow = (closingWindow?: SaqiaWindowKey) => {
+    const stageSaqias = loadDigitalSaqiasForStage(schoolData);
+    let nextTarget: SaqiaWindowKey | null = null;
+
+    while (saqiaNavStackRef.current.length > 0) {
+      const candidate = saqiaNavStackRef.current[saqiaNavStackRef.current.length - 1];
+      saqiaNavStackRef.current = saqiaNavStackRef.current.slice(0, -1);
+
+      if (closingWindow && candidate === closingWindow) {
+        continue;
+      }
+
+      if (candidate === 'menu') {
+        const matched = activeDigitalSaqia
+          ? stageSaqias.find((s) => s.id === activeDigitalSaqia.id)
+          : undefined;
+        if (matched) {
+          setActiveDigitalSaqia(matched);
+          nextTarget = candidate;
+          break;
+        }
+        setActiveDigitalSaqia(null);
+        continue;
+      }
+
+      nextTarget = candidate;
+      break;
+    }
+
+    applySaqiaWindowState(nextTarget);
+  };
+
   const menuItems = [
     { id: 'splashScreen', label: t.splashScreen, icon: Home, color: 'bg-indigo-600 shadow-[0_5px_15px_-3px_rgba(79,70,229,0.5)] hover:shadow-[0_8px_20px_-3px_rgba(79,70,229,0.6)]', action: () => { navigateStep(0); setIsMenuOpen(false); } },
     { id: 'mainData', label: t.mainData, icon: LayoutDashboard, color: 'bg-fuchsia-600 shadow-[0_5px_15px_-3px_rgba(192,38,211,0.5)] hover:shadow-[0_8px_20px_-3px_rgba(192,38,211,0.6)]', action: () => { navigateStep(1); setIsMenuOpen(false); } },
+    {
+      id: 'digitalSaqia',
+      label: 'توزيع الملاحظين والمراقبين - الساقية الرقمية',
+      icon: Users,
+      marquee: true,
+      color: 'bg-[#ec4899] hover:bg-[#db2777] shadow-[0_5px_15px_-3px_rgba(236,72,153,0.5)] hover:shadow-[0_8px_20px_-3px_rgba(236,72,153,0.6)]',
+      action: () => {
+        setIsMenuOpen(false);
+        openSaqiaWindow('semester');
+      },
+    },
     { 
       id: 'backup', 
       label: t.backup, 
@@ -1762,6 +1872,145 @@ export default function App() {
           )}
         </AnimatePresence>
 
+        {/* القائمة المنبثقة لزر توزيع الملاحظين والمراقبين - الساقية الرقمية */}
+        <AnimatePresence>
+          {isDigitalSaqiaMenuOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4" dir="rtl">
+              <motion.div
+                {...FAST_BACKDROP_FADE}
+                className="absolute inset-0 bg-slate-900/65 backdrop-blur-sm"
+                onClick={() => closeCurrentSaqiaWindow('menu')}
+              />
+              <motion.div
+                {...FAST_MODAL_FLIP}
+                className="relative w-full max-w-3xl rounded-[32px] p-[4px] shadow-2xl z-10 overflow-hidden"
+              >
+                <div className="absolute inset-[-100%] animate-[spin_8s_linear_infinite] bg-[conic-gradient(from_0deg,rgba(255,255,255,0.2)_0_25%,#ffffff_45%,#ffffff_55%,rgba(255,255,255,0.2)_75%,rgba(255,255,255,0.2)_100%)] pointer-events-none" />
+                <div className="relative z-10 w-full bg-[#1b1e2b] rounded-[28px] overflow-hidden border border-black/60">
+                  <ScrollFadeContainer className="p-6 sm:p-8 flex flex-col gap-5 max-h-[94vh] overflow-y-auto custom-scrollbar">
+                    <div className="scale-125 origin-center py-1.5 flex justify-center">
+                      <BrandHeader variant="gold" hideLine />
+                    </div>
+
+                    <div className="flex flex-col items-center gap-3.5 w-full">
+                      <h3 className="text-xl sm:text-2xl font-black text-white text-center sm:whitespace-nowrap">
+                        توزيع الملاحظين والمراقبين - الساقية الرقمية
+                      </h3>
+                      <SaqiaStageSemesterBanner
+                        schoolData={schoolData}
+                        lang={lang}
+                        className="mt-[7px] rounded-xl border-x border-[#92400e]/80"
+                      />
+                      {activeDigitalSaqia && (
+                        <div className="w-full rounded-2xl bg-slate-900/80 border border-pink-500/40 ps-5 pe-3 py-3 flex items-center justify-between gap-3">
+                          <div className="flex flex-col gap-1 flex-1 min-w-0 text-right">
+                            <span className="text-sm sm:text-base font-black text-amber-300 truncate">
+                              {activeDigitalSaqia.name}
+                            </span>
+                            <span className="text-xs sm:text-sm font-bold text-slate-300 leading-relaxed">
+                              {(() => {
+                                const stageGrades = getDefaultGradesForStage(schoolData, lang);
+                                const names = activeDigitalSaqia.targetGrades.map(
+                                  (gk) => stageGrades.find((g) => g.gradeKey === gk)?.displayName || gk
+                                );
+                                return names.join(' • ');
+                              })()}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => openSaqiaWindow('selector', 'menu')}
+                            className="mr-auto min-h-[54px] px-5 py-3.5 inline-flex items-center justify-center gap-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-600 text-xs sm:text-sm font-black transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                          >
+                            <Settings className="w-4 h-4 shrink-0" />
+                            <span>إعدادات السواقى</span>
+                          </button>
+                        </div>
+                      )}
+                      <div className="w-full h-[2px] bg-slate-700/80 rounded-full overflow-hidden">
+                        <div
+                          className="w-full h-full bg-[linear-gradient(90deg,transparent,#fbbf24,#ec4899,#03a9f4,transparent)] bg-[length:200%_auto] animate-shine"
+                          style={{ animationDuration: '4s' }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="rounded-3xl overflow-hidden border-2 border-[#000000] bg-[#000000] shadow-xl flex flex-col shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openSaqiaWindow('examGrade', 'menu')}
+                        className="w-full flex items-center justify-between px-8 py-5 bg-[#03a9f4] hover:bg-[#039be5] text-white font-black text-[15px] sm:text-[18px] transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center gap-4">
+                          <span>جدول الامتحانات</span>
+                        </div>
+                        <Calendar className="w-7 h-7 shrink-0 text-white" />
+                      </button>
+
+                      <div className="h-[3px] w-full bg-[#000000] shrink-0" />
+
+                      <button
+                        type="button"
+                        onClick={() => openSaqiaWindow('committees', 'menu')}
+                        className="w-full flex items-center justify-between px-8 py-5 bg-[#673ab7] hover:bg-[#5e35b1] text-white font-black text-[15px] sm:text-[18px] transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center gap-4">
+                          <span>اللجان والصفوف</span>
+                        </div>
+                        <Layers className="w-7 h-7 shrink-0 text-white" />
+                      </button>
+
+                      <div className="h-[3px] w-full bg-[#000000] shrink-0" />
+
+                      <button
+                        type="button"
+                        onClick={() => openSaqiaWindow('staff', 'menu')}
+                        className="w-full flex items-center justify-between px-8 py-5 bg-[#ff9800] hover:bg-[#fb8c00] text-black font-black text-[15px] sm:text-[18px] transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center gap-4">
+                          <span>الملاحظين والمراقبين</span>
+                        </div>
+                        <Users className="w-7 h-7 shrink-0 text-black" />
+                      </button>
+
+                      <div className="h-[3px] w-full bg-[#000000] shrink-0" />
+
+                      <button
+                        type="button"
+                        onClick={() => openSaqiaWindow('reports', 'menu')}
+                        className="w-full flex items-center justify-between px-8 py-5 bg-[#00c853] hover:bg-[#00b248] text-white font-black text-[15px] sm:text-[18px] transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center gap-4">
+                          <span>تقارير الساقية الرقمية</span>
+                        </div>
+                        <Printer className="w-7 h-7 shrink-0 text-white" />
+                      </button>
+                    </div>
+
+                    <div className="relative pt-5 flex justify-center w-full shrink-0">
+                      <div className="absolute top-0 left-0 w-full h-[2px] bg-slate-700/70 overflow-hidden rounded-full">
+                        <div
+                          className="w-full h-full bg-[linear-gradient(90deg,transparent,#f43f5e,transparent)] bg-[length:200%_auto] animate-shine"
+                          style={{ animationDuration: '3s' }}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => closeCurrentSaqiaWindow('menu')}
+                        className="bg-[#ef4444] hover:bg-[#dc2626] text-white rounded-full p-4 shadow-lg border-2 border-black/40 transition-transform hover:scale-110 active:scale-95 flex items-center justify-center cursor-pointer"
+                        title="إغلاق"
+                        aria-label="إغلاق"
+                      >
+                        <X className="w-8 h-8" strokeWidth={2.5} />
+                      </button>
+                    </div>
+                  </ScrollFadeContainer>
+                </div>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
+
         {/* System Setup & Initialization Modal */}
         <AnimatePresence>
           {isResetModalOpen && (
@@ -1891,6 +2140,85 @@ export default function App() {
               onClose={handleCloseSponsorAd}
             />
           )}
+          {/* Digital Saqia Semester Selection Modal */}
+          <DigitalSaqiaSemesterModal
+            isOpen={isDigitalSaqiaSemesterOpen}
+            schoolData={schoolData}
+            lang={lang}
+            onContinue={(chosenSemester) => {
+              setSchoolData((prev) => ({ ...prev, semester: chosenSemester }));
+              openSaqiaWindow('selector', 'semester');
+            }}
+            onCancel={() => closeCurrentSaqiaWindow('semester')}
+          />
+          {/* Digital Saqia Naming, Target Grades & Multi-Saqia Selector Modal */}
+          <DigitalSaqiaSelectorModal
+            isOpen={isDigitalSaqiaSelectorOpen}
+            onClose={() => closeCurrentSaqiaWindow('selector')}
+            schoolData={schoolData}
+            studentsDataByStage={studentsDataByStage}
+            lang={lang}
+            onSelectSaqia={(saqia) => {
+              setActiveDigitalSaqia(saqia);
+              openSaqiaWindow('menu', 'selector');
+            }}
+          />
+          {/* Digital Saqia Observers & Supervisors Modal */}
+          <DigitalSaqiaStaffModal
+            isOpen={isDigitalSaqiaStaffModalOpen}
+            onClose={() => closeCurrentSaqiaWindow('staff')}
+            saqiaId={activeDigitalSaqia?.id}
+            saqiaName={activeDigitalSaqia?.name}
+            saqiaBucketKey={getSaqiaScopedBucketKey(schoolData, activeDigitalSaqia?.id)}
+            schoolData={schoolData}
+            lang={lang}
+          />
+          {/* Digital Saqia Committees & Grades Modal */}
+          <DigitalSaqiaCommitteesModal
+            isOpen={isDigitalSaqiaCommitteesModalOpen}
+            onClose={() => closeCurrentSaqiaWindow('committees')}
+            schoolData={schoolData}
+            selectedGrade={currentControlData.selectedGrade}
+            studentsDataByStage={studentsDataByStage}
+            lang={lang}
+            saqiaId={activeDigitalSaqia?.id}
+            saqiaName={activeDigitalSaqia?.name}
+            allowedGradeKeys={activeDigitalSaqia?.targetGrades}
+          />
+          {/* Digital Saqia Exam Grade Selection Modal */}
+          <DigitalSaqiaExamGradeModal
+            isOpen={isDigitalSaqiaExamGradeModalOpen}
+            onClose={() => closeCurrentSaqiaWindow('examGrade')}
+            schoolData={schoolData}
+            lang={lang}
+            allowedGradeKeys={activeDigitalSaqia?.targetGrades}
+            saqiaName={activeDigitalSaqia?.name}
+            onSelectGrade={(gradeKey) => {
+              const last = saqiaNavStackRef.current[saqiaNavStackRef.current.length - 1];
+              if (last !== 'examGrade') {
+                saqiaNavStackRef.current = [...saqiaNavStackRef.current, 'examGrade'];
+              }
+              applySaqiaWindowState(null);
+              stepBeforeSaqiaExamScheduleRef.current = step;
+              setOpenedExamScheduleFromSaqia(true);
+              setAutoOpenExamSchedule(true);
+              handleControlChange({ ...currentControlData, selectedGrade: gradeKey });
+              navigateStep(4);
+            }}
+          />
+          {/* Digital Saqia Reports Modal */}
+          <DigitalSaqiaReportsModal
+            isOpen={isDigitalSaqiaReportsModalOpen}
+            onClose={() => closeCurrentSaqiaWindow('reports')}
+            schoolData={schoolData}
+            controlData={currentControlData}
+            studentsDataByStage={studentsDataByStage}
+            lang={lang}
+            activeSaqia={activeDigitalSaqia}
+            onOpenExamSchedule={() => openSaqiaWindow('examGrade', 'reports')}
+            onOpenCommittees={() => openSaqiaWindow('committees', 'reports')}
+            onOpenStaff={() => openSaqiaWindow('staff', 'reports')}
+          />
         </Suspense>
 
         {/* Windows-style Backup Reminder Toast */}
@@ -2409,6 +2737,17 @@ export default function App() {
                       onChange={handleStudentsDataChange}
                       onBack={() => navigateStep(isTechnicalEducation ? 14 : 3)}
                       isTrialMode={isTrialMode}
+                      autoOpenExamSchedule={autoOpenExamSchedule}
+                      onCloseExamSchedule={() => {
+                        setAutoOpenExamSchedule(false);
+                        if (openedExamScheduleFromSaqia) {
+                          setOpenedExamScheduleFromSaqia(false);
+                          if (stepBeforeSaqiaExamScheduleRef.current !== undefined && stepBeforeSaqiaExamScheduleRef.current !== 4) {
+                            navigateStep(stepBeforeSaqiaExamScheduleRef.current);
+                          }
+                          closeCurrentSaqiaWindow('examSchedule');
+                        }
+                      }}
                       onSave={() => {
                         if (!isTrialMode && !hasCurrentStudents) {
                           return;

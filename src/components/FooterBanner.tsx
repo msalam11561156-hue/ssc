@@ -33,17 +33,28 @@ export const FooterBanner: React.FC<FooterBannerProps> = ({ lang, isFooterEnable
       <span className="whitespace-nowrap" dir="rtl">
         {smartControlNewsTag}
         <span className="[text-shadow:0_2px_4px_rgba(0,0,0,0.28)]">
+          <span className="font-black text-[#ffd700] animate-royal-gold-glow">حصرياً</span>
+          {'\u00A0\u00A0'}
+          اطلاق تحديث جديد يقدم ميزة التوزيع الدوار الرقمي للملاحظين والمراقبين بضغطة زر واحدة لتحقيق أعلى درجات العدالة والسرعة وتقليل الجهد الإداري فضلا عن الإحصاءات التفصيلية الدقيقة لمشاركات الملاحظين والمراقبين ويأتي إطلاق هذه المنظومة المتكاملة ليؤكد مكانة تطبيق{' '}
+          <span dir="ltr" className="inline-block text-[1.45em] leading-none font-black align-middle px-1">SMART CONTROL</span>{' '}
+          بوصفه المنصة الرائدة والوحيدة في مصر التي تجمع بين التوزيع الدوار الآلي بضغطة زر والرصيد الإحصائي الشامل للمشاركات ضمن بيئة رقمية واحدة في إطار التوجه نحو رقمنة الإجراءات الإدارية ورفع كفاءة إدارة الامتحانات – يمكنك الولوج الى هذا التحديث من القائمة الرئيسية فى أعلى يسار نافذة التطبيق.
+        </span>
+        {smartControlNewsTag}
+        <span className="[text-shadow:0_2px_4px_rgba(0,0,0,0.28)]">
           ننوه عناية سيادتكم إلى أن ترحيل وتحديث بيانات الطلاب للعام الدراسي المقبل سيتم تلقائيًا دون الحاجة إلى إعادة إدخالها مرة أخرى سيما أن خوارزميات تطبيق سمارت كنترول هى من تتولى إتمام هذا الإجراء برمجيًا تخفيفًا للأعباء وتيسيرًا على السادة القائمين على أعمال الكنترول بالمدارس المصرية.
         </span>
         {smartControlNewsTag}
         <span className="[text-shadow:0_2px_4px_rgba(0,0,0,0.28)]">
           <span className="font-black text-[#ffd700] animate-royal-gold-glow">حصريا</span>
-          {'\u00A0\u00A0\u00A0'}إطلاق ميزة جديدة تتيح للمستخدمين فحص الأخطاء وتدقيق المحتوى تلقائياً قبل إتمام عملية الطباعة.
+          {'\u00A0\u00A0'}
+          إطلاق ميزة جديدة تتيح للمستخدمين فحص الأخطاء وتدقيق المحتوى تلقائياً قبل إتمام عملية الطباعة.
         </span>
         {smartControlNewsTag}
         <span className="[text-shadow:0_2px_4px_rgba(0,0,0,0.28)]">
           <span className="font-black text-[#ffd700] animate-royal-gold-glow">حصريا</span>
-          {'\u00A0\u00A0\u00A0'}للمدارس{'\u00A0\u00A0\u00A0\u00A0\u00A0'}
+          {'\u00A0\u00A0'}
+          <span className="font-black text-white">للمدارس</span>
+          {'\u00A0\u00A0\u00A0'}
           <span dir="ltr" className="inline-flex items-center justify-center relative overflow-hidden rounded-lg px-2.5 py-1.5 bg-gradient-to-br from-slate-950/85 via-indigo-950/90 to-slate-900/85 border border-amber-300/80 align-middle animate-discount-50-badge">
             <span className="text-[1.575em] leading-none font-black animate-discount-50-prism relative z-10">
               % 50
@@ -122,7 +133,7 @@ export const FooterBanner: React.FC<FooterBannerProps> = ({ lang, isFooterEnable
                 }
               }
               .animate-scroll-ltr {
-                animation: scroll-ltr 135s linear infinite;
+                animation: scroll-ltr 155s linear infinite;
                 display: inline-block;
                 width: max-content;
                 will-change: transform;

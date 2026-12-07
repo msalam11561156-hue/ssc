@@ -203,10 +203,10 @@ const METADATA_LINE_PATTERNS: RegExp[] = [
 ];
 
 const HEADER_NAME_PATTERNS: RegExp[] = [
-  /^(?:ال)?اسم(?:\s+(?:الطالب|الطالبه|التلميذ|التلميذه|الدارس|الدارسه|المتقدم|رباعي|ثلاثي|خماسي|بالكامل|الكامل|كامل|واللقب))+$/,
+  /^(?:ال)?اسم(?:\s+(?:الطالب|الطالبه|التلميذ|التلميذه|الدارس|الدارسه|المتقدم|المعلم|المعلمه|المدرس|المدرسه|الملاحظ|الملاحظه|المراقب|المراقبه|العضو|الموظف|رباعي|ثلاثي|خماسي|بالكامل|الكامل|كامل|واللقب))+$/,
   /^(?:ال)?اسم$/,
-  /^(?:ال)?اسماء(?:\s+(?:الطلاب|الطالبات|التلاميذ|التلميذات|الدارسين))?$/,
-  /^(?:student(?:'s)?|pupil(?:'s)?)\s+(?:full\s+)?name$|^full\s+name$|^name$/,
+  /^(?:ال)?اسماء(?:\s+(?:الطلاب|الطالبات|التلاميذ|التلميذات|الدارسين|المعلمين|المعلمات|المدرسين|الملاحظين|المراقبين|الاعضاء))?$/,
+  /^(?:student(?:'s)?|pupil(?:'s)?|teacher(?:'s)?|staff|observer|supervisor)\s+(?:full\s+)?name$|^full\s+name$|^name$/,
 ];
 
 const HEADER_SERIAL_PATTERNS: RegExp[] = [
@@ -856,10 +856,14 @@ function deduplicatePreserveOrder(names: string[]): string[] {
   return result;
 }
 
-export async function importStudentNamesFromFile(file: File): Promise<ImportStudentsResult> {
+async function importNamesFromFileInternal(
+  file: File,
+  entityLabel: string
+): Promise<ImportStudentsResult> {
   const fileName = file.name || 'file';
   const ext = fileName.split('.').pop()?.toLowerCase() || '';
   const isWordExt = ext === 'docx' || ext === 'doc';
+  const isTextExt = ext === 'txt';
   const sourceType: 'excel' | 'word' = isWordExt ? 'word' : 'excel';
 
   try {
@@ -872,6 +876,31 @@ export async function importStudentNamesFromFile(file: File): Promise<ImportStud
       bytes[1] === 0xcf &&
       bytes[2] === 0x11 &&
       bytes[3] === 0xe0;
+
+    // 0. Plain text files (.txt)
+    if (isTextExt) {
+      const fullText = decodeTextBuffer(buffer);
+      const lines = fullText
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      const hasTabGrid = lines.some((l) => l.includes('\t'));
+      const txtNames = hasTabGrid
+        ? extractNamesFromGrid(lines.map((l) => l.split('\t')))
+        : extractNamesFromLines(lines);
+      const finalNames = deduplicatePreserveOrder(
+        txtNames.length > 0 ? txtNames : extractNamesFromLines(lines)
+      );
+      if (finalNames.length === 0) {
+        return {
+          names: [],
+          fileName,
+          sourceType: 'word',
+          error: `لم يتم العثور على ${entityLabel} صالحة داخل الملف النصي. تأكد من كتابة كل اسم في سطر منفصل.`,
+        };
+      }
+      return { names: finalNames, fileName, sourceType: 'word' };
+    }
 
     // 1. Word files (.docx or HTML/RTF/PK disguised as .doc)
     if (isWordExt) {
@@ -892,7 +921,7 @@ export async function importStudentNamesFromFile(file: File): Promise<ImportStud
             names: [],
             fileName,
             sourceType: 'word',
-            error: 'لم يتم العثور على أسماء طلاب صالحة داخل ملف Word. تأكد من وجود عمود أو قائمة بأسماء الطلاب.',
+            error: `لم يتم العثور على ${entityLabel} صالحة داخل ملف Word. تأكد من وجود عمود أو قائمة بالأسماء.`,
           };
         }
         return { names: finalNames, fileName, sourceType: 'word' };
@@ -985,13 +1014,13 @@ export async function importStudentNamesFromFile(file: File): Promise<ImportStud
         names: [],
         fileName,
         sourceType: 'excel',
-        error: 'لم يتم العثور على أسماء طلاب صالحة داخل ملف Excel. تأكد من وجود عمود أو قائمة بأسماء الطلاب.',
+        error: `لم يتم العثور على ${entityLabel} صالحة داخل ملف Excel. تأكد من وجود عمود أو قائمة بالأسماء.`,
       };
     }
 
     return { names: finalNames, fileName, sourceType: 'excel' };
   } catch (err) {
-    console.error('Failed to import student names from file:', err);
+    console.error('Failed to import names from file:', err);
     return {
       names: [],
       fileName,
@@ -999,6 +1028,14 @@ export async function importStudentNamesFromFile(file: File): Promise<ImportStud
       error: 'حدث خطأ أثناء قراءة الملف. يرجى التأكد من سلامة الملف والمحاولة مرة أخرى.',
     };
   }
+}
+
+export async function importStudentNamesFromFile(file: File): Promise<ImportStudentsResult> {
+  return importNamesFromFileInternal(file, 'أسماء طلاب');
+}
+
+export async function importStaffNamesFromFile(file: File): Promise<ImportStudentsResult> {
+  return importNamesFromFileInternal(file, 'أسماء');
 }
 
 export interface ImportNationalIdsResult {
