@@ -213,6 +213,7 @@ export type PdfReportType =
   | 'blank_control_sheet'
   | 'custom_control_sheet'
   | 'control_sheet_actual_and_percentage'
+  | 'control_sheet_detailed_assessments'
   | 'control_sheet_excel_automation'
   | 'control_sheet_semester_excel'
   | 'kg_student_evaluations_report'
@@ -421,8 +422,92 @@ function stringToAsciiBytes(str: string): Uint8Array {
   return bytes;
 }
 
+export interface PdfCanvasPage {
+  jpegBytes: Uint8Array;
+  widthPx: number;
+  heightPx: number;
+  filter?: 'DCTDecode' | 'FlateDecode';
+}
+
+export function getOptimalRenderScale(
+  baseW: number,
+  baseH: number,
+  desiredScale: number
+): number {
+  const safeMaxDim = 16384;
+  const safeMaxArea = 180_000_000;
+  const maxByDim = Math.min(
+    safeMaxDim / Math.max(1, baseW),
+    safeMaxDim / Math.max(1, baseH)
+  );
+  const maxByArea = Math.sqrt(safeMaxArea / Math.max(1, baseW * baseH));
+  return Math.max(1, Math.min(desiredScale, maxByDim, maxByArea));
+}
+
+export async function canvasToPdfPage(
+  canvas: HTMLCanvasElement,
+  preferLossless = true
+): Promise<PdfCanvasPage> {
+  const w = canvas.width;
+  const h = canvas.height;
+  if (preferLossless && typeof CompressionStream !== 'undefined') {
+    try {
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        const cs = new CompressionStream('deflate');
+        const writer = cs.writable.getWriter();
+        const reader = cs.readable.getReader();
+        const chunks: Uint8Array[] = [];
+        let totalLen = 0;
+        const readAll = (async () => {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (value && value.length > 0) {
+              chunks.push(value);
+              totalLen += value.length;
+            }
+          }
+        })();
+
+        const stripRows = 256;
+        for (let y = 0; y < h; y += stripRows) {
+          const rows = Math.min(stripRows, h - y);
+          const imgData = ctx.getImageData(0, y, w, rows).data;
+          const rgb = new Uint8Array(w * rows * 3);
+          for (let i = 0, j = 0; i < imgData.length; i += 4, j += 3) {
+            rgb[j] = imgData[i];
+            rgb[j + 1] = imgData[i + 1];
+            rgb[j + 2] = imgData[i + 2];
+          }
+          await writer.write(rgb);
+        }
+        await writer.close();
+        await readAll;
+
+        const out = new Uint8Array(totalLen);
+        let pos = 0;
+        for (const c of chunks) {
+          out.set(c, pos);
+          pos += c.length;
+        }
+        if (out.length > 2 && (out[0] & 0x0f) === 8) {
+          return { jpegBytes: out, widthPx: w, heightPx: h, filter: 'FlateDecode' };
+        }
+      }
+    } catch {
+      // Fall back to maximum-quality JPEG below if CompressionStream fails
+    }
+  }
+
+  const dataUrl = canvas.toDataURL('image/jpeg', 1.0);
+  const base64 = dataUrl.split(',')[1];
+  const jpegBytes = base64ToUint8Array(base64);
+  return { jpegBytes, widthPx: w, heightPx: h, filter: 'DCTDecode' };
+}
+
 export function buildPdfFromJpegPages(
-  pages: { jpegBytes: Uint8Array; widthPx: number; heightPx: number }[],
+  pages: PdfCanvasPage[],
   pageWidthPt = 841.89,
   pageHeightPt = 595.28
 ): Uint8Array {
@@ -459,6 +544,7 @@ export function buildPdfFromJpegPages(
     const pageObjId = 3 + i * 3;
     const contentObjId = 3 + i * 3 + 1;
     const imageObjId = 3 + i * 3 + 2;
+    const filter = p.filter || 'DCTDecode';
 
     // Page dictionary
     offsets[pageObjId] = currentOffset;
@@ -487,7 +573,7 @@ export function buildPdfFromJpegPages(
     pushStr(
       `${imageObjId} 0 obj\n` +
         `<< /Type /XObject /Subtype /Image /Width ${p.widthPx} /Height ${p.heightPx} ` +
-        `/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.jpegBytes.length} >>\n` +
+        `/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /${filter} /Length ${p.jpegBytes.length} >>\n` +
         `stream\n`
     );
     pushBytes(p.jpegBytes);
@@ -3761,6 +3847,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
   const isCustomControlSheet = reportType === 'custom_control_sheet';
   const isExcelAutomationControlSheet = reportType === 'control_sheet_excel_automation';
   const isSemesterExcelControlSheet = reportType === 'control_sheet_semester_excel';
+  const isDetailedControlSheet = reportType === 'control_sheet_detailed_assessments';
   const semester = isCustomControlSheet || isExcelAutomationControlSheet ? 'second' : propSemester;
 
   let rawStudents = [...inputStudents];
@@ -4084,6 +4171,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
     reportType === 'control_sheet' ||
     reportType === 'custom_control_sheet' ||
     reportType === 'control_sheet_actual_and_percentage' ||
+    reportType === 'control_sheet_detailed_assessments' ||
     reportType === 'control_sheet_excel_automation' ||
     reportType === 'control_sheet_semester_excel' ||
     isSubjectReport;
@@ -4093,7 +4181,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
     reportType === 'failed_first_semester' ||
     reportType === 'subject_passed_first_semester' ||
     reportType === 'subject_failed_first_semester' ||
-    ((reportType === 'control_sheet' || reportType === 'custom_control_sheet' || reportType === 'control_sheet_semester_excel') && semester === 'first')
+    ((reportType === 'control_sheet' || reportType === 'custom_control_sheet' || reportType === 'control_sheet_semester_excel' || reportType === 'control_sheet_detailed_assessments') && semester === 'first')
       ? 'first'
       : 'second';
 
@@ -4354,7 +4442,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
   const isBlankControlSheet = reportType === 'blank_control_sheet';
   const isActualAndPctControlSheet =
     reportType === 'control_sheet_actual_and_percentage' || isExcelAutomationControlSheet;
-  const isControlSheet = reportType === 'control_sheet' || isBlankControlSheet || isCustomControlSheet || isActualAndPctControlSheet || isSemesterExcelControlSheet;
+  const isControlSheet = reportType === 'control_sheet' || isBlankControlSheet || isCustomControlSheet || isActualAndPctControlSheet || isSemesterExcelControlSheet || isDetailedControlSheet;
   const customOpts = propCustomOptions;
   const includeMainData = isCustomControlSheet ? (customOpts?.includeMainData ?? true) : true;
   const includeStudentData = isCustomControlSheet ? (customOpts?.includeStudentData ?? true) : !isBlankControlSheet;
@@ -4381,11 +4469,11 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
     reportType === 'answer_sheets_covers' ||
     reportType === 'question_sheets_covers' ||
     reportType === 'secret_numbers';
-  const widthPx = isNonKgControlSheet ? 2800 : isPortrait ? 1240 : 1754;
-  const heightPx = isNonKgControlSheet ? 1980 : isPortrait ? 1754 : 1240;
+  let widthPx = isNonKgControlSheet ? 2800 : isPortrait ? 1240 : 1754;
+  let heightPx = isNonKgControlSheet ? 1980 : isPortrait ? 1754 : 1240;
   const marginX = isPortrait ? 36 : 48;
   const marginY = isPortrait ? 28 : 32;
-  const contentW = widthPx - marginX * 2;
+  let contentW = widthPx - marginX * 2;
 
   const getCommitteeSettingsForGradeSem = (targetSem: string) => {
     let commSize = 20;
@@ -4671,6 +4759,37 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
     weight: number;
     dir?: 'ltr' | 'rtl';
   }[] = [];
+
+  type DetailedSubFieldSpec = {
+    fieldKey: string;
+    header: string;
+    maxGrade: string;
+    semGroup?: string;
+    subKey: string;
+    isWideSub?: boolean;
+  };
+  const detailedSubjSpecsByKey = new Map<
+    string,
+    {
+      fields: DetailedSubFieldSpec[];
+      isPESubj: boolean;
+      isNoWrittenSubj: boolean;
+      isSec2Modern: boolean;
+    }
+  >();
+  let detailedHelpers: {
+    distributeTotalToDetailedAssessment: any;
+    checkIsSecondary2Modern: any;
+    isSubjectWithoutWrittenExam: any;
+  } | null = null;
+  if (isDetailedControlSheet && !isKindergartenStage) {
+    const mod = await import('./detailedAssessmentsHelper');
+    detailedHelpers = {
+      distributeTotalToDetailedAssessment: mod.distributeTotalToDetailedAssessment,
+      checkIsSecondary2Modern: mod.checkIsSecondary2Modern,
+      isSubjectWithoutWrittenExam: mod.isSubjectWithoutWrittenExam,
+    };
+  }
 
   const controlSheetSubjectsConfig =
     isControlSheet
@@ -5233,9 +5352,238 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
         });
       }
     }
+    const buildDetailedSubjectColumn = (sub: typeof controlSheetAddedSubjects[number]) => {
+      const effectiveHasWritten = isMiddleHomeschool ? false : sub.hasWritten;
+      if (sub.isCompetencyOnly) {
+        if (semester === 'second' && sub.inFirstSemester && sub.inSecondSemester) {
+          columns.push({
+            key: `subj_${sub.key}`,
+            header: sub.label,
+            subHeader: 'ف 1 | ف 2 | التقدير',
+            splitSemGroups: ['ف 1', 'ف 2', 'التقدير'],
+            splitSubHeaders: ['ف 1', 'ف 2', 'التقدير'],
+            splitMaxGrades: ['جدير/غير', 'جدير/غير', 'جدير/غير'],
+            splitKeys: [
+              `subj_sem1_assess_${sub.key}`,
+              `subj_sem2_assess_${sub.key}`,
+              `subj_eval_${sub.key}`,
+            ],
+            weight: 1.35,
+            dir: 'rtl',
+          });
+        } else {
+          columns.push({
+            key: semester === 'second' ? `subj_eval_${sub.key}` : `subj_${sub.key}`,
+            header: sub.label,
+            subHeader: '',
+            maxGradeText: 'جدير - غير جدير',
+            weight: 0.65,
+            dir: 'rtl',
+          });
+        }
+        return;
+      }
+
+      if (isMiddleHomeschool) {
+        if (semester === 'second') {
+          columns.push({
+            key: `subj_${sub.key}`,
+            header: sub.label,
+            subHeader: 'ف 1 | ف 2 | الدرجة الفعلية',
+            splitSemGroups: ['ف 1', 'ف 2', 'الدرجة الفعلية'],
+            splitSubHeaders: ['ف 1', 'ف 2', 'الدرجة الفعلية'],
+            splitMaxGrades: [
+              String(sub.maxVal),
+              String(sub.maxVal),
+              String(sub.actualMaxVal ?? sub.maxVal),
+            ],
+            splitActualKey: `subj_actual_${sub.key}`,
+            splitKeys: [
+              `subj_sem1_${sub.key}`,
+              `subj_sem2_${sub.key}`,
+              `subj_actual_${sub.key}`,
+            ],
+            weight: 1.25,
+            dir: 'ltr',
+          });
+        } else {
+          columns.push({
+            key: `subj_${sub.key}`,
+            header: sub.label,
+            subHeader: '',
+            maxGradeText: String(sub.maxVal),
+            weight: 0.55,
+            dir: 'ltr',
+          });
+        }
+        return;
+      }
+
+      const isSec2Modern = Boolean(detailedHelpers?.checkIsSecondary2Modern(stage, selectedGrade));
+      const isMiddleStage = stage === 'middle' || stage === 'prep';
+      const isSecondaryStage = stage === 'secondary' || isTechPdf;
+      const isMiddleOrSecondaryStage = isMiddleStage || isSecondaryStage;
+      const isPESubj =
+        sub.key === 'pe' ||
+        sub.key === 'physical_education' ||
+        sub.label?.includes('رياضية') ||
+        sub.label?.includes('بدنية');
+      const isNoWrittenSubj = Boolean(
+        detailedHelpers?.isSubjectWithoutWrittenExam(
+          { key: sub.key, label: sub.label },
+          controlSheetSubjectsConfig?.customCols,
+          stage
+        )
+      );
+
+      const assessBaseFields: { fieldKey: string; header: string; maxGrade: string; isWideSub?: boolean }[] =
+        isSec2Modern
+          ? [
+              { fieldKey: 'weeklyAssessment', header: 'التقييم الأسبوعي', maxGrade: '20' },
+              { fieldKey: 'researchProject', header: 'المشروع البحثي', maxGrade: '15' },
+              { fieldKey: 'homework', header: 'الحصة والواجبات', maxGrade: '15' },
+              { fieldKey: 'behavior', header: 'السلوك والمواظبة', maxGrade: '10' },
+              { fieldKey: 'firstMonthlyExam', header: 'الاختبار الأول', maxGrade: '20' },
+              { fieldKey: 'secondMonthlyExam', header: 'الاختبار الثاني', maxGrade: '20' },
+              { fieldKey: 'totalAssess', header: isTechPdf ? 'أعمال السنة' : 'مجموع التقييمات', maxGrade: String(sub.maxAssess || 100), isWideSub: true },
+            ]
+          : isPESubj
+          ? [
+              { fieldKey: 'physicalSkillDomain', header: 'المجال البدنى والمهارى', maxGrade: '50' },
+              { fieldKey: 'cognitiveDomain', header: 'المجال المعرفى', maxGrade: '20' },
+              { fieldKey: 'affectiveBehavioralDomain', header: 'المجال الوجدانى والسلوكى', maxGrade: '20' },
+              { fieldKey: 'sportsUniformAttendance', header: 'الزى الرياضى والمواظبة', maxGrade: '10' },
+              { fieldKey: 'totalAssess', header: 'مجموع المادة', maxGrade: String(sub.maxVal || 100), isWideSub: true },
+            ]
+          : isNoWrittenSubj
+          ? [
+              { fieldKey: 'practicalPerformance', header: 'الأداء العملى والمهارى', maxGrade: '60' },
+              { fieldKey: 'classActivities', header: 'الأنشطة الصفية', maxGrade: '20' },
+              { fieldKey: 'behavior', header: 'السلوك والمواظبة', maxGrade: '20' },
+              { fieldKey: 'totalAssess', header: 'مجموع المادة', maxGrade: String(sub.maxVal || 100), isWideSub: true },
+            ]
+          : isMiddleOrSecondaryStage
+          ? [
+              { fieldKey: 'homework', header: 'كراسة الواجب', maxGrade: isSecondaryStage ? '15' : '10' },
+              { fieldKey: 'weeklyAssessment', header: 'التقييم الأسبوعي', maxGrade: isSecondaryStage ? '15' : '20' },
+              { fieldKey: 'behavior', header: 'السلوك والمواظبة', maxGrade: '10' },
+              { fieldKey: 'firstMonthlyExam', header: 'اختبار شهر 1', maxGrade: '15' },
+              { fieldKey: 'secondMonthlyExam', header: 'اختبار شهر 2', maxGrade: '15' },
+              { fieldKey: 'totalAssess', header: isTechPdf ? 'أعمال السنة' : 'مجموع التقييمات', maxGrade: String(sub.maxAssess || 70), isWideSub: true },
+            ]
+          : [
+              { fieldKey: 'classNotebook', header: 'كراسة الحصة', maxGrade: '5' },
+              { fieldKey: 'homework', header: 'كراسة الواجب', maxGrade: '5' },
+              { fieldKey: 'weeklyAssessment', header: 'التقييم الأسبوعي', maxGrade: '10' },
+              { fieldKey: 'behavior', header: 'السلوك والمواظبة', maxGrade: '5' },
+              { fieldKey: 'firstMonthlyExam', header: 'اختبار شهر 1', maxGrade: '15' },
+              { fieldKey: 'secondMonthlyExam', header: 'اختبار شهر 2', maxGrade: '15' },
+              { fieldKey: 'totalAssess', header: isTechPdf ? 'أعمال السنة' : 'مجموع التقييمات', maxGrade: String(sub.maxAssess || 40), isWideSub: true },
+            ];
+
+      const fields: DetailedSubFieldSpec[] = [];
+      if (semester === 'second') {
+        assessBaseFields.forEach((f) => {
+          fields.push({
+            fieldKey: f.fieldKey,
+            header: f.header,
+            maxGrade: f.maxGrade,
+            semGroup: 'ف 2',
+            subKey: `subj_det_${sub.key}_${f.fieldKey}`,
+            isWideSub: f.isWideSub,
+          });
+        });
+        if (effectiveHasWritten) {
+          fields.push({
+            fieldKey: 'written',
+            header: 'تحريرى',
+            maxGrade: String(sub.maxWritten),
+            semGroup: 'ف 2',
+            subKey: `subj_sem2_written_${sub.key}`,
+            isWideSub: true,
+          });
+          fields.push({
+            fieldKey: 'sem2Total',
+            header: 'مجموع ف 2',
+            maxGrade: String(sub.maxVal),
+            semGroup: 'ف 2',
+            subKey: `subj_sem2_total_${sub.key}`,
+            isWideSub: true,
+          });
+        }
+        fields.push({
+          fieldKey: 'sem1Total',
+          header: 'مجموع ف 1',
+          maxGrade: String(sub.maxVal),
+          semGroup: 'ف 1',
+          subKey: effectiveHasWritten ? `subj_sem1_total_${sub.key}` : `subj_sem1_${sub.key}`,
+          isWideSub: true,
+        });
+        fields.push({
+          fieldKey: 'actual',
+          header: 'الدرجة الفعلية',
+          maxGrade: String(sub.actualMaxVal ?? sub.maxVal),
+          semGroup: 'الدرجة الفعلية',
+          subKey: `subj_actual_${sub.key}`,
+          isWideSub: true,
+        });
+      } else {
+        assessBaseFields.forEach((f) => {
+          fields.push({
+            fieldKey: f.fieldKey,
+            header: f.header,
+            maxGrade: f.maxGrade,
+            subKey: `subj_det_${sub.key}_${f.fieldKey}`,
+            isWideSub: f.isWideSub,
+          });
+        });
+        if (effectiveHasWritten) {
+          fields.push({
+            fieldKey: 'written',
+            header: 'تحريرى',
+            maxGrade: String(sub.maxWritten),
+            subKey: `subj_written_${sub.key}`,
+            isWideSub: true,
+          });
+          fields.push({
+            fieldKey: 'total',
+            header: 'مجموع المادة',
+            maxGrade: String(sub.maxVal),
+            subKey: `subj_${sub.key}`,
+            isWideSub: true,
+          });
+        }
+      }
+
+      detailedSubjSpecsByKey.set(sub.key, {
+        fields,
+        isPESubj,
+        isNoWrittenSubj,
+        isSec2Modern,
+      });
+
+      const subWeights = fields.map((f) => (f.isWideSub ? 0.38 : 0.34));
+      const totalSubWeight = subWeights.reduce((acc, w) => acc + w, 0);
+
+      columns.push({
+        key: `subj_${sub.key}`,
+        header: sub.label,
+        subHeader: fields.map((f) => f.header).join(' | '),
+        ...(semester === 'second' ? { splitSemGroups: fields.map((f) => f.semGroup || '') } : {}),
+        splitSubHeaders: fields.map((f) => f.header),
+        splitMaxGrades: fields.map((f) => f.maxGrade),
+        splitKeys: fields.map((f) => f.subKey),
+        splitActualKey: semester === 'second' ? `subj_actual_${sub.key}` : undefined,
+        weight: totalSubWeight,
+        dir: 'ltr',
+      });
+    };
+
     controlSheetAddedSubjects.forEach((sub) => {
       const effectiveHasWritten = isMiddleHomeschool ? false : sub.hasWritten;
-      if (isNonKgControlSheet) {
+      if (isDetailedControlSheet && !isKindergartenStage) {
+        buildDetailedSubjectColumn(sub);
+      } else if (isNonKgControlSheet) {
         if (isActualAndPctControlSheet) {
           columns.push({
             key: `subj_${sub.key}`,
@@ -5458,8 +5806,9 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
         {
           key: 'addedTotal',
           header: 'مجموع المواد الأساسية',
-          subHeader: (isCustomControlSheet && addedSubjectsCount > 0) ? '' : String(controlSheetAddedTotalMax),
-          weight: 0.52 * 1.15,
+          subHeader: isDetailedControlSheet ? '' : (isCustomControlSheet && addedSubjectsCount > 0) ? '' : String(controlSheetAddedTotalMax),
+          ...(isDetailedControlSheet ? { maxGradeText: String(controlSheetAddedTotalMax) } : {}),
+          weight: isDetailedControlSheet ? 0.65 : 0.52 * 1.15,
           dir: 'ltr',
         },
         { key: 'percentage', header: 'النسبة المئوية', weight: 0.62, dir: 'ltr' }
@@ -5485,6 +5834,10 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
 
   controlSheetNonAddedSubjects.forEach((sub) => {
     const effectiveHasWritten = isMiddleHomeschool ? false : sub.hasWritten;
+    if (isDetailedControlSheet && !isKindergartenStage) {
+      buildDetailedSubjectColumn(sub);
+      return;
+    }
     if (isNonKgControlSheet && sub.isCompetencyOnly) {
       if (semester === 'second') {
         if (sub.inFirstSemester && sub.inSecondSemester && !isActualAndPctControlSheet) {
@@ -5838,6 +6191,21 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
 
   const isBlankSepKey = (k: string) =>
     k === 'blankSeparator' || k === 'blankSeparator2' || k.startsWith('blankSeparator');
+
+  if (isDetailedControlSheet && !isKindergartenStage) {
+    const subjSubColsCount = columns.reduce((sum, c) => {
+      if (!c.key.startsWith('subj_')) return sum;
+      return sum + (c.splitKeys ? c.splitKeys.length : 1);
+    }, 0);
+    const infoColsCount = columns.reduce((sum, c) => {
+      if (c.key.startsWith('subj_') || isBlankSepKey(c.key)) return sum;
+      return sum + (c.splitKeys ? c.splitKeys.length : 1);
+    }, 0);
+    widthPx = Math.max(3600, Math.min(7200, infoColsCount * 58 + subjSubColsCount * 46 + 340));
+    heightPx = 2160;
+    contentW = widthPx - marginX * 2;
+  }
+
   const totalWeight = columns.reduce((sum, col) => sum + col.weight, 0);
   const colWidths = columns.map((col) => Math.floor((col.weight / totalWeight) * contentW));
   const usedWidth = colWidths.reduce((s, w) => s + w, 0);
@@ -5850,6 +6218,22 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
         colWidths[idx] = targetSepW;
         colWidths[colWidths.length - 1] -= diffW;
       }
+    });
+  }
+
+  if (isDetailedControlSheet && !isKindergartenStage) {
+    columns.forEach((col, idx) => {
+      if (!col.key.startsWith('subj_') || !col.splitKeys || col.splitKeys.length <= 1) return;
+      const subjKey = col.key.replace(/^subj_/, '');
+      const spec = detailedSubjSpecsByKey.get(subjKey);
+      if (!spec || spec.fields.length !== col.splitKeys.length) return;
+      const colW = colWidths[idx];
+      const relWeights = spec.fields.map((f) => (f.isWideSub ? 1.15 : 1.0));
+      const wSum = relWeights.reduce((a, b) => a + b, 0) || 1;
+      const widths = relWeights.map((rw) => Math.floor((rw / wSum) * colW));
+      const alloc = widths.reduce((a, b) => a + b, 0);
+      widths[widths.length - 1] += colW - alloc;
+      col.splitSubWidths = widths;
     });
   }
 
@@ -6563,6 +6947,92 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
           }
         }
       });
+
+      if (isDetailedControlSheet && !isKindergartenStage && detailedHelpers) {
+        const semKey = semester === 'second' ? 'second' : 'first';
+        allControlSubjects.forEach((sub) => {
+          const spec = detailedSubjSpecsByKey.get(sub.key);
+          if (!spec) return;
+          if (isStudentExemptFromSubject(student, sub.key)) {
+            spec.fields.forEach((f) => {
+              cellValues[f.subKey] = 'معفى';
+            });
+            return;
+          }
+          const rawItem =
+            student.detailedAssessments?.[semKey]?.[sub.key] ||
+            (semKey === 'first'
+              ? student.detailedAssessments?.['الفصل الدراسي الأول']?.[sub.key] ||
+                (student.detailedAssessments as any)?.['الفصل الدراسي الاول']?.[sub.key]
+              : student.detailedAssessments?.['الفصل الدراسي الثاني']?.[sub.key] ||
+                (student.detailedAssessments as any)?.['الفصل الدراسي الثانى']?.[sub.key]);
+          const hasEnteredDetailed =
+            rawItem &&
+            Object.values(rawItem).some(
+              (v) => v !== undefined && v !== null && String(v).trim() !== ''
+            );
+          let effectiveItem: DetailedAssessmentItem = rawItem || {};
+          if (!hasEnteredDetailed) {
+            const generalAssessVal =
+              student.assessments?.[semKey]?.[sub.key] ??
+              (semKey === 'first'
+                ? student.assessments?.['الفصل الدراسي الأول']?.[sub.key] ||
+                  (student.assessments as any)?.['الفصل الدراسي الاول']?.[sub.key]
+                : student.assessments?.['الفصل الدراسي الثاني']?.[sub.key] ||
+                  (student.assessments as any)?.['الفصل الدراسي الثانى']?.[sub.key]);
+            const generalWrittenVal =
+              student.writtenExams?.[semKey]?.[sub.key] ??
+              (semKey === 'first'
+                ? student.writtenExams?.['الفصل الدراسي الأول']?.[sub.key] ||
+                  (student.writtenExams as any)?.['الفصل الدراسي الاول']?.[sub.key]
+                : student.writtenExams?.['الفصل الدراسي الثاني']?.[sub.key] ||
+                  (student.writtenExams as any)?.['الفصل الدراسي الثانى']?.[sub.key]);
+            const generalVal = sub.isTechNoWritten ? (generalWrittenVal ?? generalAssessVal) : generalAssessVal;
+            if (generalVal !== undefined && generalVal !== null && String(generalVal).trim() !== '') {
+              const maxAssess = spec.isSec2Modern
+                ? 100
+                : spec.isNoWrittenSubj || spec.isPESubj
+                ? 100
+                : sub.maxAssess || (stage === 'middle' || stage === 'prep' || stage === 'secondary' ? 70 : 40);
+              effectiveItem = detailedHelpers.distributeTotalToDetailedAssessment(
+                generalVal,
+                maxAssess,
+                stage,
+                spec.isNoWrittenSubj,
+                spec.isPESubj,
+                spec.isSec2Modern
+              );
+            }
+          }
+          spec.fields.forEach((f) => {
+            if (!f.subKey.startsWith('subj_det_')) return;
+            if (f.fieldKey === 'totalAssess') {
+              if (
+                effectiveItem.total !== undefined &&
+                effectiveItem.total !== null &&
+                String(effectiveItem.total).trim() !== ''
+              ) {
+                cellValues[f.subKey] = String(effectiveItem.total).trim();
+              } else {
+                const aKey = semKey === 'second' ? `subj_sem2_assess_${sub.key}` : `subj_assess_${sub.key}`;
+                cellValues[f.subKey] = cellValues[aKey] || '-';
+              }
+              return;
+            }
+            if (f.fieldKey === 'sportsUniformAttendance') {
+              const sv = effectiveItem.sportsUniformAttendance ?? effectiveItem.behavior;
+              cellValues[f.subKey] =
+                sv !== undefined && sv !== null && String(sv).trim() !== '' ? String(sv).trim() : '-';
+              return;
+            }
+            const rawV = (effectiveItem as any)[f.fieldKey];
+            cellValues[f.subKey] =
+              rawV !== undefined && rawV !== null && String(rawV).trim() !== ''
+                ? String(rawV).trim()
+                : '-';
+          });
+        });
+      }
     }
 
     return {
@@ -7480,10 +7950,14 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
   const schoolLogoImage = rawSchoolLogoImage
     ? cropImageToCircleCanvas(rawSchoolLogoImage)
     : null;
-  const renderedPages: { jpegBytes: Uint8Array; widthPx: number; heightPx: number }[] = [];
+  const renderedPages: PdfCanvasPage[] = [];
 
   for (let pageIdx = 0; pageIdx < totalPages; pageIdx++) {
-    const renderScale = isNonKgControlSheet ? 3 : isSeatNumbersCard ? 2 : 1;
+    const renderScale = getOptimalRenderScale(
+      widthPx,
+      heightPx,
+      isNonKgControlSheet ? 4 : 3
+    );
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(widthPx * renderScale);
     canvas.height = Math.round(heightPx * renderScale);
@@ -7944,10 +8418,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
           }
         });
 
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.98);
-        const base64 = dataUrl.split(',')[1];
-        const jpegBytes = base64ToUint8Array(base64);
-        renderedPages.push({ jpegBytes, widthPx: canvas.width, heightPx: canvas.height });
+        renderedPages.push(await canvasToPdfPage(canvas, totalPages <= 40));
         continue;
       }
 
@@ -8103,10 +8574,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
         );
       });
 
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.98);
-      const base64 = dataUrl.split(',')[1];
-      const jpegBytes = base64ToUint8Array(base64);
-      renderedPages.push({ jpegBytes, widthPx: canvas.width, heightPx: canvas.height });
+      renderedPages.push(await canvasToPdfPage(canvas, totalPages <= 40));
       continue;
     }
 
@@ -8340,6 +8808,8 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
         }
       } else if (isActualAndPctControlSheet) {
         bannerTitle = `شيت كنترول بالدرجة الفعلية والنسبة المئوية والتقدير - ${formattedControlTitle}`;
+      } else if (isDetailedControlSheet) {
+        bannerTitle = `شيت كنترول بالتقييمات والتحريرى تفصيلا ${semLabel} - ${formattedControlTitle}`;
       } else {
         bannerTitle =
           isNonKgControlSheet && semester === 'second'
@@ -10152,9 +10622,31 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
 
     let nonKgSem1FixedLabelRowH = 55;
     let nonKgSem1FixedMaxRowH = 20;
+    let detailedSemGroupRowH = 0;
+    let detailedSubBoxH = 155;
+    let detailedLabelRowH = 155;
+    let detailedMaxRowH = 34;
 
     if (isControlSheet) {
-      if (isNonKgSem1) {
+      if (isDetailedControlSheet && isNonKgControlSheet) {
+        ctx.font = 'bold 14.5px "Cairo", sans-serif';
+        let maxDetailedSpan = 0;
+        columns.forEach((col) => {
+          if (col.splitSubHeaders) {
+            col.splitSubHeaders.forEach((sh) => {
+              const m = ctx.measureText(sh);
+              const w = Math.max(m.width, (m.actualBoundingBoxLeft ?? 0) + (m.actualBoundingBoxRight ?? 0));
+              if (w > maxDetailedSpan) maxDetailedSpan = w;
+            });
+          }
+        });
+        detailedSemGroupRowH = semester === 'second' ? 32 : 0;
+        detailedSubBoxH = Math.min(205, Math.max(150, Math.ceil(maxDetailedSpan + 26)));
+        detailedLabelRowH = detailedSemGroupRowH + detailedSubBoxH;
+        detailedMaxRowH = 34;
+        nonKgSem1FixedLabelRowH = detailedLabelRowH;
+        nonKgSem1FixedMaxRowH = detailedMaxRowH;
+      } else if (isNonKgSem1) {
         // Measure largest cell content for Row 1 (sub-headers row) with 25% larger font (15px)
         const subHdrFontPx = 12 * 1.25;
         ctx.font = `bold ${subHdrFontPx}px "Cairo", sans-serif`;
@@ -10198,7 +10690,8 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
       let maxFullHeaderSpan = 0;
       ctx.direction = 'rtl';
       ctx.textAlign = 'center';
-      columns.forEach((col) => {
+      columns.forEach((col, colIdx) => {
+        const colWForHdr = colWidths[colIdx] || 0;
         if (col.key === 'ageOnOct1') {
           const subjHdrScale = (isNonKgSem1 ? 1.2 : 1.0) * (isControlSheet ? 1.2 : 1.0);
           const baseAgeHdrFont =
@@ -10211,6 +10704,9 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
           );
           if (w + 34 > maxFullHeaderSpan) maxFullHeaderSpan = w + 34;
         } else if (col.subHeader !== undefined) {
+          if (isDetailedControlSheet && isNonKgControlSheet && colWForHdr >= 110) {
+            return;
+          }
           const subjHdrScale = (isNonKgSem1 ? 1.2 : 1.0) * (isControlSheet ? 1.2 : 1.0);
           const baseSubjHdrFont =
             (isNonKgControlSheet ? 16 * subjHdrScale : 19 * 0.8 * 1.25 * 1.2) * kgSem2TableFontScale;
@@ -10221,7 +10717,11 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
             m.width,
             (m.actualBoundingBoxLeft ?? 0) + (m.actualBoundingBoxRight ?? 0)
           );
-          if (w > maxSubHeaderSpan) maxSubHeaderSpan = w;
+          if (isDetailedControlSheet && isNonKgControlSheet) {
+            if (w + 34 > maxFullHeaderSpan) maxFullHeaderSpan = w + 34;
+          } else if (w > maxSubHeaderSpan) {
+            maxSubHeaderSpan = w;
+          }
         } else if (
           col.key !== 'serial' &&
           col.key !== 'name' &&
@@ -10238,30 +10738,31 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
         }
       });
       const topHeaderPad = isNonKgControlSheet ? 40 : 36;
-      controlSheetTopH = Math.max(96, Math.ceil(maxSubHeaderSpan + topHeaderPad));
-      if (isNonKgControlSheet) {
+      controlSheetTopH = isDetailedControlSheet && isNonKgControlSheet
+        ? 54
+        : Math.max(96, Math.ceil(maxSubHeaderSpan + topHeaderPad));
+      if (isDetailedControlSheet && isNonKgControlSheet) {
+        controlSheetBotH = detailedLabelRowH + detailedMaxRowH;
+        const neededTotalHdrH = Math.ceil(maxFullHeaderSpan + 28);
+        if (neededTotalHdrH > controlSheetTopH + controlSheetBotH) {
+          const extraH = neededTotalHdrH - (controlSheetTopH + controlSheetBotH);
+          detailedSubBoxH += extraH;
+          detailedLabelRowH += extraH;
+          controlSheetBotH += extraH;
+        }
+      } else if (isNonKgControlSheet) {
         if (semester === 'second') {
-          // فى شيت كنترول الفصل الدراسي الثانى لجميع المراحل ما عدا رياض الأطفال:
-          // ارتفاع صفوف الجزء السفلي للهيدر محكوم ومثبت بدقة بعد نقل خلية الدرجة الفعلية بجوار التقييمات والتحريري:
-          // صف مجموعات الفصلين (ف 1 / ف 2 / الدرجة الفعلية): 30 بكسل ثابت
-          // صف تقييمات - تحريرى: 55 بكسل ثابت لضمان عدم تماس النص العمودي مع الحدود بقدر مناسب جداً
-          // صفوف الدرجات العظمى: صفان بارتفاع 30 بكسل لكل صف (30 بكسل × 2 = 60 بكسل)
-          // المجموع الكلي الثابت = 30 + 55 + 60 = 145 بكسل (توفير 60 بكسل لصالح صفوف الطلاب)
           controlSheetBotH = isTechPdf ? 160 : 145;
           if (maxFullHeaderSpan + topHeaderPad > controlSheetTopH + controlSheetBotH) {
             controlSheetTopH = Math.ceil(maxFullHeaderSpan + topHeaderPad) - controlSheetBotH;
           }
         } else {
-          // فى شيت كنترول الفصل الدراسي الأول لجميع المراحل ما عدا رياض الأطفال:
-          // تثبيت ارتفاع الصفوف المرفقة لتطابق أكبر محتوى لخلية + 5%
           controlSheetBotH = nonKgSem1FixedLabelRowH + nonKgSem1FixedMaxRowH;
           if (maxFullHeaderSpan + topHeaderPad > controlSheetTopH + controlSheetBotH) {
             controlSheetTopH = Math.ceil(maxFullHeaderSpan + topHeaderPad) - controlSheetBotH;
           }
         }
       } else if (semester === 'second') {
-        // فى شيت كنترول رياض الأطفال الفصل الدراسي الثانى:
-        // ارتفاع صف أجزاء الفصلين الفرعيين (ف 1 / ف 2) 34 بكسل ليتطابق إجمالي ارتفاع الهيدر والصفوف تماماً مع الفصل الأول
         controlSheetBotH = 34;
         const fullHeaderReqH = Math.ceil(maxFullHeaderSpan + topHeaderPad);
         const subHeaderReqH = Math.ceil(maxSubHeaderSpan + topHeaderPad);
@@ -10290,7 +10791,13 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
         const calcRowH = Math.floor(availForRows / standardCommRows);
         const remH = availForRows - calcRowH * standardCommRows;
         if (remH > 0) {
-          controlSheetTopH += remH;
+          if (isDetailedControlSheet && isNonKgControlSheet) {
+            detailedSubBoxH += remH;
+            detailedLabelRowH += remH;
+            controlSheetBotH += remH;
+          } else {
+            controlSheetTopH += remH;
+          }
         }
       }
     }
@@ -10518,7 +11025,16 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
       }
 
       if (col.subHeader !== undefined) {
-        const topH = isControlSheet ? controlSheetTopH : Math.floor(headerRowH * 0.58);
+        const isDetailedVerticalSingleCol =
+          isDetailedControlSheet &&
+          isNonKgControlSheet &&
+          !col.splitSubHeaders &&
+          Boolean(col.maxGradeText);
+        const topH = isDetailedVerticalSingleCol
+          ? headerRowH - detailedMaxRowH
+          : isControlSheet
+          ? controlSheetTopH
+          : Math.floor(headerRowH * 0.58);
         const botH = headerRowH - topH;
 
         if (isControlSheet && col.key === 'addedTotal') {
@@ -10539,7 +11055,17 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
         ctx.lineWidth = cellBorderW;
         ctx.strokeRect(cellX, tableTopY, colW, topH);
 
-        if (isControlSheet) {
+        if (isDetailedControlSheet && isNonKgControlSheet && !isDetailedVerticalSingleCol && colW >= 110) {
+          ctx.direction = 'rtl';
+          ctx.fillStyle = col.key === 'addedTotal' ? '#ffffff' : '#0f172a';
+          let hFontSize = 20;
+          ctx.font = `bold ${hFontSize}px "Cairo", sans-serif`;
+          while (hFontSize > 11 && ctx.measureText(col.header).width > colW - 12) {
+            hFontSize -= 0.5;
+            ctx.font = `bold ${hFontSize}px "Cairo", sans-serif`;
+          }
+          drawCenteredText(ctx, col.header, cellX + colW / 2, tableTopY + topH / 2, colW - 10);
+        } else if (isControlSheet) {
           const subjHdrScale = (isNonKgSem1 ? 1.2 : 1.0) * 1.2;
           const baseSubjHdrFont =
             (isNonKgControlSheet ? 16 * subjHdrScale : 19 * 0.8 * 1.25 * 1.2) * kgSem2TableFontScale;
@@ -10579,7 +11105,11 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
           let labelRowH = botH;
           let maxRowH = 0;
 
-          if (isActualAndPctControlSheet) {
+          if (isDetailedControlSheet && isNonKgControlSheet) {
+            semGroupRowH = hasSemGroups ? detailedSemGroupRowH : 0;
+            maxRowH = hasMaxRow ? detailedMaxRowH : 0;
+            labelRowH = hasMaxRow ? botH - maxRowH : botH;
+          } else if (isActualAndPctControlSheet) {
             semGroupRowH = 0;
             maxRowH = 40;
             labelRowH = botH - maxRowH;
@@ -10774,14 +11304,14 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
             ctx.strokeRect(sb.x, subBoxTopY, sb.w, subBoxH);
             const displayText = isActualGradeCol ? 'الدرجة الفعلية' : sb.text;
             if (isNonKgControlSheet) {
-              const subHdrScale = (semester === 'second' ? 0.9 : isNonKgSem1 ? 1.25 : 1) * 1.2;
+              const subHdrScale = isDetailedControlSheet ? 1.0 : (semester === 'second' ? 0.9 : isNonKgSem1 ? 1.25 : 1) * 1.2;
               drawVerticalTopToBottomHeader(
                 displayText,
                 sb.x + sb.w / 2,
                 subBoxTopY + subBoxH / 2,
                 subBoxH,
-                12 * subHdrScale,
-                9.5 * subHdrScale
+                isDetailedControlSheet ? 14.5 : 12 * subHdrScale,
+                isDetailedControlSheet ? 9.5 : 9.5 * subHdrScale
               );
             } else {
               ctx.direction = 'rtl';
@@ -11865,9 +12395,12 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
 
             splitParts.forEach((sp) => {
               const isAgeCol = col.key === 'ageOnOct1';
-              const isSingleFail = !isAgeCol && !isCustomControlSheet && (failedControlSheetSubjKeys.has(sp.k) || (cellValues[sp.k] === 'غ'));
+              const isSingleFail = !isAgeCol && !isCustomControlSheet && (failedControlSheetSubjKeys.has(sp.k) || failedControlSheetWrittenKeys.has(sp.k) || (cellValues[sp.k] === 'غ'));
               if (isSingleFail && isNonKgControlSheet && semester === 'second') {
                 ctx.fillStyle = '#fee2e2';
+                ctx.fillRect(sp.x, rowY, sp.w, dataRowH);
+              } else if (sp.k.startsWith('subj_actual_') || (isDetailedControlSheet && (sp.k.endsWith('_totalAssess') || sp.k.startsWith('subj_sem1_total_') || sp.k.startsWith('subj_sem2_total_') || (!sp.k.startsWith('subj_det_') && !sp.k.startsWith('subj_written_') && !sp.k.startsWith('subj_sem2_written_') && sp.k.startsWith('subj_'))))) {
+                ctx.fillStyle = isDarkRow ? '#18181b' : '#f1f5f9';
                 ctx.fillRect(sp.x, rowY, sp.w, dataRowH);
               } else if (sp.k.startsWith('subj_actual_')) {
                 ctx.fillStyle = isDarkRow ? '#18181b' : '#e2e8f0';
@@ -13280,16 +13813,22 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
       );
     }
 
-    const dataUrl = canvas.toDataURL('image/jpeg', isNonKgControlSheet ? 1.0 : 0.95);
-    const base64 = dataUrl.split(',')[1];
-    const jpegBytes = base64ToUint8Array(base64);
-    renderedPages.push({ jpegBytes, widthPx: canvas.width, heightPx: canvas.height });
+    renderedPages.push(await canvasToPdfPage(canvas, true));
   }
 
+  const pdfPageWidthPt =
+    isDetailedControlSheet && isNonKgControlSheet
+      ? Number(((widthPx / heightPx) * 1683.78).toFixed(2))
+      : isNonKgControlSheet
+      ? 2383.94
+      : isPortrait
+      ? 595.28
+      : 841.89;
+  const pdfPageHeightPt = isNonKgControlSheet ? 1683.78 : isPortrait ? 841.89 : 595.28;
   const pdfBytes = buildPdfFromJpegPages(
     renderedPages,
-    isNonKgControlSheet ? 2383.94 : isPortrait ? 595.28 : 841.89,
-    isNonKgControlSheet ? 1683.78 : isPortrait ? 841.89 : 595.28
+    pdfPageWidthPt,
+    pdfPageHeightPt
   );
   const blob = new Blob([pdfBytes], { type: 'application/pdf' });
   const url = URL.createObjectURL(blob);
@@ -13391,6 +13930,10 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
         : 'شيت_كنترول_الفصل_الدراسي_الثانى'
       : reportType === 'control_sheet_actual_and_percentage'
       ? 'شيت_كنترول_الفصل_الدراسي_الثانى_بالدرجة_الفعلية_والنسبة_المئوية_والتقدير'
+      : reportType === 'control_sheet_detailed_assessments'
+      ? semester === 'first'
+        ? 'شيت_كنترول_بالتقييمات_والتحريرى_تفصيلا_الفصل_الأول'
+        : 'شيت_كنترول_بالتقييمات_والتحريرى_تفصيلا_الفصل_الثانى'
       : reportType === 'blank_control_sheet'
       ? 'شيت_كنترول_فارغ_للرصد_والتحرير_اليدوى'
       : reportType === 'custom_control_sheet'
@@ -13601,14 +14144,19 @@ export async function exportExamScheduleToPdf(options: ExportExamSchedulePdfOpti
   const canvas = document.createElement("canvas");
   const widthPx = 1654;
   const heightPx = 2339;
-  canvas.width = widthPx;
-  canvas.height = heightPx;
+  const renderScale = getOptimalRenderScale(widthPx, heightPx, 2.5);
+  canvas.width = Math.round(widthPx * renderScale);
+  canvas.height = Math.round(heightPx * renderScale);
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
+  if (renderScale !== 1) {
+    ctx.scale(renderScale, renderScale);
+  }
 
   // إعدادات جودة الرسم العالية لتجنب أي تشويش بالشعار والنصوص
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
+  (ctx as any).textRendering = "optimizeLegibility";
 
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, widthPx, heightPx);
@@ -13990,10 +14538,8 @@ export async function exportExamScheduleToPdf(options: ExportExamSchedulePdfOpti
   ctx.textAlign = "center";
   ctx.fillText(`${taglineText} - الصفحة 1 من 1 - ${todayFormatted}`, pageCenterX, pageInfoY);
 
-  const dataUrl = canvas.toDataURL("image/jpeg", 0.98);
-  const base64 = dataUrl.split(",")[1];
-  const jpegBytes = base64ToUint8Array(base64);
-  const pdfBytes = buildPdfFromJpegPages([{ jpegBytes, widthPx: canvas.width, heightPx: canvas.height }], 595.28, 841.89);
+  const pdfPage = await canvasToPdfPage(canvas, true);
+  const pdfBytes = buildPdfFromJpegPages([pdfPage], 595.28, 841.89);
 
   const blob = new Blob([pdfBytes], { type: "application/pdf" });
   const url = URL.createObjectURL(blob);

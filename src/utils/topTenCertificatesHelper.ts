@@ -1,9 +1,10 @@
 import { StudentData } from '../types';
-import { 
-  buildPdfFromJpegPages, 
-  base64ToUint8Array, 
+import {
+  buildPdfFromJpegPages,
   evaluateStudentSemesterSummary,
-  getSubjectsConfigForStageGrade 
+  getSubjectsConfigForStageGrade,
+  PdfCanvasPage,
+  canvasToPdfPage,
 } from './exportPdf';
 import topTenCertTemplateUrl from '../assets/images/top_ten_cert_template.webp';
 import royalCertTemplateUrl from '../assets/images/top_ten_cert_royal.jpg';
@@ -792,7 +793,7 @@ export async function exportTopTenCertificatesPdf(
   }
 
   const canvas = document.createElement('canvas');
-  const renderedPages: { jpegBytes: Uint8Array; widthPx: number; heightPx: number }[] = [];
+  const renderedPages: PdfCanvasPage[] = [];
 
   for (let i = 0; i < targetList.length; i++) {
     const item = targetList[i];
@@ -813,14 +814,7 @@ export async function exportTopTenCertificatesPdf(
       templateImg
     );
 
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.94);
-    const base64 = dataUrl.split(',')[1];
-    const jpegBytes = base64ToUint8Array(base64);
-    renderedPages.push({
-      jpegBytes,
-      widthPx: canvas.width,
-      heightPx: canvas.height,
-    });
+    renderedPages.push(await canvasToPdfPage(canvas, targetList.length <= 20));
   }
 
   // A4 Landscape dimensions in points

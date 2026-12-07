@@ -1,5 +1,5 @@
 import { DetailedAssessmentItem, StudentData } from '../types';
-import { buildPdfFromJpegPages, base64ToUint8Array, getReportRowBgColors, RowBgTheme, getSubjectsConfigForStageGrade, getMiddleActualMaxGrade, setActivePdfNumberLang } from './exportPdf';
+import { buildPdfFromJpegPages, base64ToUint8Array, getReportRowBgColors, RowBgTheme, getSubjectsConfigForStageGrade, getMiddleActualMaxGrade, setActivePdfNumberLang, PdfCanvasPage, canvasToPdfPage, getOptimalRenderScale } from './exportPdf';
 import {
   getGradingSettings,
   getPrimaryStudentMercyBoosts,
@@ -619,15 +619,20 @@ export async function exportSubjectDetailedAssessmentsPdf(
   // 20 students per page
   const rowsPerPage = 20;
   const totalPages = Math.max(1, Math.ceil(students.length / rowsPerPage));
-  const renderedPages: { jpegBytes: Uint8Array; widthPx: number; heightPx: number }[] = [];
+  const renderedPages: PdfCanvasPage[] = [];
 
   for (let pageIdx = 0; pageIdx < totalPages; pageIdx++) {
+    const renderScale = getOptimalRenderScale(widthPx, heightPx, 3);
     const canvas = document.createElement('canvas');
-    canvas.width = widthPx;
-    canvas.height = heightPx;
+    canvas.width = Math.round(widthPx * renderScale);
+    canvas.height = Math.round(heightPx * renderScale);
     canvas.dir = 'rtl';
     const ctx = canvas.getContext('2d');
     if (!ctx) continue;
+    ctx.scale(renderScale, renderScale);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    (ctx as any).textRendering = 'optimizeLegibility';
 
     // Background fill
     ctx.fillStyle = '#ffffff';
@@ -1049,11 +1054,7 @@ export async function exportSubjectDetailedAssessmentsPdf(
       footerAvailW - 16
     );
 
-    // Snapshot canvas to JPEG (0.95 high quality)
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
-    const base64 = dataUrl.split(',')[1];
-    const jpegBytes = base64ToUint8Array(base64);
-    renderedPages.push({ jpegBytes, widthPx: canvas.width, heightPx: canvas.height });
+    renderedPages.push(await canvasToPdfPage(canvas, true));
   }
 
   // Build standard PDF binary in Landscape A4 (841.89 x 595.28 pt)
@@ -1512,16 +1513,21 @@ export async function exportDetailedAssessmentsCertificatesPdf(
 
   // Render a page for each student (or 1 blank template if students is empty)
   const studentList = students.length > 0 ? students : [{} as StudentData];
-  const renderedPages: { jpegBytes: Uint8Array; widthPx: number; heightPx: number }[] = [];
+  const renderedPages: PdfCanvasPage[] = [];
 
   for (let studentIdx = 0; studentIdx < studentList.length; studentIdx++) {
     const student = studentList[studentIdx];
+    const renderScale = getOptimalRenderScale(widthPx, heightPx, 3);
     const canvas = document.createElement('canvas');
-    canvas.width = widthPx;
-    canvas.height = heightPx;
+    canvas.width = Math.round(widthPx * renderScale);
+    canvas.height = Math.round(heightPx * renderScale);
     canvas.dir = 'rtl';
     const ctx = canvas.getContext('2d');
     if (!ctx) continue;
+    ctx.scale(renderScale, renderScale);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    (ctx as any).textRendering = 'optimizeLegibility';
 
     // Background fill
     ctx.fillStyle = '#ffffff';
@@ -2825,11 +2831,7 @@ export async function exportDetailedAssessmentsCertificatesPdf(
       footerAvailW - 16
     );
 
-    // Snapshot canvas to JPEG (0.95 high quality)
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
-    const base64 = dataUrl.split(',')[1];
-    const jpegBytes = base64ToUint8Array(base64);
-    renderedPages.push({ jpegBytes, widthPx: canvas.width, heightPx: canvas.height });
+    renderedPages.push(await canvasToPdfPage(canvas, studentList.length <= 60));
   }
 
   // Build standard PDF binary in Portrait A4 (595.28 x 841.89 pt)
@@ -3316,7 +3318,7 @@ export async function exportStudentSemesterGradesCertificatePdf(
 
   // Render a page for each student (or 1 blank template if students is empty)
   const studentList = students.length > 0 ? students : [{} as StudentData];
-  const renderedPages: { jpegBytes: Uint8Array; widthPx: number; heightPx: number }[] = [];
+  const renderedPages: PdfCanvasPage[] = [];
 
   // Table Columns Setup:
   // في الفصل الدراسي الثاني لجميع المراحل ما عدا رياض الأطفال، يتم تطبيق جدول المرفق المقسم إلى ف 1 وف 2 والدرجة الفعلية
@@ -5780,12 +5782,17 @@ export async function exportStudentSemesterGradesCertificatePdf(
     };
 
     for (let pageIdx = 0; pageIdx < totalPages; pageIdx++) {
+      const renderScale = getOptimalRenderScale(pWidthPx, pHeightPx, 3);
       const canvas = document.createElement('canvas');
-      canvas.width = pWidthPx;
-      canvas.height = pHeightPx;
+      canvas.width = Math.round(pWidthPx * renderScale);
+      canvas.height = Math.round(pHeightPx * renderScale);
       canvas.dir = isEn ? 'ltr' : 'rtl';
       const ctx = canvas.getContext('2d');
       if (!ctx) continue;
+      ctx.scale(renderScale, renderScale);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      (ctx as any).textRendering = 'optimizeLegibility';
 
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, pWidthPx, pHeightPx);
@@ -5809,10 +5816,7 @@ export async function exportStudentSemesterGradesCertificatePdf(
         drawSummaryCertificateCard(ctx, student2, pageIdx + 1, 889);
       }
 
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
-      const base64 = dataUrl.split(',')[1];
-      const jpegBytes = base64ToUint8Array(base64);
-      renderedPages.push({ jpegBytes, widthPx: canvas.width, heightPx: canvas.height });
+      renderedPages.push(await canvasToPdfPage(canvas, totalPages <= 60));
     }
 
     const pdfBytes = buildPdfFromJpegPages(renderedPages, 595.28, 841.89);
@@ -5874,12 +5878,17 @@ export async function exportStudentSemesterGradesCertificatePdf(
       failedSubjectNames,
     } = computeStudentSemesterScores(student, isFemale);
 
+    const renderScale = getOptimalRenderScale(widthPx, heightPx, 3);
     const canvas = document.createElement('canvas');
-    canvas.width = widthPx;
-    canvas.height = heightPx;
+    canvas.width = Math.round(widthPx * renderScale);
+    canvas.height = Math.round(heightPx * renderScale);
     canvas.dir = 'rtl';
     const ctx = canvas.getContext('2d');
     if (!ctx) continue;
+    ctx.scale(renderScale, renderScale);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    (ctx as any).textRendering = 'optimizeLegibility';
 
     // Background fill
     ctx.fillStyle = '#ffffff';
@@ -8154,11 +8163,7 @@ export async function exportStudentSemesterGradesCertificatePdf(
     }
     ctx.fillText(centeredSubFooter, footerCenterX, subFooterTextY, footerAvailW - 16);
 
-    // Snapshot canvas to JPEG
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
-    const base64 = dataUrl.split(',')[1];
-    const jpegBytes = base64ToUint8Array(base64);
-    renderedPages.push({ jpegBytes, widthPx: canvas.width, heightPx: canvas.height });
+    renderedPages.push(await canvasToPdfPage(canvas, studentList.length <= 60));
   }
 
   // Build standard PDF binary in Landscape A4 (841.89 x 595.28 pt)
@@ -8516,7 +8521,7 @@ export async function exportStudentSuccessStatementPdf(
     ];
   }
 
-  const renderedPages: { jpegBytes: Uint8Array; widthPx: number; heightPx: number }[] = [];
+  const renderedPages: PdfCanvasPage[] = [];
 
   for (const student of students || []) {
     const isFemale = isFemaleStudent(student);
@@ -8526,11 +8531,16 @@ export async function exportStudentSuccessStatementPdf(
     const studentLabel = isFemale ? 'اسم الطالبة' : 'اسم الطالب';
     const studentDegreeLabel = isFemale ? 'الطالبة' : 'الطالب';
 
+    const renderScale = getOptimalRenderScale(1190, 1684, 3);
     const canvas = document.createElement('canvas');
-    canvas.width = 1190;
-    canvas.height = 1684;
+    canvas.width = Math.round(1190 * renderScale);
+    canvas.height = Math.round(1684 * renderScale);
     const ctx = canvas.getContext('2d');
     if (!ctx) continue;
+    ctx.scale(renderScale, renderScale);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    (ctx as any).textRendering = 'optimizeLegibility';
 
     // Crisp white background (no outer borders)
     ctx.fillStyle = '#ffffff';
@@ -9527,10 +9537,7 @@ export async function exportStudentSuccessStatementPdf(
     ctx.font = 'bold 14px "Cairo", sans-serif';
     ctx.fillText(footerTagline, footerCenterX, subFooterTextY, footerAvailW - 16);
 
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
-    const base64 = dataUrl.split(',')[1];
-    const jpegBytes = base64ToUint8Array(base64);
-    renderedPages.push({ jpegBytes, widthPx: canvas.width, heightPx: canvas.height });
+    renderedPages.push(await canvasToPdfPage(canvas, true));
   }
 
   const pdfBytes = buildPdfFromJpegPages(renderedPages, 595.28, 841.89);

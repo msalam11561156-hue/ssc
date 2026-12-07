@@ -2136,6 +2136,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
     setIsPrintMenuOpen(false);
     if (
       reportType === 'control_sheet' ||
+      reportType === 'control_sheet_detailed_assessments' ||
       reportType === 'control_sheet_actual_and_percentage' ||
       reportType === 'control_sheet_excel_automation' ||
       reportType === 'control_sheet_semester_excel' ||
@@ -3829,6 +3830,14 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                           text={semester === 'first' ? 'تصدير شيت كنترول الفصل الدراسي الأول' : 'تصدير شيت كنترول الفصل الدراسي الثانى'}
                           bgGradient="bg-[linear-gradient(to_right,#0284c7,#0d9488,#0284c7)]"
                         />
+                        {stage !== 'kindergarten' && (
+                          <ActionMenuButton
+                            onClick={() => handlePrintOption('control_sheet_detailed_assessments')}
+                            icon={<Printer className="w-4 h-4" />}
+                            text="شيت كنترول بالتقييمات والتحريرى تفصيلا"
+                            bgGradient="bg-[linear-gradient(to_right,#0369a1,#0f766e,#0369a1)]"
+                          />
+                        )}
                         {semester === 'second' && stage !== 'kindergarten' && (
                           <>
                             <ActionMenuButton

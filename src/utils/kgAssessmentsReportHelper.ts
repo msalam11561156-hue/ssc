@@ -1,5 +1,5 @@
 import { StudentData } from '../types';
-import { buildPdfFromJpegPages, base64ToUint8Array, getReportRowBgColors, RowBgTheme } from './exportPdf';
+import { buildPdfFromJpegPages, base64ToUint8Array, getReportRowBgColors, RowBgTheme, PdfCanvasPage, canvasToPdfPage, getOptimalRenderScale } from './exportPdf';
 import qrCodeUrl from '../assets/images/asd11.jpg';
 import { getActiveFooterTagline } from './adFilter';
 import { filterDeletedSubjects } from './deletedSubjects';
@@ -497,11 +497,11 @@ export async function exportKgStudentEvaluationsReportPdf(
     targetStudents = students.filter((s) => s.id === singleStudentId);
   }
   const studentList = targetStudents.length > 0 ? targetStudents : [{} as StudentData];
-  const renderedPages: { jpegBytes: Uint8Array; widthPx: number; heightPx: number }[] = [];
+  const renderedPages: PdfCanvasPage[] = [];
 
   for (let sIdx = 0; sIdx < studentList.length; sIdx++) {
     const student = studentList[sIdx];
-    const renderScale = 2;
+    const renderScale = getOptimalRenderScale(widthPx, heightPx, 3);
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(widthPx * renderScale);
     canvas.height = Math.round(heightPx * renderScale);
@@ -509,6 +509,9 @@ export async function exportKgStudentEvaluationsReportPdf(
     const ctx = canvas.getContext('2d');
     if (!ctx) continue;
     ctx.scale(renderScale, renderScale);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    (ctx as any).textRendering = 'optimizeLegibility';
 
     // دالة رسم شارة التقييم المرفقة (PNG) بدلاً من دوائر الألوان مع وضع إطار واحد حول الشارة باللون المناسب
     const drawLevelBadge = (
@@ -1398,11 +1401,7 @@ export async function exportKgStudentEvaluationsReportPdf(
       footerAvailW - 16
     );
 
-    // Snapshot canvas to high-quality JPEG
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
-    const base64 = dataUrl.split(',')[1];
-    const jpegBytes = base64ToUint8Array(base64);
-    renderedPages.push({ jpegBytes, widthPx: canvas.width, heightPx: canvas.height });
+    renderedPages.push(await canvasToPdfPage(canvas, studentList.length <= 60));
   }
 
   // Build PDF binary in Portrait A4 (595.28 x 841.89 pt)
