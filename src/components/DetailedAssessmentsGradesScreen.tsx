@@ -45,6 +45,8 @@ import { PrePrintAuditModal } from './PrePrintAuditModal';
 import { EditStudentDataModal } from './EditStudentDataModal';
 import { QuickSupportAuditButton } from './QuickSupportAuditButton';
 import { buildAvailableClasses, getClassColumnWidthPx } from '../utils/customClasses';
+import { useScoreGridClipboard, GridCellUpdate } from '../hooks/useScoreGridClipboard';
+import { GridClipboardOverlay } from './GridClipboardOverlay';
 
 const TopTenCertificatesModal = lazy(() => import('./TopTenCertificatesModal').then(m => ({ default: m.TopTenCertificatesModal })));
 const AllStudentsCertificatesModal = lazy(() => import('./AllStudentsCertificatesModal').then(m => ({ default: m.AllStudentsCertificatesModal })));
@@ -520,6 +522,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
 
   const [isSubjectDropdownOpen, setIsSubjectDropdownOpen] = useState(false);
   const subjectDropdownRef = useRef<HTMLDivElement>(null);
+  const tableRef = useRef<HTMLTableElement | null>(null);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -1342,6 +1345,10 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
     rowIndex: number,
     colIndex: number
   ) => {
+    if (handleGridKeyDown(e, rowIndex, colIndex)) {
+      return;
+    }
+
     // منع كتابة أى حروف أو علامات نهائياً ما عدا حرف 'غ' والأرقام والفاصلة العشرية
     if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
       const allowedChars = /^[0-9٠-٩.,غ]$/;
@@ -1410,6 +1417,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
 
     if (nextRow !== rowIndex || nextCol !== colIndex) {
       e.preventDefault();
+      setSingleCellSelection(nextRow, nextCol);
       const nextId = `detailed-cell-${nextRow}-${nextCol}`;
       const nextElem = document.getElementById(nextId) as HTMLInputElement | null;
       if (nextElem) {
@@ -1431,116 +1439,185 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
     onChange(updated, true);
   };
 
-  // Paste handling for multiple rows
-  const handlePaste = (
-    e: React.ClipboardEvent<HTMLInputElement>,
-    startRowIndex: number,
-    field: keyof DetailedAssessmentItem
-  ) => {
-    e.preventDefault();
-    const clipboardData = e.clipboardData.getData('text');
-    if (!clipboardData) return;
+  const getFieldMaxLimit = (field: keyof DetailedAssessmentItem): number => {
+    if (isSecondary2Modern) {
+      if (field === 'weeklyAssessment' || field === 'firstMonthlyExam' || field === 'secondMonthlyExam') return 20;
+      if (field === 'researchProject' || field === 'homework') return 15;
+      if (field === 'behavior') return 10;
+      if (field === 'total') return 100;
+      return 15;
+    }
+    if (isPESubject) {
+      if (field === 'physicalSkillDomain') return 50;
+      if (field === 'cognitiveDomain' || field === 'affectiveBehavioralDomain') return 20;
+      if (field === 'sportsUniformAttendance' || field === 'behavior') return 10;
+      if (field === 'total') return 100;
+      return 20;
+    }
+    if (isNoWrittenExceptPe) {
+      if (field === 'practicalPerformance') return 60;
+      if (field === 'classActivities' || field === 'behavior') return 20;
+      if (field === 'total') return 100;
+      return 20;
+    }
+    if (isSecondary || isTechnical) {
+      if (field === 'homework' || field === 'weeklyAssessment' || field === 'firstMonthlyExam' || field === 'secondMonthlyExam') return 15;
+      if (field === 'behavior') return 10;
+      if (field === 'total') return 70;
+      return 15;
+    }
+    if (isMiddle) {
+      if (field === 'homework' || field === 'behavior') return 10;
+      if (field === 'weeklyAssessment') return 20;
+      if (field === 'firstMonthlyExam' || field === 'secondMonthlyExam') return 15;
+      if (field === 'total') return 70;
+      return 15;
+    }
+    if (field === 'classNotebook' || field === 'homework' || field === 'behavior') return 5;
+    if (field === 'weeklyAssessment') return 10;
+    if (field === 'firstMonthlyExam' || field === 'secondMonthlyExam') return 15;
+    if (field === 'total') return 40;
+    return 15;
+  };
 
-    const rows = clipboardData.split(/\r?\n/).filter(r => r.length > 0);
-    if (rows.length === 0) return;
+  const normalizePastedDetailedValue = (
+    field: keyof DetailedAssessmentItem,
+    rawText: string
+  ): { valid: boolean; value: string } => {
+    const trimmed = rawText.trim();
+    if (trimmed === 'معفى') return { valid: false, value: '' };
+    if (trimmed === '') return { valid: true, value: '' };
+    if (trimmed === 'غ' || trimmed.toLowerCase() === 'a' || trimmed.includes('غ')) {
+      return { valid: true, value: 'غ' };
+    }
+    const normalizedDigits = formatNumberDigits(trimmed, 'en').replace(/٫/g, '.').replace(/,/g, '.');
+    if (!/^-?\d*\.?\d+$/.test(normalizedDigits)) {
+      return { valid: false, value: '' };
+    }
+    const num = parseFloat(normalizedDigits);
+    if (isNaN(num)) {
+      return { valid: false, value: '' };
+    }
+    const max = getFieldMaxLimit(field);
+    const clamped = Math.max(0, Math.min(max, num));
+    const rounded = Math.round(clamped * 100) / 100;
+    return { valid: true, value: rounded.toString() };
+  };
+
+  const applyGridPaste = (updates: GridCellUpdate[]): number => {
+    if (updates.length === 0) return 0;
+
+    const updatesByRow = new Map<number, GridCellUpdate[]>();
+    updates.forEach((u) => {
+      if (u.row < 0 || u.row >= filteredData.length || u.col < 0 || u.col >= fieldKeys.length) return;
+      const arr = updatesByRow.get(u.row) || [];
+      arr.push(u);
+      updatesByRow.set(u.row, arr);
+    });
+
+    if (updatesByRow.size === 0) return 0;
 
     const updated = [...localData];
-    rows.forEach((rowText, i) => {
-      const targetIndex = startRowIndex + i;
-      if (targetIndex >= filteredData.length) return;
+    let appliedCount = 0;
 
-      const studentToUpdate = filteredData[targetIndex];
-      if (isStudentExemptFromSubject(studentToUpdate, selectedSubjectKey)) return;
-      const studentIdxInAll = updated.findIndex(s => s.id === studentToUpdate.id);
+    updatesByRow.forEach((rowUpdates, targetRowIndex) => {
+      const studentToUpdate = filteredData[targetRowIndex];
+      if (!studentToUpdate || isStudentExemptFromSubject(studentToUpdate, selectedSubjectKey)) return;
+      const studentIdxInAll = updated.findIndex((s) => s.id === studentToUpdate.id);
       if (studentIdxInAll === -1) return;
-
-      const cells = rowText.split('\t');
-      let val = cells[0].trim();
-      if (val === 'غ' || val.includes('غ')) {
-        val = 'غ';
-      } else {
-        val = val.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d).toString());
-        if (!/^\d*[.,]?\d{0,2}$/.test(val)) {
-          val = '';
-        } else if (val !== '') {
-          const num = parseFloat(val.replace(',', '.'));
-          if (isNaN(num)) {
-            val = '';
-          } else {
-            let max = 15;
-            if (isSecondary2Modern) {
-              if (field === 'weeklyAssessment' || field === 'firstMonthlyExam' || field === 'secondMonthlyExam') max = 20;
-              else if (field === 'researchProject' || field === 'homework') max = 15;
-              else if (field === 'behavior') max = 10;
-              else if (field === 'total') max = 100;
-            } else if (isPESubject) {
-              if (field === 'physicalSkillDomain') max = 50;
-              else if (field === 'cognitiveDomain' || field === 'affectiveBehavioralDomain') max = 20;
-              else if (field === 'sportsUniformAttendance' || field === 'behavior') max = 10;
-              else if (field === 'total') max = 100;
-            } else if (isNoWrittenExceptPe) {
-              if (field === 'practicalPerformance') max = 60;
-              else if (field === 'classActivities') max = 20;
-              else if (field === 'behavior') max = 20;
-              else if (field === 'total') max = 100;
-            } else if (isSecondary || isTechnical) {
-              if (field === 'homework' || field === 'weeklyAssessment') max = 15;
-              else if (field === 'behavior') max = 10;
-              else if (field === 'firstMonthlyExam' || field === 'secondMonthlyExam') max = 15;
-              else if (field === 'total') max = 70;
-            } else if (isMiddle) {
-              if (field === 'homework' || field === 'behavior') max = 10;
-              else if (field === 'weeklyAssessment') max = 20;
-              else if (field === 'firstMonthlyExam' || field === 'secondMonthlyExam') max = 15;
-              else if (field === 'total') max = 70;
-            } else {
-              if (field === 'classNotebook' || field === 'homework' || field === 'behavior') max = 5;
-              else if (field === 'weeklyAssessment') max = 10;
-              else if (field === 'firstMonthlyExam' || field === 'secondMonthlyExam') max = 15;
-              else if (field === 'total') max = 40;
-            }
-            if (num > max) val = max.toString();
-            else if (num < 0) val = '0';
-          }
-        }
-      }
 
       const student = updated[studentIdxInAll];
       const currentSemDetailed = student.detailedAssessments?.[semester] || {};
       const currentSubjectItem: DetailedAssessmentItem = { ...(currentSemDetailed[selectedSubjectKey] || {}) };
-      
-      (currentSubjectItem as any)[field] = val;
-      // مزامنة درجة الزى الرياضى والمواظبة مع السلوك لتدخل تلقائياً في حسابات نسبة الحضور
-      if (isPESubject && (field === 'sportsUniformAttendance' || field === 'behavior')) {
-        currentSubjectItem.sportsUniformAttendance = val;
-        currentSubjectItem.behavior = val;
-      }
+      let rowModified = false;
 
-      if (field !== 'total') {
-        currentSubjectItem.total = calculateDetailedTotal(currentSubjectItem);
-      }
+      rowUpdates.forEach(({ col, value }) => {
+        const field = fieldKeys[col];
+        if (!field) return;
+        const parsed = normalizePastedDetailedValue(field, value);
+        if (!parsed.valid) return;
 
+        (currentSubjectItem as any)[field] = parsed.value;
+        if (isPESubject && (field === 'sportsUniformAttendance' || field === 'behavior')) {
+          currentSubjectItem.sportsUniformAttendance = parsed.value;
+          currentSubjectItem.behavior = parsed.value;
+        }
+        rowModified = true;
+        appliedCount++;
+      });
+
+      if (!rowModified) return;
+
+      currentSubjectItem.total = calculateDetailedTotal(currentSubjectItem);
       updated[studentIdxInAll] = {
         ...student,
         detailedAssessments: {
           ...(student.detailedAssessments || {}),
           [semester]: {
             ...currentSemDetailed,
-            [selectedSubjectKey]: currentSubjectItem
-          }
+            [selectedSubjectKey]: currentSubjectItem,
+          },
         },
         assessments: {
           ...(student.assessments || {}),
           [semester]: {
             ...(student.assessments?.[semester] || {}),
-            [selectedSubjectKey]: convertDetailedTotalToAssessmentsTotal(currentSubjectItem.total)
-          }
-        }
+            [selectedSubjectKey]: convertDetailedTotalToAssessmentsTotal(currentSubjectItem.total),
+          },
+        },
       };
     });
 
-    onChange(updated, true);
+    if (appliedCount > 0) {
+      onChange(updated, true);
+    }
+    return appliedCount;
   };
+
+  const getCellCopyValue = (row: number, col: number): string => {
+    const student = filteredData[row];
+    const field = fieldKeys[col];
+    if (!student || !field) return '';
+    if (isStudentExemptFromSubject(student, selectedSubjectKey)) return '';
+    return getFieldValue(student, field);
+  };
+
+  const {
+    normalizedSelection,
+    isMultiCellSelected,
+    isDragging: isGridDragging,
+    toastMessage: clipboardToast,
+    isCellSelected,
+    getCellSelectionStyle,
+    clearSelection,
+    setSingleCellSelection,
+    copySelectedRange,
+    clearSelectedRange,
+    handleToolbarPaste,
+    handleCellMouseDown,
+    handleCellMouseEnter,
+    handleCellFocus,
+    handleCellPaste,
+    handleGridKeyDown,
+  } = useScoreGridClipboard({
+    rowCount: filteredData.length,
+    colCount: fieldKeys.length,
+    isRtl: true,
+    tableRef,
+    getCellCopyValue,
+    applyGridPaste,
+    getCellElementById: (r, c) => document.getElementById(`detailed-cell-${r}-${c}`),
+    onScrollCellIntoView: centerActiveCellInView,
+    disabled:
+      auditModalState.isOpen ||
+      Boolean(editingStudentState) ||
+      showThemeSelectorModal ||
+      isPrintMenuOpen ||
+      isActionMenuOpen ||
+      showInstructions ||
+      isAdvancedStatsModalOpen,
+    numberLang,
+  });
 
   // Helper to print styled HTML documents via an isolated hidden iframe
   const printHtmlDocument = (docTitle: string, bodyContent: string, landscape = true) => {
@@ -2011,7 +2088,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
           `}</style>
           
           <div className="overflow-auto w-full flex-1 min-h-[150px] bg-white rounded-[10px] custom-scrollbar">
-            <table className="w-full text-center text-slate-900 border-collapse min-w-[1250px] select-none">
+            <table ref={tableRef} tabIndex={-1} onDragStart={(e) => e.preventDefault()} className={`w-full text-center text-slate-900 border-collapse min-w-[1250px] outline-none ${isGridDragging || isMultiCellSelected ? 'select-none' : 'select-none'}`}>
               <thead className="sticky top-0 z-[60] shadow-[0_2px_10px_rgba(0,0,0,0.15)] bg-white">
                 {/* Row 1: Super Header: Subject Name with identical styling to AssessmentsGradesScreen */}
                 <tr className="bg-[linear-gradient(to_right,rgba(251,113,133,0.7),#c0c0c0,rgba(34,211,238,0.7),#c0c0c0,rgba(251,191,36,0.7),#c0c0c0,rgba(251,113,133,0.7))] bg-[length:200%_auto] animate-shine text-slate-900 text-xl md:text-2xl font-extrabold whitespace-nowrap border-b border-slate-900">
@@ -2332,14 +2409,23 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                         {isExemptFromSelectedSubject ? (
                           <>
                             {fieldKeys.map((fieldKey, fieldIdx) => (
-                              <td key={fieldKey} className="p-0 border-2 border-slate-900 bg-slate-200/70" title={applyTechnicalAssessmentTerms('الطالب معفى من دراسة هذه المادة', educationType, stage)}>
+                              <td
+                                key={fieldKey}
+                                data-grid-row={rowIndex}
+                                data-grid-col={fieldIdx}
+                                style={getCellSelectionStyle(rowIndex, fieldIdx, '#0f766e')}
+                                onMouseDown={e => handleCellMouseDown(e, rowIndex, fieldIdx)}
+                                onMouseEnter={() => handleCellMouseEnter(rowIndex, fieldIdx)}
+                                className={`p-0 border-2 border-slate-900 ${isCellSelected(rowIndex, fieldIdx) ? '!bg-teal-200/75' : 'bg-slate-200/70'}`}
+                                title={applyTechnicalAssessmentTerms('الطالب معفى من دراسة هذه المادة', educationType, stage)}
+                              >
                                 <input
                                   id={`detailed-cell-${rowIndex}-${fieldIdx}`}
                                   type="text"
                                   readOnly
                                   value="معفى"
                                   onKeyDown={e => handleKeyDown(e, rowIndex, fieldIdx)}
-                                  onFocus={e => centerActiveCellInView(e.target)}
+                                  onFocus={e => { handleCellFocus(rowIndex, fieldIdx); centerActiveCellInView(e.target); }}
                                   className="w-full h-full bg-transparent border-none py-2 text-center text-base sm:text-lg font-black text-slate-600 cursor-not-allowed select-none focus:outline-none"
                                   dir="rtl"
                                 />
@@ -2360,96 +2446,138 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                         ) : isSecondary2Modern ? (
                           <>
                             {/* 1. التقييم الأسبوعي (عظمى 20) */}
-                            <td className="p-0 border-2 border-slate-900 bg-inherit focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600">
+                            <td
+                              data-grid-row={rowIndex}
+                              data-grid-col={0}
+                              style={getCellSelectionStyle(rowIndex, 0, '#0f766e')}
+                              onMouseDown={e => handleCellMouseDown(e, rowIndex, 0)}
+                              onMouseEnter={() => handleCellMouseEnter(rowIndex, 0)}
+                              className={`p-0 border-2 border-slate-900 focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600 ${isCellSelected(rowIndex, 0) ? '!bg-teal-200/75' : 'bg-inherit'}`}
+                            >
                               <input
                                 id={`detailed-cell-${rowIndex}-0`}
                                 type="text"
                                 value={formatNumberDigits(getFieldValue(student, 'weeklyAssessment'), numberLang)}
                                 onChange={e => handleFieldChange(student.id, 'weeklyAssessment', formatNumberDigits(e.target.value, 'en'))}
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 0)}
-                                onPaste={e => handlePaste(e, rowIndex, 'weeklyAssessment')}
-                                onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
+                                onPaste={e => handleCellPaste(e, rowIndex, 0)}
+                                onFocus={e => { handleCellFocus(rowIndex, 0); e.target.select(); centerActiveCellInView(e.target); }}
+                                className={`w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none ${isCellSelected(rowIndex, 0) ? '' : 'focus:bg-white/80'}`}
                                 dir="ltr"
                                 title={formatNumberDigits("التقييم الأسبوعي (الدرجة العظمى 20)", numberLang)}
                               />
                             </td>
 
                             {/* 2. المشروع البحثي (عظمى 15) */}
-                            <td className="p-0 border-2 border-slate-900 bg-inherit focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600">
+                            <td
+                              data-grid-row={rowIndex}
+                              data-grid-col={1}
+                              style={getCellSelectionStyle(rowIndex, 1, '#0f766e')}
+                              onMouseDown={e => handleCellMouseDown(e, rowIndex, 1)}
+                              onMouseEnter={() => handleCellMouseEnter(rowIndex, 1)}
+                              className={`p-0 border-2 border-slate-900 focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600 ${isCellSelected(rowIndex, 1) ? '!bg-teal-200/75' : 'bg-inherit'}`}
+                            >
                               <input
                                 id={`detailed-cell-${rowIndex}-1`}
                                 type="text"
                                 value={formatNumberDigits(getFieldValue(student, 'researchProject'), numberLang)}
                                 onChange={e => handleFieldChange(student.id, 'researchProject', formatNumberDigits(e.target.value, 'en'))}
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 1)}
-                                onPaste={e => handlePaste(e, rowIndex, 'researchProject')}
-                                onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
+                                onPaste={e => handleCellPaste(e, rowIndex, 1)}
+                                onFocus={e => { handleCellFocus(rowIndex, 1); e.target.select(); centerActiveCellInView(e.target); }}
+                                className={`w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none ${isCellSelected(rowIndex, 1) ? '' : 'focus:bg-white/80'}`}
                                 dir="ltr"
                                 title={formatNumberDigits("المشروع البحثي (الدرجة العظمى 15)", numberLang)}
                               />
                             </td>
 
                             {/* 3. الحصة والواجبات (عظمى 15) */}
-                            <td className="p-0 border-2 border-slate-900 bg-inherit focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600">
+                            <td
+                              data-grid-row={rowIndex}
+                              data-grid-col={2}
+                              style={getCellSelectionStyle(rowIndex, 2, '#0f766e')}
+                              onMouseDown={e => handleCellMouseDown(e, rowIndex, 2)}
+                              onMouseEnter={() => handleCellMouseEnter(rowIndex, 2)}
+                              className={`p-0 border-2 border-slate-900 focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600 ${isCellSelected(rowIndex, 2) ? '!bg-teal-200/75' : 'bg-inherit'}`}
+                            >
                               <input
                                 id={`detailed-cell-${rowIndex}-2`}
                                 type="text"
                                 value={formatNumberDigits(getFieldValue(student, 'homework'), numberLang)}
                                 onChange={e => handleFieldChange(student.id, 'homework', formatNumberDigits(e.target.value, 'en'))}
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 2)}
-                                onPaste={e => handlePaste(e, rowIndex, 'homework')}
-                                onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
+                                onPaste={e => handleCellPaste(e, rowIndex, 2)}
+                                onFocus={e => { handleCellFocus(rowIndex, 2); e.target.select(); centerActiveCellInView(e.target); }}
+                                className={`w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none ${isCellSelected(rowIndex, 2) ? '' : 'focus:bg-white/80'}`}
                                 dir="ltr"
                                 title={formatNumberDigits("الحصة والواجبات (الدرجة العظمى 15)", numberLang)}
                               />
                             </td>
 
                             {/* 4. السلوك والمواظبة (عظمى 10) */}
-                            <td className="p-0 border-2 border-slate-900 bg-inherit focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600">
+                            <td
+                              data-grid-row={rowIndex}
+                              data-grid-col={3}
+                              style={getCellSelectionStyle(rowIndex, 3, '#0f766e')}
+                              onMouseDown={e => handleCellMouseDown(e, rowIndex, 3)}
+                              onMouseEnter={() => handleCellMouseEnter(rowIndex, 3)}
+                              className={`p-0 border-2 border-slate-900 focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600 ${isCellSelected(rowIndex, 3) ? '!bg-teal-200/75' : 'bg-inherit'}`}
+                            >
                               <input
                                 id={`detailed-cell-${rowIndex}-3`}
                                 type="text"
                                 value={formatNumberDigits(getFieldValue(student, 'behavior'), numberLang)}
                                 onChange={e => handleFieldChange(student.id, 'behavior', formatNumberDigits(e.target.value, 'en'))}
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 3)}
-                                onPaste={e => handlePaste(e, rowIndex, 'behavior')}
-                                onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
+                                onPaste={e => handleCellPaste(e, rowIndex, 3)}
+                                onFocus={e => { handleCellFocus(rowIndex, 3); e.target.select(); centerActiveCellInView(e.target); }}
+                                className={`w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none ${isCellSelected(rowIndex, 3) ? '' : 'focus:bg-white/80'}`}
                                 dir="ltr"
                                 title={formatNumberDigits("السلوك والمواظبة (الدرجة العظمى 10)", numberLang)}
                               />
                             </td>
 
                             {/* 5. الاختبار الأول (عظمى 20) */}
-                            <td className="p-0 border-2 border-slate-900 bg-inherit focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600">
+                            <td
+                              data-grid-row={rowIndex}
+                              data-grid-col={4}
+                              style={getCellSelectionStyle(rowIndex, 4, '#0f766e')}
+                              onMouseDown={e => handleCellMouseDown(e, rowIndex, 4)}
+                              onMouseEnter={() => handleCellMouseEnter(rowIndex, 4)}
+                              className={`p-0 border-2 border-slate-900 focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600 ${isCellSelected(rowIndex, 4) ? '!bg-teal-200/75' : 'bg-inherit'}`}
+                            >
                               <input
                                 id={`detailed-cell-${rowIndex}-4`}
                                 type="text"
                                 value={formatNumberDigits(getFieldValue(student, 'firstMonthlyExam'), numberLang)}
                                 onChange={e => handleFieldChange(student.id, 'firstMonthlyExam', formatNumberDigits(e.target.value, 'en'))}
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 4)}
-                                onPaste={e => handlePaste(e, rowIndex, 'firstMonthlyExam')}
-                                onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
+                                onPaste={e => handleCellPaste(e, rowIndex, 4)}
+                                onFocus={e => { handleCellFocus(rowIndex, 4); e.target.select(); centerActiveCellInView(e.target); }}
+                                className={`w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none ${isCellSelected(rowIndex, 4) ? '' : 'focus:bg-white/80'}`}
                                 dir="ltr"
                                 title={formatNumberDigits("الاختبار الأول (الدرجة العظمى 20)", numberLang)}
                               />
                             </td>
 
                             {/* 6. الاختبار الثاني (عظمى 20) */}
-                            <td className="p-0 border-2 border-slate-900 bg-inherit focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600">
+                            <td
+                              data-grid-row={rowIndex}
+                              data-grid-col={5}
+                              style={getCellSelectionStyle(rowIndex, 5, '#0f766e')}
+                              onMouseDown={e => handleCellMouseDown(e, rowIndex, 5)}
+                              onMouseEnter={() => handleCellMouseEnter(rowIndex, 5)}
+                              className={`p-0 border-2 border-slate-900 focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600 ${isCellSelected(rowIndex, 5) ? '!bg-teal-200/75' : 'bg-inherit'}`}
+                            >
                               <input
                                 id={`detailed-cell-${rowIndex}-5`}
                                 type="text"
                                 value={formatNumberDigits(getFieldValue(student, 'secondMonthlyExam'), numberLang)}
                                 onChange={e => handleFieldChange(student.id, 'secondMonthlyExam', formatNumberDigits(e.target.value, 'en'))}
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 5)}
-                                onPaste={e => handlePaste(e, rowIndex, 'secondMonthlyExam')}
-                                onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
+                                onPaste={e => handleCellPaste(e, rowIndex, 5)}
+                                onFocus={e => { handleCellFocus(rowIndex, 5); e.target.select(); centerActiveCellInView(e.target); }}
+                                className={`w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none ${isCellSelected(rowIndex, 5) ? '' : 'focus:bg-white/80'}`}
                                 dir="ltr"
                                 title={formatNumberDigits("الاختبار الثاني (الدرجة العظمى 20)", numberLang)}
                               />
@@ -2472,64 +2600,92 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                         ) : isPESubject ? (
                           <>
                             {/* 1. المجال البدنى والمهارى (عظمى 50) */}
-                            <td className="p-0 border-2 border-slate-900 bg-inherit focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600">
+                            <td
+                              data-grid-row={rowIndex}
+                              data-grid-col={0}
+                              style={getCellSelectionStyle(rowIndex, 0, '#0f766e')}
+                              onMouseDown={e => handleCellMouseDown(e, rowIndex, 0)}
+                              onMouseEnter={() => handleCellMouseEnter(rowIndex, 0)}
+                              className={`p-0 border-2 border-slate-900 focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600 ${isCellSelected(rowIndex, 0) ? '!bg-teal-200/75' : 'bg-inherit'}`}
+                            >
                               <input
                                 id={`detailed-cell-${rowIndex}-0`}
                                 type="text"
                                 value={formatNumberDigits(getFieldValue(student, 'physicalSkillDomain'), numberLang)}
                                 onChange={e => handleFieldChange(student.id, 'physicalSkillDomain', formatNumberDigits(e.target.value, 'en'))}
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 0)}
-                                onPaste={e => handlePaste(e, rowIndex, 'physicalSkillDomain')}
-                                onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
+                                onPaste={e => handleCellPaste(e, rowIndex, 0)}
+                                onFocus={e => { handleCellFocus(rowIndex, 0); e.target.select(); centerActiveCellInView(e.target); }}
+                                className={`w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none ${isCellSelected(rowIndex, 0) ? '' : 'focus:bg-white/80'}`}
                                 dir="ltr"
                                 title={formatNumberDigits("المجال البدنى والمهارى (الدرجة العظمى 50)", numberLang)}
                               />
                             </td>
 
                             {/* 2. المجال المعرفى (عظمى 20) */}
-                            <td className="p-0 border-2 border-slate-900 bg-inherit focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600">
+                            <td
+                              data-grid-row={rowIndex}
+                              data-grid-col={1}
+                              style={getCellSelectionStyle(rowIndex, 1, '#0f766e')}
+                              onMouseDown={e => handleCellMouseDown(e, rowIndex, 1)}
+                              onMouseEnter={() => handleCellMouseEnter(rowIndex, 1)}
+                              className={`p-0 border-2 border-slate-900 focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600 ${isCellSelected(rowIndex, 1) ? '!bg-teal-200/75' : 'bg-inherit'}`}
+                            >
                               <input
                                 id={`detailed-cell-${rowIndex}-1`}
                                 type="text"
                                 value={formatNumberDigits(getFieldValue(student, 'cognitiveDomain'), numberLang)}
                                 onChange={e => handleFieldChange(student.id, 'cognitiveDomain', formatNumberDigits(e.target.value, 'en'))}
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 1)}
-                                onPaste={e => handlePaste(e, rowIndex, 'cognitiveDomain')}
-                                onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
+                                onPaste={e => handleCellPaste(e, rowIndex, 1)}
+                                onFocus={e => { handleCellFocus(rowIndex, 1); e.target.select(); centerActiveCellInView(e.target); }}
+                                className={`w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none ${isCellSelected(rowIndex, 1) ? '' : 'focus:bg-white/80'}`}
                                 dir="ltr"
                                 title={formatNumberDigits("المجال المعرفى (الدرجة العظمى 20)", numberLang)}
                               />
                             </td>
 
                             {/* 3. المجال الوجدانى والسلوكى (عظمى 20) */}
-                            <td className="p-0 border-2 border-slate-900 bg-inherit focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600">
+                            <td
+                              data-grid-row={rowIndex}
+                              data-grid-col={2}
+                              style={getCellSelectionStyle(rowIndex, 2, '#0f766e')}
+                              onMouseDown={e => handleCellMouseDown(e, rowIndex, 2)}
+                              onMouseEnter={() => handleCellMouseEnter(rowIndex, 2)}
+                              className={`p-0 border-2 border-slate-900 focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600 ${isCellSelected(rowIndex, 2) ? '!bg-teal-200/75' : 'bg-inherit'}`}
+                            >
                               <input
                                 id={`detailed-cell-${rowIndex}-2`}
                                 type="text"
                                 value={formatNumberDigits(getFieldValue(student, 'affectiveBehavioralDomain'), numberLang)}
                                 onChange={e => handleFieldChange(student.id, 'affectiveBehavioralDomain', formatNumberDigits(e.target.value, 'en'))}
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 2)}
-                                onPaste={e => handlePaste(e, rowIndex, 'affectiveBehavioralDomain')}
-                                onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
+                                onPaste={e => handleCellPaste(e, rowIndex, 2)}
+                                onFocus={e => { handleCellFocus(rowIndex, 2); e.target.select(); centerActiveCellInView(e.target); }}
+                                className={`w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none ${isCellSelected(rowIndex, 2) ? '' : 'focus:bg-white/80'}`}
                                 dir="ltr"
                                 title={formatNumberDigits("المجال الوجدانى والسلوكى (الدرجة العظمى 20)", numberLang)}
                               />
                             </td>
 
                             {/* 4. الزى الرياضى والمواظبة (عظمى 10) - تدخل ضمن معادلة احتساب نسبة حضور الطالب في الشهادات */}
-                            <td className="p-0 border-2 border-slate-900 bg-inherit focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600">
+                            <td
+                              data-grid-row={rowIndex}
+                              data-grid-col={3}
+                              style={getCellSelectionStyle(rowIndex, 3, '#0f766e')}
+                              onMouseDown={e => handleCellMouseDown(e, rowIndex, 3)}
+                              onMouseEnter={() => handleCellMouseEnter(rowIndex, 3)}
+                              className={`p-0 border-2 border-slate-900 focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600 ${isCellSelected(rowIndex, 3) ? '!bg-teal-200/75' : 'bg-inherit'}`}
+                            >
                               <input
                                 id={`detailed-cell-${rowIndex}-3`}
                                 type="text"
                                 value={formatNumberDigits(getFieldValue(student, 'sportsUniformAttendance'), numberLang)}
                                 onChange={e => handleFieldChange(student.id, 'sportsUniformAttendance', formatNumberDigits(e.target.value, 'en'))}
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 3)}
-                                onPaste={e => handlePaste(e, rowIndex, 'sportsUniformAttendance')}
-                                onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
+                                onPaste={e => handleCellPaste(e, rowIndex, 3)}
+                                onFocus={e => { handleCellFocus(rowIndex, 3); e.target.select(); centerActiveCellInView(e.target); }}
+                                className={`w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none ${isCellSelected(rowIndex, 3) ? '' : 'focus:bg-white/80'}`}
                                 dir="ltr"
                                 title={formatNumberDigits("الزى الرياضى والمواظبة (الدرجة العظمى 10) - تدخل ضمن معادلة احتساب نسبة حضور الطالب في الشهادات", numberLang)}
                               />
@@ -2552,48 +2708,69 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                         ) : isNoWrittenExceptPe ? (
                           <>
                             {/* 1. الأداء العملى والمهارى (عظمى 60) */}
-                            <td className="p-0 border-2 border-slate-900 bg-inherit focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600">
+                            <td
+                              data-grid-row={rowIndex}
+                              data-grid-col={0}
+                              style={getCellSelectionStyle(rowIndex, 0, '#0f766e')}
+                              onMouseDown={e => handleCellMouseDown(e, rowIndex, 0)}
+                              onMouseEnter={() => handleCellMouseEnter(rowIndex, 0)}
+                              className={`p-0 border-2 border-slate-900 focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600 ${isCellSelected(rowIndex, 0) ? '!bg-teal-200/75' : 'bg-inherit'}`}
+                            >
                               <input
                                 id={`detailed-cell-${rowIndex}-0`}
                                 type="text"
                                 value={formatNumberDigits(getFieldValue(student, 'practicalPerformance'), numberLang)}
                                 onChange={e => handleFieldChange(student.id, 'practicalPerformance', formatNumberDigits(e.target.value, 'en'))}
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 0)}
-                                onPaste={e => handlePaste(e, rowIndex, 'practicalPerformance')}
-                                onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
+                                onPaste={e => handleCellPaste(e, rowIndex, 0)}
+                                onFocus={e => { handleCellFocus(rowIndex, 0); e.target.select(); centerActiveCellInView(e.target); }}
+                                className={`w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none ${isCellSelected(rowIndex, 0) ? '' : 'focus:bg-white/80'}`}
                                 dir="ltr"
                                 title={formatNumberDigits("الأداء العملى والمهارى (الدرجة العظمى 60)", numberLang)}
                               />
                             </td>
 
                             {/* 2. الأنشطة الصفية (عظمى 20) */}
-                            <td className="p-0 border-2 border-slate-900 bg-inherit focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600">
+                            <td
+                              data-grid-row={rowIndex}
+                              data-grid-col={1}
+                              style={getCellSelectionStyle(rowIndex, 1, '#0f766e')}
+                              onMouseDown={e => handleCellMouseDown(e, rowIndex, 1)}
+                              onMouseEnter={() => handleCellMouseEnter(rowIndex, 1)}
+                              className={`p-0 border-2 border-slate-900 focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600 ${isCellSelected(rowIndex, 1) ? '!bg-teal-200/75' : 'bg-inherit'}`}
+                            >
                               <input
                                 id={`detailed-cell-${rowIndex}-1`}
                                 type="text"
                                 value={formatNumberDigits(getFieldValue(student, 'classActivities'), numberLang)}
                                 onChange={e => handleFieldChange(student.id, 'classActivities', formatNumberDigits(e.target.value, 'en'))}
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 1)}
-                                onPaste={e => handlePaste(e, rowIndex, 'classActivities')}
-                                onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
+                                onPaste={e => handleCellPaste(e, rowIndex, 1)}
+                                onFocus={e => { handleCellFocus(rowIndex, 1); e.target.select(); centerActiveCellInView(e.target); }}
+                                className={`w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none ${isCellSelected(rowIndex, 1) ? '' : 'focus:bg-white/80'}`}
                                 dir="ltr"
                                 title={formatNumberDigits("الأنشطة الصفية (الدرجة العظمى 20)", numberLang)}
                               />
                             </td>
 
                             {/* 3. السلوك والمواظبة (عظمى 20) */}
-                            <td className="p-0 border-2 border-slate-900 bg-inherit focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600">
+                            <td
+                              data-grid-row={rowIndex}
+                              data-grid-col={2}
+                              style={getCellSelectionStyle(rowIndex, 2, '#0f766e')}
+                              onMouseDown={e => handleCellMouseDown(e, rowIndex, 2)}
+                              onMouseEnter={() => handleCellMouseEnter(rowIndex, 2)}
+                              className={`p-0 border-2 border-slate-900 focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600 ${isCellSelected(rowIndex, 2) ? '!bg-teal-200/75' : 'bg-inherit'}`}
+                            >
                               <input
                                 id={`detailed-cell-${rowIndex}-2`}
                                 type="text"
                                 value={formatNumberDigits(getFieldValue(student, 'behavior'), numberLang)}
                                 onChange={e => handleFieldChange(student.id, 'behavior', formatNumberDigits(e.target.value, 'en'))}
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 2)}
-                                onPaste={e => handlePaste(e, rowIndex, 'behavior')}
-                                onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
+                                onPaste={e => handleCellPaste(e, rowIndex, 2)}
+                                onFocus={e => { handleCellFocus(rowIndex, 2); e.target.select(); centerActiveCellInView(e.target); }}
+                                className={`w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none ${isCellSelected(rowIndex, 2) ? '' : 'focus:bg-white/80'}`}
                                 dir="ltr"
                                 title={formatNumberDigits("السلوك والمواظبة (الدرجة العظمى 20)", numberLang)}
                               />
@@ -2616,80 +2793,115 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                         ) : isMiddleOrSecondary ? (
                           <>
                             {/* 1. كراسة الواجب (عظمى 15 للثانوي، 10 للإعدادي) */}
-                            <td className="p-0 border-2 border-slate-900 bg-inherit focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600">
+                            <td
+                              data-grid-row={rowIndex}
+                              data-grid-col={0}
+                              style={getCellSelectionStyle(rowIndex, 0, '#0f766e')}
+                              onMouseDown={e => handleCellMouseDown(e, rowIndex, 0)}
+                              onMouseEnter={() => handleCellMouseEnter(rowIndex, 0)}
+                              className={`p-0 border-2 border-slate-900 focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600 ${isCellSelected(rowIndex, 0) ? '!bg-teal-200/75' : 'bg-inherit'}`}
+                            >
                               <input
                                 id={`detailed-cell-${rowIndex}-0`}
                                 type="text"
                                 value={formatNumberDigits(getFieldValue(student, 'homework'), numberLang)}
                                 onChange={e => handleFieldChange(student.id, 'homework', formatNumberDigits(e.target.value, 'en'))}
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 0)}
-                                onPaste={e => handlePaste(e, rowIndex, 'homework')}
-                                onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
+                                onPaste={e => handleCellPaste(e, rowIndex, 0)}
+                                onFocus={e => { handleCellFocus(rowIndex, 0); e.target.select(); centerActiveCellInView(e.target); }}
+                                className={`w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none ${isCellSelected(rowIndex, 0) ? '' : 'focus:bg-white/80'}`}
                                 dir="ltr"
                                 title={(isSecondary || isTechnical) ? "كراسة الواجب (الدرجة العظمى 15)" : "كراسة الواجب (الدرجة العظمى 10)"}
                               />
                             </td>
 
                             {/* 2. التقييم الأسبوعى (عظمى 15 للثانوي، 20 للإعدادي) */}
-                            <td className="p-0 border-2 border-slate-900 bg-inherit focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600">
+                            <td
+                              data-grid-row={rowIndex}
+                              data-grid-col={1}
+                              style={getCellSelectionStyle(rowIndex, 1, '#0f766e')}
+                              onMouseDown={e => handleCellMouseDown(e, rowIndex, 1)}
+                              onMouseEnter={() => handleCellMouseEnter(rowIndex, 1)}
+                              className={`p-0 border-2 border-slate-900 focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600 ${isCellSelected(rowIndex, 1) ? '!bg-teal-200/75' : 'bg-inherit'}`}
+                            >
                               <input
                                 id={`detailed-cell-${rowIndex}-1`}
                                 type="text"
                                 value={formatNumberDigits(getFieldValue(student, 'weeklyAssessment'), numberLang)}
                                 onChange={e => handleFieldChange(student.id, 'weeklyAssessment', formatNumberDigits(e.target.value, 'en'))}
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 1)}
-                                onPaste={e => handlePaste(e, rowIndex, 'weeklyAssessment')}
-                                onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
+                                onPaste={e => handleCellPaste(e, rowIndex, 1)}
+                                onFocus={e => { handleCellFocus(rowIndex, 1); e.target.select(); centerActiveCellInView(e.target); }}
+                                className={`w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none ${isCellSelected(rowIndex, 1) ? '' : 'focus:bg-white/80'}`}
                                 dir="ltr"
                                 title={(isSecondary || isTechnical) ? "التقييم الأسبوعي (الدرجة العظمى 15)" : "التقييم الأسبوعي (الدرجة العظمى 20)"}
                               />
                             </td>
 
                             {/* 3. السلوك والمواظبة (عظمى 10) */}
-                            <td className="p-0 border-2 border-slate-900 bg-inherit focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600">
+                            <td
+                              data-grid-row={rowIndex}
+                              data-grid-col={2}
+                              style={getCellSelectionStyle(rowIndex, 2, '#0f766e')}
+                              onMouseDown={e => handleCellMouseDown(e, rowIndex, 2)}
+                              onMouseEnter={() => handleCellMouseEnter(rowIndex, 2)}
+                              className={`p-0 border-2 border-slate-900 focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600 ${isCellSelected(rowIndex, 2) ? '!bg-teal-200/75' : 'bg-inherit'}`}
+                            >
                               <input
                                 id={`detailed-cell-${rowIndex}-2`}
                                 type="text"
                                 value={formatNumberDigits(getFieldValue(student, 'behavior'), numberLang)}
                                 onChange={e => handleFieldChange(student.id, 'behavior', formatNumberDigits(e.target.value, 'en'))}
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 2)}
-                                onPaste={e => handlePaste(e, rowIndex, 'behavior')}
-                                onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
+                                onPaste={e => handleCellPaste(e, rowIndex, 2)}
+                                onFocus={e => { handleCellFocus(rowIndex, 2); e.target.select(); centerActiveCellInView(e.target); }}
+                                className={`w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none ${isCellSelected(rowIndex, 2) ? '' : 'focus:bg-white/80'}`}
                                 dir="ltr"
                                 title={formatNumberDigits("السلوك والمواظبة (الدرجة العظمى 10)", numberLang)}
                               />
                             </td>
 
                             {/* 4. الاختبار الأول (عظمى 15) */}
-                            <td className="p-0 border-2 border-slate-900 bg-inherit focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600">
+                            <td
+                              data-grid-row={rowIndex}
+                              data-grid-col={3}
+                              style={getCellSelectionStyle(rowIndex, 3, '#0f766e')}
+                              onMouseDown={e => handleCellMouseDown(e, rowIndex, 3)}
+                              onMouseEnter={() => handleCellMouseEnter(rowIndex, 3)}
+                              className={`p-0 border-2 border-slate-900 focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600 ${isCellSelected(rowIndex, 3) ? '!bg-teal-200/75' : 'bg-inherit'}`}
+                            >
                               <input
                                 id={`detailed-cell-${rowIndex}-3`}
                                 type="text"
                                 value={formatNumberDigits(getFieldValue(student, 'firstMonthlyExam'), numberLang)}
                                 onChange={e => handleFieldChange(student.id, 'firstMonthlyExam', formatNumberDigits(e.target.value, 'en'))}
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 3)}
-                                onPaste={e => handlePaste(e, rowIndex, 'firstMonthlyExam')}
-                                onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
+                                onPaste={e => handleCellPaste(e, rowIndex, 3)}
+                                onFocus={e => { handleCellFocus(rowIndex, 3); e.target.select(); centerActiveCellInView(e.target); }}
+                                className={`w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none ${isCellSelected(rowIndex, 3) ? '' : 'focus:bg-white/80'}`}
                                 dir="ltr"
                                 title={formatNumberDigits("الاختبار الأول (الدرجة العظمى 15)", numberLang)}
                               />
                             </td>
 
                             {/* 5. الاختبار الثانى (عظمى 15) */}
-                            <td className="p-0 border-2 border-slate-900 bg-inherit focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600">
+                            <td
+                              data-grid-row={rowIndex}
+                              data-grid-col={4}
+                              style={getCellSelectionStyle(rowIndex, 4, '#0f766e')}
+                              onMouseDown={e => handleCellMouseDown(e, rowIndex, 4)}
+                              onMouseEnter={() => handleCellMouseEnter(rowIndex, 4)}
+                              className={`p-0 border-2 border-slate-900 focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600 ${isCellSelected(rowIndex, 4) ? '!bg-teal-200/75' : 'bg-inherit'}`}
+                            >
                               <input
                                 id={`detailed-cell-${rowIndex}-4`}
                                 type="text"
                                 value={formatNumberDigits(getFieldValue(student, 'secondMonthlyExam'), numberLang)}
                                 onChange={e => handleFieldChange(student.id, 'secondMonthlyExam', formatNumberDigits(e.target.value, 'en'))}
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 4)}
-                                onPaste={e => handlePaste(e, rowIndex, 'secondMonthlyExam')}
-                                onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
+                                onPaste={e => handleCellPaste(e, rowIndex, 4)}
+                                onFocus={e => { handleCellFocus(rowIndex, 4); e.target.select(); centerActiveCellInView(e.target); }}
+                                className={`w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none ${isCellSelected(rowIndex, 4) ? '' : 'focus:bg-white/80'}`}
                                 dir="ltr"
                                 title={formatNumberDigits("الاختبار الثاني (الدرجة العظمى 15)", numberLang)}
                               />
@@ -2712,91 +2924,133 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                         ) : (
                           <>
                             {/* 1. كراسة الحصة (عظمى 5) */}
-                            <td className="p-0 border-2 border-slate-900 bg-inherit focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600">
+                            <td
+                              data-grid-row={rowIndex}
+                              data-grid-col={0}
+                              style={getCellSelectionStyle(rowIndex, 0, '#0f766e')}
+                              onMouseDown={e => handleCellMouseDown(e, rowIndex, 0)}
+                              onMouseEnter={() => handleCellMouseEnter(rowIndex, 0)}
+                              className={`p-0 border-2 border-slate-900 focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600 ${isCellSelected(rowIndex, 0) ? '!bg-teal-200/75' : 'bg-inherit'}`}
+                            >
                               <input
                                 id={`detailed-cell-${rowIndex}-0`}
                                 type="text"
                                 value={formatNumberDigits(getFieldValue(student, 'classNotebook'), numberLang)}
                                 onChange={e => handleFieldChange(student.id, 'classNotebook', formatNumberDigits(e.target.value, 'en'))}
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 0)}
-                                onPaste={e => handlePaste(e, rowIndex, 'classNotebook')}
-                                onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
+                                onPaste={e => handleCellPaste(e, rowIndex, 0)}
+                                onFocus={e => { handleCellFocus(rowIndex, 0); e.target.select(); centerActiveCellInView(e.target); }}
+                                className={`w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none ${isCellSelected(rowIndex, 0) ? '' : 'focus:bg-white/80'}`}
                                 dir="ltr"
                               />
                             </td>
 
                             {/* 2. كراسة الواجب (عظمى 5) */}
-                            <td className="p-0 border-2 border-slate-900 bg-inherit focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600">
+                            <td
+                              data-grid-row={rowIndex}
+                              data-grid-col={1}
+                              style={getCellSelectionStyle(rowIndex, 1, '#0f766e')}
+                              onMouseDown={e => handleCellMouseDown(e, rowIndex, 1)}
+                              onMouseEnter={() => handleCellMouseEnter(rowIndex, 1)}
+                              className={`p-0 border-2 border-slate-900 focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600 ${isCellSelected(rowIndex, 1) ? '!bg-teal-200/75' : 'bg-inherit'}`}
+                            >
                               <input
                                 id={`detailed-cell-${rowIndex}-1`}
                                 type="text"
                                 value={formatNumberDigits(getFieldValue(student, 'homework'), numberLang)}
                                 onChange={e => handleFieldChange(student.id, 'homework', formatNumberDigits(e.target.value, 'en'))}
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 1)}
-                                onPaste={e => handlePaste(e, rowIndex, 'homework')}
-                                onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
+                                onPaste={e => handleCellPaste(e, rowIndex, 1)}
+                                onFocus={e => { handleCellFocus(rowIndex, 1); e.target.select(); centerActiveCellInView(e.target); }}
+                                className={`w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none ${isCellSelected(rowIndex, 1) ? '' : 'focus:bg-white/80'}`}
                                 dir="ltr"
                               />
                             </td>
 
                             {/* 3. التقييم الأسبوعى (عظمى 10) */}
-                            <td className="p-0 border-2 border-slate-900 bg-inherit focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600">
+                            <td
+                              data-grid-row={rowIndex}
+                              data-grid-col={2}
+                              style={getCellSelectionStyle(rowIndex, 2, '#0f766e')}
+                              onMouseDown={e => handleCellMouseDown(e, rowIndex, 2)}
+                              onMouseEnter={() => handleCellMouseEnter(rowIndex, 2)}
+                              className={`p-0 border-2 border-slate-900 focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600 ${isCellSelected(rowIndex, 2) ? '!bg-teal-200/75' : 'bg-inherit'}`}
+                            >
                               <input
                                 id={`detailed-cell-${rowIndex}-2`}
                                 type="text"
                                 value={formatNumberDigits(getFieldValue(student, 'weeklyAssessment'), numberLang)}
                                 onChange={e => handleFieldChange(student.id, 'weeklyAssessment', formatNumberDigits(e.target.value, 'en'))}
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 2)}
-                                onPaste={e => handlePaste(e, rowIndex, 'weeklyAssessment')}
-                                onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
+                                onPaste={e => handleCellPaste(e, rowIndex, 2)}
+                                onFocus={e => { handleCellFocus(rowIndex, 2); e.target.select(); centerActiveCellInView(e.target); }}
+                                className={`w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none ${isCellSelected(rowIndex, 2) ? '' : 'focus:bg-white/80'}`}
                                 dir="ltr"
                               />
                             </td>
 
                             {/* 4. السلوك والمواظبة (عظمى 5) */}
-                            <td className="p-0 border-2 border-slate-900 bg-inherit focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600">
+                            <td
+                              data-grid-row={rowIndex}
+                              data-grid-col={3}
+                              style={getCellSelectionStyle(rowIndex, 3, '#0f766e')}
+                              onMouseDown={e => handleCellMouseDown(e, rowIndex, 3)}
+                              onMouseEnter={() => handleCellMouseEnter(rowIndex, 3)}
+                              className={`p-0 border-2 border-slate-900 focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600 ${isCellSelected(rowIndex, 3) ? '!bg-teal-200/75' : 'bg-inherit'}`}
+                            >
                               <input
                                 id={`detailed-cell-${rowIndex}-3`}
                                 type="text"
                                 value={formatNumberDigits(getFieldValue(student, 'behavior'), numberLang)}
                                 onChange={e => handleFieldChange(student.id, 'behavior', formatNumberDigits(e.target.value, 'en'))}
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 3)}
-                                onPaste={e => handlePaste(e, rowIndex, 'behavior')}
-                                onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
+                                onPaste={e => handleCellPaste(e, rowIndex, 3)}
+                                onFocus={e => { handleCellFocus(rowIndex, 3); e.target.select(); centerActiveCellInView(e.target); }}
+                                className={`w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none ${isCellSelected(rowIndex, 3) ? '' : 'focus:bg-white/80'}`}
                                 dir="ltr"
                               />
                             </td>
 
                             {/* 5. الاختبار الأول (عظمى 15) */}
-                            <td className="p-0 border-2 border-slate-900 bg-inherit focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600">
+                            <td
+                              data-grid-row={rowIndex}
+                              data-grid-col={4}
+                              style={getCellSelectionStyle(rowIndex, 4, '#0f766e')}
+                              onMouseDown={e => handleCellMouseDown(e, rowIndex, 4)}
+                              onMouseEnter={() => handleCellMouseEnter(rowIndex, 4)}
+                              className={`p-0 border-2 border-slate-900 focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600 ${isCellSelected(rowIndex, 4) ? '!bg-teal-200/75' : 'bg-inherit'}`}
+                            >
                               <input
                                 id={`detailed-cell-${rowIndex}-4`}
                                 type="text"
                                 value={formatNumberDigits(getFieldValue(student, 'firstMonthlyExam'), numberLang)}
                                 onChange={e => handleFieldChange(student.id, 'firstMonthlyExam', formatNumberDigits(e.target.value, 'en'))}
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 4)}
-                                onPaste={e => handlePaste(e, rowIndex, 'firstMonthlyExam')}
-                                onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
+                                onPaste={e => handleCellPaste(e, rowIndex, 4)}
+                                onFocus={e => { handleCellFocus(rowIndex, 4); e.target.select(); centerActiveCellInView(e.target); }}
+                                className={`w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none ${isCellSelected(rowIndex, 4) ? '' : 'focus:bg-white/80'}`}
                                 dir="ltr"
                               />
                             </td>
 
                             {/* 6. الاختبار الثانى (عظمى 15) */}
-                            <td className="p-0 border-2 border-slate-900 bg-inherit focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600">
+                            <td
+                              data-grid-row={rowIndex}
+                              data-grid-col={5}
+                              style={getCellSelectionStyle(rowIndex, 5, '#0f766e')}
+                              onMouseDown={e => handleCellMouseDown(e, rowIndex, 5)}
+                              onMouseEnter={() => handleCellMouseEnter(rowIndex, 5)}
+                              className={`p-0 border-2 border-slate-900 focus-within:ring-2 focus-within:ring-inset focus-within:ring-teal-600 ${isCellSelected(rowIndex, 5) ? '!bg-teal-200/75' : 'bg-inherit'}`}
+                            >
                               <input
                                 id={`detailed-cell-${rowIndex}-5`}
                                 type="text"
                                 value={formatNumberDigits(getFieldValue(student, 'secondMonthlyExam'), numberLang)}
                                 onChange={e => handleFieldChange(student.id, 'secondMonthlyExam', formatNumberDigits(e.target.value, 'en'))}
                                 onKeyDown={e => handleKeyDown(e, rowIndex, 5)}
-                                onPaste={e => handlePaste(e, rowIndex, 'secondMonthlyExam')}
-                                onFocus={e => { e.target.select(); centerActiveCellInView(e.target); }}
-                                className="w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none focus:bg-white/80"
+                                onPaste={e => handleCellPaste(e, rowIndex, 5)}
+                                onFocus={e => { handleCellFocus(rowIndex, 5); e.target.select(); centerActiveCellInView(e.target); }}
+                                className={`w-full h-full bg-transparent border-none py-2 text-center text-[20px] sm:text-[23px] font-bold focus:outline-none ${isCellSelected(rowIndex, 5) ? '' : 'focus:bg-white/80'}`}
                                 dir="ltr"
                               />
                             </td>
@@ -3920,6 +4174,16 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
         lang={lang}
         customCols={getSubjectsConfigForStageGrade(stage, selectedGrade).customCols}
         defaultSubjectsOverrides={getSubjectsConfigForStageGrade(stage, selectedGrade).defaultSubjectsOverrides}
+      />
+      <GridClipboardOverlay
+        normalizedSelection={normalizedSelection}
+        isMultiCellSelected={isMultiCellSelected}
+        toastMessage={clipboardToast}
+        numberLang={numberLang}
+        onCopy={copySelectedRange}
+        onPaste={handleToolbarPaste}
+        onClear={clearSelectedRange}
+        onCancelSelection={clearSelection}
       />
     </div>
   );

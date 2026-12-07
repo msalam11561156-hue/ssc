@@ -35,6 +35,8 @@ import { buildAvailableClasses, getClassColumnWidthPx } from '../utils/customCla
 import { validateAllStudentsComplete } from '../utils/validateBlankControlSheet';
 import { IncompleteStudentsAlertModal } from './IncompleteStudentsAlertModal';
 import { ControlSheetExportModal } from './ControlSheetExportModal';
+import { useScoreGridClipboard, GridCellUpdate } from '../hooks/useScoreGridClipboard';
+import { GridClipboardOverlay } from './GridClipboardOverlay';
 
 const GradingSettingsModal = lazy(() => import('./GradingSettingsModal').then(m => ({ default: m.GradingSettingsModal })));
 const AdvancedStatsModal = lazy(() => import('./AdvancedStatsModal').then(m => ({ default: m.AdvancedStatsModal })));
@@ -190,6 +192,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
   const [filters, setFilters] = useState<FilterState>({});
   const [isEditingData, setIsEditingData] = useState(false);
   const frozenIdsRef = React.useRef<string[]>([]);
+  const tableRef = React.useRef<HTMLTableElement | null>(null);
   const [isActionMenuOpen, setIsActionMenuOpen] = useState(false);
   const [showSeatNumbersPasswordModal, setShowSeatNumbersPasswordModal] = useState(false);
   const [isAdvancedStatsModalOpen, setIsAdvancedStatsModalOpen] = useState(false);
@@ -2935,6 +2938,229 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
       })
     : customCols;
 
+  const editableSubjectCols = useMemo(
+    () => cols.filter((c) => !(c as any).isReadonly),
+    [cols]
+  );
+
+  const editableSubjectIndexMap = useMemo(() => {
+    const map = new Map<string, number>();
+    editableSubjectCols.forEach((c, i) => map.set(c.key, i));
+    return map;
+  }, [editableSubjectCols]);
+
+  const getSubjectColMax = (fieldKey: string): number => {
+    let colMax = subjectMax;
+    const customCol = customCols.find((c) => c.key === fieldKey);
+    const ovr = defaultSubjectsOverrides?.[fieldKey];
+    if (ovr?.maxAssessmentsGrade !== undefined) {
+      colMax = ovr.maxAssessmentsGrade;
+    } else if (customCol) {
+      colMax =
+        customCol.maxAssessmentsGrade !== undefined
+          ? customCol.maxAssessmentsGrade
+          : customCol.maxGrade !== undefined
+          ? customCol.maxGrade
+          : subjectMax;
+    } else if (fieldKey === 'arabic' || fieldKey === 'english') {
+      colMax =
+        defaultSubjectsOverrides[fieldKey]?.maxAssessmentsGrade !== undefined
+          ? defaultSubjectsOverrides[fieldKey].maxAssessmentsGrade
+          : defaultSubjectsOverrides[fieldKey]?.maxGrade !== undefined
+          ? defaultSubjectsOverrides[fieldKey].maxGrade
+          : subjectMax;
+    }
+    return colMax;
+  };
+
+  const applyGridPaste = (updates: GridCellUpdate[]): number => {
+    if (updates.length === 0) return 0;
+
+    const updatesByRow = new Map<number, GridCellUpdate[]>();
+    updates.forEach((u) => {
+      if (u.row < 0 || u.row >= filteredData.length || u.col < 0 || u.col >= editableSubjectCols.length) return;
+      const arr = updatesByRow.get(u.row) || [];
+      arr.push(u);
+      updatesByRow.set(u.row, arr);
+    });
+
+    if (updatesByRow.size === 0) return 0;
+
+    const cfg = getSubjectsConfigForStageGrade(stage, selectedGrade);
+    const isSecondary2 =
+      stage === 'secondary' &&
+      (selectedGrade?.includes('الثاني') ||
+        selectedGrade?.includes('الثانى') ||
+        selectedGrade?.toLowerCase().includes('2nd'));
+    let isModernSec = false;
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem('sheet_control_school_data');
+        if (saved && JSON.parse(saved)?.secondarySystem === 'modern') isModernSec = true;
+      } catch {}
+    }
+    if (
+      selectedGrade?.includes('modern') ||
+      selectedGrade?.includes('medical') ||
+      selectedGrade?.includes('engineering') ||
+      selectedGrade?.includes('business') ||
+      selectedGrade?.includes('arts')
+    ) {
+      isModernSec = true;
+    }
+    const isSec2Modern = Boolean(isSecondary2 && isModernSec);
+
+    const updated = [...localData];
+    let appliedCount = 0;
+
+    updatesByRow.forEach((rowUpdates, targetRowIndex) => {
+      const targetStudent = filteredData[targetRowIndex];
+      if (!targetStudent) return;
+      const dataIdx = updated.findIndex((s) => s.id === targetStudent.id);
+      if (dataIdx === -1) return;
+
+      const student = updated[dataIdx];
+      const currentAssessments = student.assessments || {};
+      const nextSemesterGrades: any = { ...(currentAssessments[semester] || {}) };
+      const currentDetailedAssessments = student.detailedAssessments || {};
+      const nextSemesterDetailed: any = { ...(currentDetailedAssessments[semester] || {}) };
+      let rowModified = false;
+
+      rowUpdates.forEach(({ col, value }) => {
+        const colDef = editableSubjectCols[col];
+        if (!colDef) return;
+        const fieldKey = colDef.key;
+        if (isStudentExemptFromSubject(student, fieldKey)) return;
+
+        const trimmed = value.trim();
+        if (trimmed === 'معفى') return;
+
+        const customCol = customCols.find((c) => c.key === fieldKey);
+        const ovr = defaultSubjectsOverrides?.[fieldKey];
+        const isCompetencyOnly = isTechCompetencyOnlySubject(customCol, ovr, educationType, stage);
+
+        if (isCompetencyOnly) {
+          const normalizedComp = trimmed === 'غ' || trimmed.toLowerCase() === 'a' ? 'غ' : trimmed;
+          if (!['', 'جدير', 'غير جدير', 'غ'].includes(normalizedComp)) return;
+          nextSemesterGrades[fieldKey] = normalizedComp;
+          lastActiveSubjectKey.current = fieldKey;
+          rowModified = true;
+          appliedCount++;
+          return;
+        }
+
+        const colMax = getSubjectColMax(fieldKey);
+        let finalVal = '';
+        if (trimmed === '') {
+          finalVal = '';
+        } else if (trimmed === 'غ' || trimmed.toLowerCase() === 'a' || trimmed.includes('غ')) {
+          finalVal = 'غ';
+        } else {
+          const normalizedDigits = formatNumberDigits(trimmed, 'en').replace(/٫/g, '.').replace(/,/g, '.');
+          if (!/^-?\d*\.?\d+$/.test(normalizedDigits)) return;
+          const numVal = parseFloat(normalizedDigits);
+          if (isNaN(numVal)) return;
+          const clamped = Math.max(0, Math.min(colMax, numVal));
+          const rounded = Math.round(clamped * 100) / 100;
+          finalVal = rounded.toString();
+        }
+
+        const isPESubj =
+          stage !== 'kindergarten' &&
+          (fieldKey === 'pe' ||
+            fieldKey === 'sport' ||
+            fieldKey === 'sports' ||
+            fieldKey === 'physical_education' ||
+            Boolean(cfg.customCols?.some((c: any) => c.key === fieldKey && (c.label?.includes('رياضية') || c.label?.includes('بدنية')))));
+        const isWithoutWritten =
+          stage !== 'kindergarten' && !isPESubj && isSubjectWithoutWrittenExam({ key: fieldKey }, cfg.customCols);
+        const distributedItem = distributeTotalToDetailedAssessment(
+          finalVal,
+          colMax,
+          stage,
+          isWithoutWritten,
+          isPESubj,
+          isSec2Modern
+        );
+
+        nextSemesterGrades[fieldKey] = finalVal;
+        nextSemesterDetailed[fieldKey] = distributedItem;
+        lastActiveSubjectKey.current = fieldKey;
+        rowModified = true;
+        appliedCount++;
+      });
+
+      if (!rowModified) return;
+
+      updated[dataIdx] = {
+        ...student,
+        assessments: {
+          ...currentAssessments,
+          [semester]: nextSemesterGrades,
+        },
+        detailedAssessments: {
+          ...currentDetailedAssessments,
+          [semester]: nextSemesterDetailed,
+        },
+      };
+    });
+
+    if (appliedCount > 0) {
+      onChange(updated, true);
+    }
+    return appliedCount;
+  };
+
+  const getCellCopyValue = (row: number, col: number): string => {
+    const student = filteredData[row];
+    const colDef = editableSubjectCols[col];
+    if (!student || !colDef) return '';
+    if (isStudentExemptFromSubject(student, colDef.key)) return '';
+    const raw = (student.assessments?.[semester] as any)?.[colDef.key];
+    return raw !== undefined && raw !== null ? String(raw) : '';
+  };
+
+  const {
+    normalizedSelection,
+    isMultiCellSelected,
+    isDragging: isGridDragging,
+    toastMessage: clipboardToast,
+    isCellSelected,
+    getCellSelectionStyle,
+    clearSelection,
+    setSingleCellSelection,
+    copySelectedRange,
+    clearSelectedRange,
+    handleToolbarPaste,
+    handleCellMouseDown,
+    handleCellMouseEnter,
+    handleCellFocus,
+    handleCellPaste,
+    handleGridKeyDown,
+  } = useScoreGridClipboard({
+    rowCount: filteredData.length,
+    colCount: editableSubjectCols.length,
+    isRtl: lang === 'ar',
+    tableRef,
+    getCellCopyValue,
+    applyGridPaste,
+    getCellElementById: (r, c) => {
+      const colDef = editableSubjectCols[c];
+      return colDef ? document.getElementById(`grade-cell-${r}-${colDef.key}`) : null;
+    },
+    onScrollCellIntoView: ensureCellVisible,
+    disabled:
+      auditModalState.isOpen ||
+      Boolean(editingStudentState) ||
+      isActionMenuOpen ||
+      isPrintMenuOpen ||
+      isColorModalOpen ||
+      isGradingSettingsModalOpen ||
+      isAdvancedStatsModalOpen ||
+      showInstructions,
+    numberLang,
+  });
+
   const auditColumns = useMemo(
     () =>
       [...addedCols, ...notAddedCols].map((c) => ({
@@ -3015,12 +3241,16 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement | HTMLSelectElement>, rowIndex: number, colKey: string) => {
-    if ((e.target as HTMLElement)?.tagName === 'SELECT' && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+    const editableCols = cols.filter(c => !(c as any).isReadonly).map(c => c.key);
+    const currentEditableIndex = editableCols.indexOf(colKey);
+
+    if (currentEditableIndex !== -1 && handleGridKeyDown(e, rowIndex, currentEditableIndex)) {
       return;
     }
 
-    const editableCols = cols.filter(c => !(c as any).isReadonly).map(c => c.key);
-    const currentEditableIndex = editableCols.indexOf(colKey);
+    if ((e.target as HTMLElement)?.tagName === 'SELECT' && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      return;
+    }
 
     let nextRow = rowIndex;
     let nextEditableIndex = currentEditableIndex;
@@ -3066,6 +3296,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
 
     if (nextRow !== rowIndex || nextEditableIndex !== currentEditableIndex) {
       e.preventDefault();
+      setSingleCellSelection(nextRow, nextEditableIndex);
       const nextColKey = editableCols[nextEditableIndex];
       const nextInput = document.getElementById(`grade-cell-${nextRow}-${nextColKey}`) as (HTMLInputElement | HTMLSelectElement | null);
       if (nextInput) {
@@ -3972,7 +4203,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
               const classOffset = secretOffset + (showSecretNumber ? 150 : 0);
 
               return (
-                <table className="w-full text-center text-slate-900 border-collapse min-w-[1500px]">
+                <table ref={tableRef} tabIndex={-1} onDragStart={(e) => e.preventDefault()} className={`w-full text-center text-slate-900 border-collapse min-w-[1500px] outline-none ${isGridDragging || isMultiCellSelected ? 'select-none' : ''}`}>
                   <thead className="sticky top-0 z-[60] shadow-[0_2px_10px_rgba(0,0,0,0.15)] bg-white">
                     <tr className="bg-[linear-gradient(to_right,rgba(251,113,133,0.7),#c0c0c0,rgba(34,211,238,0.7),#c0c0c0,rgba(251,191,36,0.7),#c0c0c0,rgba(251,113,133,0.7))] bg-[length:200%_auto] animate-shine text-slate-900 text-2xl font-extrabold whitespace-nowrap border-b border-slate-900">
                       <th 
@@ -4470,13 +4701,23 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                         }
 
                         const isExemptSubject = isStudentExemptFromSubject(student, col.key);
+                        const editableColIdx = editableSubjectIndexMap.get(col.key) ?? -1;
+                        const isCellInMultiSelection = editableColIdx !== -1 && isCellSelected(index, editableColIdx);
 
                         if (isExemptSubject) {
                           return (
                             <td
                               key={col.key}
-                              style={{ minWidth: `${colWidth}px`, width: `${colWidth}px` }}
-                              className="p-0 border-2 border-slate-900 bg-slate-200/70 relative group/cell"
+                              data-grid-row={index}
+                              data-grid-col={editableColIdx !== -1 ? editableColIdx : undefined}
+                              style={{
+                                minWidth: `${colWidth}px`,
+                                width: `${colWidth}px`,
+                                ...(editableColIdx !== -1 ? getCellSelectionStyle(index, editableColIdx, '#1d4ed8') : {}),
+                              }}
+                              onMouseDown={(e) => { if (editableColIdx !== -1) handleCellMouseDown(e, index, editableColIdx); }}
+                              onMouseEnter={() => { if (editableColIdx !== -1) handleCellMouseEnter(index, editableColIdx); }}
+                              className={`p-0 border-2 border-slate-900 relative group/cell ${isCellInMultiSelection ? '!bg-blue-200/75' : 'bg-slate-200/70'}`}
                               title={applyTechnicalAssessmentTerms("الطالب معفى من دراسة هذه المادة", educationType, stage)}
                             >
                               <input
@@ -4486,6 +4727,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                                 value="معفى"
                                 onKeyDown={(e) => handleKeyDown(e, index, col.key)}
                                 onFocus={(e) => {
+                                  if (editableColIdx !== -1) handleCellFocus(index, editableColIdx);
                                   ensureCellVisible(e.target);
                                 }}
                                 className="w-full h-full bg-transparent border-none px-1 py-3 text-center text-lg font-black text-slate-600 focus:outline-none focus:bg-slate-200 cursor-not-allowed select-none"
@@ -4568,26 +4810,35 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                           return (
                             <td 
                               key={col.key} 
+                              data-grid-row={index}
+                              data-grid-col={editableColIdx !== -1 ? editableColIdx : undefined}
                               style={{ minWidth: `${colWidth}px`, width: `${colWidth}px` }}
                               className="p-0 border-2 border-slate-900 relative group/cell"
                             >
                               <div className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-[2px] bg-slate-900 pointer-events-none z-10" />
                               <div className="w-full h-full grid grid-cols-2">
-                                <div className="w-full h-full focus-within:ring-2 focus-within:ring-inset focus-within:ring-blue-600 focus-within:z-10 focus-within:bg-blue-50/40">
+                                <div
+                                  style={editableColIdx !== -1 ? getCellSelectionStyle(index, editableColIdx, '#1d4ed8') : undefined}
+                                  onMouseDown={(e) => { if (editableColIdx !== -1) handleCellMouseDown(e, index, editableColIdx); }}
+                                  onMouseEnter={() => { if (editableColIdx !== -1) handleCellMouseEnter(index, editableColIdx); }}
+                                  className={`w-full h-full focus-within:ring-2 focus-within:ring-inset focus-within:ring-blue-600 focus-within:z-10 ${isCellInMultiSelection ? '!bg-blue-200/75' : 'focus-within:bg-blue-50/40'}`}
+                                >
                                   <input
                                     id={`grade-cell-${index}-${col.key}`}
                                     type="text"
                                     value={formatNumberDigits((grades as any)[col.key] || '', numberLang)}
                                     onChange={(e) => handleGradeChange(student.id, col.key as keyof AssessmentGrades, formatNumberDigits(e.target.value, 'en'))}
                                     onKeyDown={(e) => handleKeyDown(e, index, col.key)}
+                                    onPaste={(e) => { if (editableColIdx !== -1) handleCellPaste(e, index, editableColIdx); }}
                                     onFocus={(e) => {
+                                      if (editableColIdx !== -1) handleCellFocus(index, editableColIdx);
                                       e.target.select();
                                       ensureCellVisible(e.target);
                                       if (!['total', 'percentage', 'evaluation', 'procedure', 'finalResult', 'studentRank', 'notes', 'notesCount'].includes(col.key)) {
                                         lastActiveSubjectKey.current = col.key;
                                       }
                                     }}
-                                    className="w-full h-full bg-transparent border-none px-1 py-3 text-center text-[25px] focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-blue-600 focus:font-black text-slate-800 font-bold"
+                                    className={`w-full h-full bg-transparent border-none px-1 py-3 text-center text-[25px] focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-600 focus:font-black text-slate-800 font-bold ${isCellInMultiSelection ? '' : 'focus:bg-white'}`}
                                     dir="ltr"
                                   />
                                 </div>
@@ -4633,21 +4884,33 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                           return (
                             <td
                               key={col.key}
-                              style={{ minWidth: `${colWidth}px`, width: `${colWidth}px` }}
-                              className="p-0 border-2 border-slate-900 relative group/cell focus-within:ring-2 focus-within:ring-inset focus-within:ring-blue-600 focus-within:z-10 focus-within:bg-blue-50/40"
+                              data-grid-row={index}
+                              data-grid-col={editableColIdx !== -1 ? editableColIdx : undefined}
+                              style={{
+                                minWidth: `${colWidth}px`,
+                                width: `${colWidth}px`,
+                                ...(editableColIdx !== -1 ? getCellSelectionStyle(index, editableColIdx, '#1d4ed8') : {}),
+                              }}
+                              onMouseDown={(e) => { if (editableColIdx !== -1) handleCellMouseDown(e, index, editableColIdx); }}
+                              onMouseEnter={() => { if (editableColIdx !== -1) handleCellMouseEnter(index, editableColIdx); }}
+                              className={`p-0 border-2 border-slate-900 relative group/cell focus-within:ring-2 focus-within:ring-inset focus-within:ring-blue-600 focus-within:z-10 ${isCellInMultiSelection ? '!bg-blue-200/75' : 'focus-within:bg-blue-50/40'}`}
                             >
                               <select
                                 id={`grade-cell-${index}-${col.key}`}
                                 value={['جدير', 'غير جدير', 'غ'].includes(normalizedCompVal) ? normalizedCompVal : ''}
                                 onChange={(e) => handleGradeChange(student.id, col.key as keyof AssessmentGrades, e.target.value)}
                                 onKeyDown={(e) => handleKeyDown(e, index, col.key)}
+                                onPaste={(e) => { if (editableColIdx !== -1) handleCellPaste(e, index, editableColIdx); }}
                                 onFocus={(e) => {
+                                  if (editableColIdx !== -1) handleCellFocus(index, editableColIdx);
                                   ensureCellVisible(e.target);
                                   if (!['total', 'percentage', 'evaluation', 'procedure', 'finalResult', 'studentRank', 'notes', 'notesCount'].includes(col.key)) {
                                     lastActiveSubjectKey.current = col.key;
                                   }
                                 }}
-                                className={`w-full h-full bg-transparent border-none px-1 py-3 text-center text-xl focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-blue-600 cursor-pointer font-black ${
+                                className={`w-full h-full bg-transparent border-none px-1 py-3 text-center text-xl focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-600 cursor-pointer font-black ${
+                                  isCellInMultiSelection ? '' : 'focus:bg-white'
+                                } ${
                                   isCompFail ? 'text-red-600' : isCompPass ? 'text-emerald-700' : 'text-slate-800'
                                 }`}
                                 style={{ textAlignLast: 'center' }}
@@ -4665,8 +4928,16 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                         return (
                           <td 
                             key={col.key} 
-                            style={{ minWidth: `${colWidth}px`, width: `${colWidth}px` }}
-                            className="p-0 border-2 border-slate-900 relative group/cell focus-within:ring-2 focus-within:ring-inset focus-within:ring-blue-600 focus-within:z-10 focus-within:bg-blue-50/40"
+                            data-grid-row={index}
+                            data-grid-col={editableColIdx !== -1 ? editableColIdx : undefined}
+                            style={{
+                              minWidth: `${colWidth}px`,
+                              width: `${colWidth}px`,
+                              ...(editableColIdx !== -1 ? getCellSelectionStyle(index, editableColIdx, '#1d4ed8') : {}),
+                            }}
+                            onMouseDown={(e) => { if (editableColIdx !== -1) handleCellMouseDown(e, index, editableColIdx); }}
+                            onMouseEnter={() => { if (editableColIdx !== -1) handleCellMouseEnter(index, editableColIdx); }}
+                            className={`p-0 border-2 border-slate-900 relative group/cell focus-within:ring-2 focus-within:ring-inset focus-within:ring-blue-600 focus-within:z-10 ${isCellInMultiSelection ? '!bg-blue-200/75' : 'focus-within:bg-blue-50/40'}`}
                           >
                             <input
                               id={`grade-cell-${index}-${col.key}`}
@@ -4674,14 +4945,16 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                               value={formatNumberDigits(cellDisplayValue, numberLang)}
                               onChange={(e) => handleGradeChange(student.id, col.key as keyof AssessmentGrades, formatNumberDigits(e.target.value, 'en'))}
                               onKeyDown={(e) => handleKeyDown(e, index, col.key)}
+                              onPaste={(e) => { if (editableColIdx !== -1) handleCellPaste(e, index, editableColIdx); }}
                               onFocus={(e) => {
+                                if (editableColIdx !== -1) handleCellFocus(index, editableColIdx);
                                 e.target.select();
                                 ensureCellVisible(e.target);
                                 if (!['total', 'percentage', 'evaluation', 'procedure', 'finalResult', 'studentRank', 'notes', 'notesCount'].includes(col.key)) {
                                   lastActiveSubjectKey.current = col.key;
                                 }
                               }}
-                              className={`w-full h-full bg-transparent border-none px-1 py-3 text-center text-[25px] focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-blue-600 focus:font-black ${isKindergartenFail ? 'text-red-600 font-black' : 'text-slate-800 font-bold'}`}
+                              className={`w-full h-full bg-transparent border-none px-1 py-3 text-center text-[25px] focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-600 focus:font-black ${isCellInMultiSelection ? '' : 'focus:bg-white'} ${isKindergartenFail ? 'text-red-600 font-black' : 'text-slate-800 font-bold'}`}
                               dir="ltr"
                             />
                           </td>
@@ -7179,6 +7452,16 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
         lang={lang}
         customCols={customCols}
         defaultSubjectsOverrides={defaultSubjectsOverrides}
+      />
+      <GridClipboardOverlay
+        normalizedSelection={normalizedSelection}
+        isMultiCellSelected={isMultiCellSelected}
+        toastMessage={clipboardToast}
+        numberLang={numberLang}
+        onCopy={copySelectedRange}
+        onPaste={handleToolbarPaste}
+        onClear={clearSelectedRange}
+        onCancelSelection={clearSelection}
       />
     </div>
   );
