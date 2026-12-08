@@ -210,10 +210,12 @@ export type PdfReportType =
   | 'general_statistics'
   | 'statistics_and_charts'
   | 'control_sheet'
+  | 'control_sheet_classic'
   | 'blank_control_sheet'
   | 'custom_control_sheet'
   | 'control_sheet_actual_and_percentage'
   | 'control_sheet_detailed_assessments'
+  | 'control_sheet_detailed_assessments_classic'
   | 'control_sheet_excel_automation'
   | 'control_sheet_semester_excel'
   | 'kg_student_evaluations_report'
@@ -271,6 +273,12 @@ export function getReportRowBgColors(
   forcedTheme?: RowBgTheme
 ): { evenBg: string; oddBg: string; theme: RowBgTheme } {
   const evenBg = '#ffffff';
+  if (
+    reportType === 'control_sheet_classic' ||
+    reportType === 'control_sheet_detailed_assessments_classic'
+  ) {
+    return { evenBg, oddBg: '#ffffff', theme: 'theme_white' };
+  }
 
   let theme: RowBgTheme = 'attachment_1';
 
@@ -3847,7 +3855,12 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
   const isCustomControlSheet = reportType === 'custom_control_sheet';
   const isExcelAutomationControlSheet = reportType === 'control_sheet_excel_automation';
   const isSemesterExcelControlSheet = reportType === 'control_sheet_semester_excel';
-  const isDetailedControlSheet = reportType === 'control_sheet_detailed_assessments';
+  const isClassicControlSheet =
+    reportType === 'control_sheet_classic' ||
+    reportType === 'control_sheet_detailed_assessments_classic';
+  const isDetailedControlSheet =
+    reportType === 'control_sheet_detailed_assessments' ||
+    reportType === 'control_sheet_detailed_assessments_classic';
   const semester = isCustomControlSheet || isExcelAutomationControlSheet ? 'second' : propSemester;
 
   let rawStudents = [...inputStudents];
@@ -4169,9 +4182,11 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
     isTopTenReport ||
     reportType === 'mercy_grades_students' ||
     reportType === 'control_sheet' ||
+    reportType === 'control_sheet_classic' ||
     reportType === 'custom_control_sheet' ||
     reportType === 'control_sheet_actual_and_percentage' ||
     reportType === 'control_sheet_detailed_assessments' ||
+    reportType === 'control_sheet_detailed_assessments_classic' ||
     reportType === 'control_sheet_excel_automation' ||
     reportType === 'control_sheet_semester_excel' ||
     isSubjectReport;
@@ -4181,7 +4196,13 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
     reportType === 'failed_first_semester' ||
     reportType === 'subject_passed_first_semester' ||
     reportType === 'subject_failed_first_semester' ||
-    ((reportType === 'control_sheet' || reportType === 'custom_control_sheet' || reportType === 'control_sheet_semester_excel' || reportType === 'control_sheet_detailed_assessments') && semester === 'first')
+    ((reportType === 'control_sheet' ||
+      reportType === 'control_sheet_classic' ||
+      reportType === 'custom_control_sheet' ||
+      reportType === 'control_sheet_semester_excel' ||
+      reportType === 'control_sheet_detailed_assessments' ||
+      reportType === 'control_sheet_detailed_assessments_classic') &&
+      semester === 'first')
       ? 'first'
       : 'second';
 
@@ -4442,7 +4463,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
   const isBlankControlSheet = reportType === 'blank_control_sheet';
   const isActualAndPctControlSheet =
     reportType === 'control_sheet_actual_and_percentage' || isExcelAutomationControlSheet;
-  const isControlSheet = reportType === 'control_sheet' || isBlankControlSheet || isCustomControlSheet || isActualAndPctControlSheet || isSemesterExcelControlSheet || isDetailedControlSheet;
+  const isControlSheet = reportType === 'control_sheet' || reportType === 'control_sheet_classic' || isBlankControlSheet || isCustomControlSheet || isActualAndPctControlSheet || isSemesterExcelControlSheet || isDetailedControlSheet;
   const customOpts = propCustomOptions;
   const includeMainData = isCustomControlSheet ? (customOpts?.includeMainData ?? true) : true;
   const includeStudentData = isCustomControlSheet ? (customOpts?.includeStudentData ?? true) : !isBlankControlSheet;
@@ -6153,6 +6174,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
       reportType === 'passed_first_semester' ||
       reportType === 'passed_second_semester' ||
       (reportType as string) === 'control_sheet' ||
+      (reportType as string) === 'control_sheet_classic' ||
       isTopTenReport ||
       isSubjectReport
     ) {
@@ -8662,19 +8684,28 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
     const isCoverSheetReport =
       reportType === 'answer_sheets_covers' || reportType === 'question_sheets_covers';
     const bannerH = isSubjectReport ? Math.round(56 * 1.4) : isCoverSheetReport ? 92 : 81;
-    const bannerGrad = ctx.createLinearGradient(marginX, bannerY, marginX + contentW, bannerY);
-    bannerGrad.addColorStop(0, '#361500');
-    bannerGrad.addColorStop(0.25, '#5c270d');
-    bannerGrad.addColorStop(0.5, '#9a5826');
-    bannerGrad.addColorStop(0.75, '#5c270d');
-    bannerGrad.addColorStop(1, '#361500');
+    if (isClassicControlSheet) {
+      drawRoundedRect(ctx, marginX, bannerY, contentW, bannerH, 16);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#0f172a';
+      ctx.stroke();
+    } else {
+      const bannerGrad = ctx.createLinearGradient(marginX, bannerY, marginX + contentW, bannerY);
+      bannerGrad.addColorStop(0, '#361500');
+      bannerGrad.addColorStop(0.25, '#5c270d');
+      bannerGrad.addColorStop(0.5, '#9a5826');
+      bannerGrad.addColorStop(0.75, '#5c270d');
+      bannerGrad.addColorStop(1, '#361500');
 
-    drawRoundedRect(ctx, marginX, bannerY, contentW, bannerH, 16);
-    ctx.fillStyle = bannerGrad;
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = '#0f172a';
-    ctx.stroke();
+      drawRoundedRect(ctx, marginX, bannerY, contentW, bannerH, 16);
+      ctx.fillStyle = bannerGrad;
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#0f172a';
+      ctx.stroke();
+    }
 
     // Banner Text (Centered)
     const cleanTitle = (title || '').trim();
@@ -8838,7 +8869,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
     }
     bannerTitle = applyEntityTerms(bannerTitle);
     ctx.direction = 'rtl';
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = isClassicControlSheet ? '#0f172a' : '#ffffff';
     if (isControlSheet) {
       const mainTitleScale = (isNonKgControlSheet ? 1.25 : 1.0) * 1.25;
       const mainTitleFontSize = (isNonKgControlSheet ? 18 : 25) * 1.1 * mainTitleScale;
@@ -10852,7 +10883,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
     headerGrad.addColorStop(0.5, '#e2e8f0');
     headerGrad.addColorStop(1, '#fef3c7');
 
-    ctx.fillStyle = headerGrad;
+    ctx.fillStyle = isClassicControlSheet ? '#ffffff' : headerGrad;
     ctx.fillRect(marginX, tableTopY, contentW, headerRowH);
 
     // Draw Header Cells (RTL: from right to left)
@@ -10892,7 +10923,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
         return;
       }
 
-      if (cIdx < 2) {
+      if (cIdx < 2 && !isClassicControlSheet) {
         ctx.fillStyle = '#e2e8f0';
         ctx.fillRect(cellX, tableTopY, colW, headerRowH);
       }
@@ -10959,8 +10990,10 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
           '#0f172a'
         );
 
-        ctx.fillStyle = '#e2e8f0';
-        ctx.fillRect(cellX, tableTopY + ageTopH, colW, ageSubRowH);
+        if (!isClassicControlSheet) {
+          ctx.fillStyle = '#e2e8f0';
+          ctx.fillRect(cellX, tableTopY + ageTopH, colW, ageSubRowH);
+        }
 
         const ageSubWidths =
           col.splitSubWidths && col.splitSubWidths.length === col.splitSubHeaders.length
@@ -11037,7 +11070,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
           : Math.floor(headerRowH * 0.58);
         const botH = headerRowH - topH;
 
-        if (isControlSheet && col.key === 'addedTotal') {
+        if (isControlSheet && col.key === 'addedTotal' && !isClassicControlSheet) {
           const darkBlackGrad = ctx.createLinearGradient(
             cellX,
             tableTopY,
@@ -11057,7 +11090,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
 
         if (isDetailedControlSheet && isNonKgControlSheet && !isDetailedVerticalSingleCol && colW >= 110) {
           ctx.direction = 'rtl';
-          ctx.fillStyle = col.key === 'addedTotal' ? '#ffffff' : '#0f172a';
+          ctx.fillStyle = col.key === 'addedTotal' && !isClassicControlSheet ? '#ffffff' : '#0f172a';
           let hFontSize = 20;
           ctx.font = `bold ${hFontSize}px "Cairo", sans-serif`;
           while (hFontSize > 11 && ctx.measureText(col.header).width > colW - 12) {
@@ -11076,7 +11109,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
             topH,
             col.key === 'addedTotal' ? baseSubjHdrFont + 2 : baseSubjHdrFont,
             (isNonKgControlSheet ? 10 * subjHdrScale : 11 * 1.2) * kgSem2TableFontScale,
-            col.key === 'addedTotal' ? '#ffffff' : '#0f172a'
+            col.key === 'addedTotal' && !isClassicControlSheet ? '#ffffff' : '#0f172a'
           );
         } else {
           ctx.direction = 'rtl';
@@ -11090,8 +11123,10 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
           drawCenteredText(ctx, col.header, cellX + colW / 2, tableTopY + topH / 2, colW - 6);
         }
 
-        ctx.fillStyle = '#e2e8f0';
-        ctx.fillRect(cellX, tableTopY + topH, colW, botH);
+        if (!isClassicControlSheet) {
+          ctx.fillStyle = '#e2e8f0';
+          ctx.fillRect(cellX, tableTopY + topH, colW, botH);
+        }
 
         const isNonKgSem2 = isNonKgControlSheet && semester === 'second';
         const subLabelExtraPad = isNonKgControlSheet ? (semester === 'second' ? 46 : 16) : 0;
@@ -11294,7 +11329,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
               ? labelRowH - semGroupRowH
               : labelRowH;
 
-            if (hasSemGroups && !sb.semGroup) {
+            if (hasSemGroups && !sb.semGroup && !isClassicControlSheet) {
               ctx.fillStyle = '#cbd5e1';
               ctx.fillRect(sb.x, subBoxTopY, sb.w, subBoxH);
             }
@@ -11592,7 +11627,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                   }
                 }
               } else {
-                if (hasSemGroups && !sb.semGroup) {
+                if (hasSemGroups && !sb.semGroup && !isClassicControlSheet) {
                   ctx.fillStyle = '#cbd5e1';
                   ctx.fillRect(sb.x, tableTopY + topH + labelRowH, sb.w, maxRowH);
                 }
@@ -12020,7 +12055,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
             return;
           }
 
-          if (col.key === 'addedTotal') {
+          if (col.key === 'addedTotal' && !isClassicControlSheet) {
             ctx.fillStyle = '#e2e8f0';
             ctx.fillRect(cellX, rowY, colW, dataRowH);
           }
@@ -12113,7 +12148,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                 ? rawTextVal
                 : formatToOneDecimal(rawTextVal);
               const effectiveFailed = !isCustomControlSheet && isFailed;
-              const shouldShade = effectiveFailed && isActualGrade && isNonKgControlSheet && semester === 'second';
+              const shouldShade = !isClassicControlSheet && effectiveFailed && isActualGrade && isNonKgControlSheet && semester === 'second';
               if (shouldShade) {
                 ctx.fillStyle = '#fee2e2';
                 ctx.fillRect(boxX, boxY, boxW, boxH);
@@ -12129,7 +12164,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                   ? '#000000'
                   : isDarkRow
                   ? (effectiveFailed ? '#fca5a5' : '#ffffff')
-                  : isNonKgSem2
+                  : isNonKgSem2 && !isClassicControlSheet
                   ? '#1e293b'
                   : effectiveFailed
                   ? '#dc2626'
@@ -12154,7 +12189,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                 textVal &&
                 textVal !== '-' &&
                 !isSubjectReport &&
-                (!isNonKgControlSheet || semester !== 'second') &&
+                (!isNonKgControlSheet || semester !== 'second' || isClassicControlSheet) &&
                 isNumericGrade(textVal)
               ) {
                 const cx = boxX + boxW / 2;
@@ -12331,12 +12366,14 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
 
               const actualSp = splitParts[4];
               const isActualFail = !isCustomControlSheet && (failedControlSheetSubjKeys.has(actualSp.k) || cellValues[actualSp.k] === 'غ');
-              if (isActualFail && isNonKgControlSheet && semester === 'second') {
-                ctx.fillStyle = '#fee2e2';
-                ctx.fillRect(actualSp.x, rowY, actualSp.w, dataRowH);
-              } else {
-                ctx.fillStyle = isDarkRow ? '#18181b' : '#e2e8f0';
-                ctx.fillRect(actualSp.x, rowY, actualSp.w, dataRowH);
+              if (!isClassicControlSheet) {
+                if (isActualFail && isNonKgControlSheet && semester === 'second') {
+                  ctx.fillStyle = '#fee2e2';
+                  ctx.fillRect(actualSp.x, rowY, actualSp.w, dataRowH);
+                } else {
+                  ctx.fillStyle = isDarkRow ? '#18181b' : '#e2e8f0';
+                  ctx.fillRect(actualSp.x, rowY, actualSp.w, dataRowH);
+                }
               }
               ctx.strokeStyle = isDarkRow ? '#475569' : '#0f172a';
               ctx.lineWidth = cellBorderW;
@@ -12346,7 +12383,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
               const actualIsAr = /[\u0600-\u06FF]/.test(actualVal);
               ctx.direction = actualIsAr ? 'rtl' : 'ltr';
               ctx.fillStyle =
-                isActualFail && isNonKgControlSheet && semester === 'second'
+                isActualFail && isNonKgControlSheet && semester === 'second' && !isClassicControlSheet
                   ? '#000000'
                   : isDarkRow
                   ? (isActualFail ? '#fca5a5' : '#ffffff')
@@ -12360,7 +12397,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
               if (
                 isActualFail &&
                 !isSubjectReport &&
-                (!isNonKgControlSheet || semester !== 'second') &&
+                (!isNonKgControlSheet || semester !== 'second' || isClassicControlSheet) &&
                 isNumericGrade(actualVal)
               ) {
                 const cx = actualSp.x + actualSp.w / 2;
@@ -12377,8 +12414,10 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                 ctx.restore();
               }
               ctx.fillStyle =
-                isActualFail && isNonKgControlSheet && semester === 'second'
+                isActualFail && isNonKgControlSheet && semester === 'second' && !isClassicControlSheet
                   ? '#000000'
+                  : isClassicControlSheet && isActualFail
+                  ? '#dc2626'
                   : isDarkRow
                   ? (isActualFail ? '#fca5a5' : '#ffffff')
                   : '#1e293b';
@@ -12396,15 +12435,17 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
             splitParts.forEach((sp) => {
               const isAgeCol = col.key === 'ageOnOct1';
               const isSingleFail = !isAgeCol && !isCustomControlSheet && (failedControlSheetSubjKeys.has(sp.k) || failedControlSheetWrittenKeys.has(sp.k) || (cellValues[sp.k] === 'غ'));
-              if (isSingleFail && isNonKgControlSheet && semester === 'second') {
-                ctx.fillStyle = '#fee2e2';
-                ctx.fillRect(sp.x, rowY, sp.w, dataRowH);
-              } else if (sp.k.startsWith('subj_actual_') || (isDetailedControlSheet && (sp.k.endsWith('_totalAssess') || sp.k.startsWith('subj_sem1_total_') || sp.k.startsWith('subj_sem2_total_') || (!sp.k.startsWith('subj_det_') && !sp.k.startsWith('subj_written_') && !sp.k.startsWith('subj_sem2_written_') && sp.k.startsWith('subj_'))))) {
-                ctx.fillStyle = isDarkRow ? '#18181b' : '#f1f5f9';
-                ctx.fillRect(sp.x, rowY, sp.w, dataRowH);
-              } else if (sp.k.startsWith('subj_actual_')) {
-                ctx.fillStyle = isDarkRow ? '#18181b' : '#e2e8f0';
-                ctx.fillRect(sp.x, rowY, sp.w, dataRowH);
+              if (!isClassicControlSheet) {
+                if (isSingleFail && isNonKgControlSheet && semester === 'second') {
+                  ctx.fillStyle = '#fee2e2';
+                  ctx.fillRect(sp.x, rowY, sp.w, dataRowH);
+                } else if (sp.k.startsWith('subj_actual_') || (isDetailedControlSheet && (sp.k.endsWith('_totalAssess') || sp.k.startsWith('subj_sem1_total_') || sp.k.startsWith('subj_sem2_total_') || (!sp.k.startsWith('subj_det_') && !sp.k.startsWith('subj_written_') && !sp.k.startsWith('subj_sem2_written_') && sp.k.startsWith('subj_'))))) {
+                  ctx.fillStyle = isDarkRow ? '#18181b' : '#f1f5f9';
+                  ctx.fillRect(sp.x, rowY, sp.w, dataRowH);
+                } else if (sp.k.startsWith('subj_actual_')) {
+                  ctx.fillStyle = isDarkRow ? '#18181b' : '#e2e8f0';
+                  ctx.fillRect(sp.x, rowY, sp.w, dataRowH);
+                }
               }
               ctx.strokeStyle = isDarkRow ? '#475569' : '#0f172a';
               ctx.lineWidth = cellBorderW;
@@ -12477,7 +12518,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
               if (
                 isSingleFail &&
                 !isSubjectReport &&
-                (!isNonKgControlSheet || semester !== 'second') &&
+                (!isNonKgControlSheet || semester !== 'second' || isClassicControlSheet) &&
                 isNumericGrade(spVal)
               ) {
                 const cx = sp.x + sp.w / 2;
@@ -12494,8 +12535,10 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                 ctx.restore();
               }
               const cellTextColor =
-                isSingleFail && isNonKgControlSheet && semester === 'second'
+                isSingleFail && isNonKgControlSheet && semester === 'second' && !isClassicControlSheet
                   ? '#000000'
+                  : isClassicControlSheet && isSingleFail
+                  ? '#dc2626'
                   : isDarkRow
                   ? (isSingleFail ? '#fca5a5' : '#ffffff')
                   : '#1e293b';
@@ -12758,7 +12801,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                   failedControlSheetSubjKeys.has(col.key) ||
                   (col.key.startsWith('subj_') && val === 'غ');
                 const hasFailure = isSubjFail || isResultFail;
-                if (hasFailure && isNonKgControlSheet && semester === 'second') {
+                if (!isClassicControlSheet && hasFailure && isNonKgControlSheet && semester === 'second') {
                   ctx.fillStyle = '#fee2e2';
                   ctx.fillRect(cellX, rowY, colW, dataRowH);
                   ctx.strokeStyle = '#0f172a';
@@ -12768,7 +12811,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                 if (
                   hasFailure &&
                   !isSubjectReport &&
-                  (!isNonKgControlSheet || semester !== 'second') &&
+                  (!isNonKgControlSheet || semester !== 'second' || isClassicControlSheet) &&
                   isNumericGrade(val)
                 ) {
                   const cx = cellX + colW / 2;
@@ -12787,8 +12830,10 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                 ctx.fillStyle =
                   (isKindergartenStage && col.key === 'finalResult')
                     ? '#1e293b'
-                    : hasFailure && isNonKgControlSheet && semester === 'second'
+                    : hasFailure && isNonKgControlSheet && semester === 'second' && !isClassicControlSheet
                     ? '#000000'
+                    : isClassicControlSheet && hasFailure
+                    ? '#dc2626'
                     : isDarkRow
                     ? (hasFailure ? '#fca5a5' : '#ffffff')
                     : '#1e293b';
@@ -13928,12 +13973,20 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
       ? semester === 'first'
         ? 'شيت_كنترول_الفصل_الدراسي_الأول'
         : 'شيت_كنترول_الفصل_الدراسي_الثانى'
+      : reportType === 'control_sheet_classic'
+      ? semester === 'first'
+        ? 'شيت_كنترول_كلاسيكى_الفصل_الدراسي_الأول'
+        : 'شيت_كنترول_كلاسيكى_الفصل_الدراسي_الثانى'
       : reportType === 'control_sheet_actual_and_percentage'
       ? 'شيت_كنترول_الفصل_الدراسي_الثانى_بالدرجة_الفعلية_والنسبة_المئوية_والتقدير'
       : reportType === 'control_sheet_detailed_assessments'
       ? semester === 'first'
         ? 'شيت_كنترول_بالتقييمات_والتحريرى_تفصيلا_الفصل_الأول'
         : 'شيت_كنترول_بالتقييمات_والتحريرى_تفصيلا_الفصل_الثانى'
+      : reportType === 'control_sheet_detailed_assessments_classic'
+      ? semester === 'first'
+        ? 'شيت_كنترول_تفصيلا_كلاسيكى_الفصل_الدراسي_الأول'
+        : 'شيت_كنترول_تفصيلا_كلاسيكى_الفصل_الدراسي_الثانى'
       : reportType === 'blank_control_sheet'
       ? 'شيت_كنترول_فارغ_للرصد_والتحرير_اليدوى'
       : reportType === 'custom_control_sheet'

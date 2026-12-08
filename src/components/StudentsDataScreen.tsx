@@ -1339,7 +1339,9 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
     setIsPrintMenuOpen(false);
     if (
       reportType === 'control_sheet' ||
+      reportType === 'control_sheet_classic' ||
       reportType === 'control_sheet_detailed_assessments' ||
+      reportType === 'control_sheet_detailed_assessments_classic' ||
       reportType === 'control_sheet_actual_and_percentage' ||
       reportType === 'control_sheet_excel_automation' ||
       reportType === 'control_sheet_semester_excel' ||
@@ -3527,15 +3529,29 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                             setIsControlSheetExportModalOpen(true);
                           }}
                           icon={<Printer className="w-4 h-4" />}
-                          text={semester === 'first' ? 'تصدير شيت كنترول الفصل الدراسي الأول' : 'تصدير شيت كنترول الفصل الدراسي الثانى'}
+                          text={semester === 'first' ? 'شيت كنترول الفصل الدراسي الأول - اجمالا' : 'شيت كنترول الفصل الدراسي الثانى - اجمالا'}
                           bgGradient="bg-[linear-gradient(to_right,#0284c7,#0d9488,#0284c7)]"
                         />
                         {stage !== 'kindergarten' && (
                           <ActionMenuButton
                             onClick={() => handlePrintOption('control_sheet_detailed_assessments')}
                             icon={<Printer className="w-4 h-4" />}
-                            text="شيت كنترول بالتقييمات والتحريرى تفصيلا"
+                            text={semester === 'first' ? 'شيت كنترول الفصل الدراسي الأول - تفصيلا' : 'شيت كنترول الفصل الدراسي الثانى - تفصيلا'}
                             bgGradient="bg-[linear-gradient(to_right,#0369a1,#0f766e,#0369a1)]"
+                          />
+                        )}
+                        <ActionMenuButton
+                          onClick={() => handlePrintOption('control_sheet_classic')}
+                          icon={<Printer className="w-4 h-4" />}
+                          text={semester === 'first' ? 'شيت كنترول الفصل الدراسي الأول - اجمالا - كلاسيكى' : 'شيت كنترول الفصل الدراسي الثانى - اجمالا - كلاسيكى'}
+                          bgGradient="bg-[linear-gradient(to_right,#334155,#475569,#334155)]"
+                        />
+                        {stage !== 'kindergarten' && (
+                          <ActionMenuButton
+                            onClick={() => handlePrintOption('control_sheet_detailed_assessments_classic')}
+                            icon={<Printer className="w-4 h-4" />}
+                            text={semester === 'first' ? 'شيت كنترول الفصل الدراسي الأول - تفصيلا - كلاسيكى' : 'شيت كنترول الفصل الدراسي الثانى - تفصيلا - كلاسيكى'}
+                            bgGradient="bg-[linear-gradient(to_right,#1e293b,#334155,#1e293b)]"
                           />
                         )}
                         {semester === 'second' && stage !== 'kindergarten' && (
