@@ -197,6 +197,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
   const [showSeatNumbersPasswordModal, setShowSeatNumbersPasswordModal] = useState(false);
   const [isAdvancedStatsModalOpen, setIsAdvancedStatsModalOpen] = useState(false);
   const [isPrintMenuOpen, setIsPrintMenuOpen] = useState(false);
+  const [isControlSheetSubMenuOpen, setIsControlSheetSubMenuOpen] = useState(false);
   const [isControlSheetExportModalOpen, setIsControlSheetExportModalOpen] = useState(false);
   const [isAllStudentsCertModalOpen, setIsAllStudentsCertModalOpen] = useState(false);
   const [isCertSelectionModalOpen, setIsCertSelectionModalOpen] = useState(false);
@@ -3157,6 +3158,7 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
       Boolean(editingStudentState) ||
       isActionMenuOpen ||
       isPrintMenuOpen ||
+      isControlSheetSubMenuOpen ||
       isColorModalOpen ||
       isGradingSettingsModalOpen ||
       isAdvancedStatsModalOpen ||
@@ -3826,34 +3828,12 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                         <ActionMenuButton
                           onClick={() => {
                             setIsPrintMenuOpen(false);
-                            setIsControlSheetExportModalOpen(true);
+                            setIsControlSheetSubMenuOpen(true);
                           }}
                           icon={<Printer className="w-4 h-4" />}
-                          text={semester === 'first' ? 'شيت كنترول الفصل الدراسي الأول - اجمالا' : 'شيت كنترول الفصل الدراسي الثانى - اجمالا'}
+                          text="شيت كنترول"
                           bgGradient="bg-[linear-gradient(to_right,#0284c7,#0d9488,#0284c7)]"
                         />
-                        {stage !== 'kindergarten' && (
-                          <ActionMenuButton
-                            onClick={() => handlePrintOption('control_sheet_detailed_assessments')}
-                            icon={<Printer className="w-4 h-4" />}
-                            text={semester === 'first' ? 'شيت كنترول الفصل الدراسي الأول - تفصيلا' : 'شيت كنترول الفصل الدراسي الثانى - تفصيلا'}
-                            bgGradient="bg-[linear-gradient(to_right,#0369a1,#0f766e,#0369a1)]"
-                          />
-                        )}
-                        <ActionMenuButton
-                          onClick={() => handlePrintOption('control_sheet_classic')}
-                          icon={<Printer className="w-4 h-4" />}
-                          text={semester === 'first' ? 'شيت كنترول الفصل الدراسي الأول - اجمالا - كلاسيكى' : 'شيت كنترول الفصل الدراسي الثانى - اجمالا - كلاسيكى'}
-                          bgGradient="bg-[linear-gradient(to_right,#334155,#475569,#334155)]"
-                        />
-                        {stage !== 'kindergarten' && (
-                          <ActionMenuButton
-                            onClick={() => handlePrintOption('control_sheet_detailed_assessments_classic')}
-                            icon={<Printer className="w-4 h-4" />}
-                            text={semester === 'first' ? 'شيت كنترول الفصل الدراسي الأول - تفصيلا - كلاسيكى' : 'شيت كنترول الفصل الدراسي الثانى - تفصيلا - كلاسيكى'}
-                            bgGradient="bg-[linear-gradient(to_right,#1e293b,#334155,#1e293b)]"
-                          />
-                        )}
                         {semester === 'second' && stage !== 'kindergarten' && (
                           <>
                             <ActionMenuButton
@@ -3888,46 +3868,6 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                             />
                           </>
                         )}
-                        <ActionMenuButton
-                          onClick={() => {
-                            setIsPrintMenuOpen(false);
-                            if (!validateAllStudentsComplete(localData || data, semester)) {
-                              setShowIncompleteDataAlert(true);
-                              return;
-                            }
-                            if (isOfficial && !isBlankSheetUnlocked()) {
-                              setShowBlankSheetPasswordModal(true);
-                            } else {
-                              handlePrintOption('blank_control_sheet');
-                            }
-                          }}
-                          disabled={!isOfficial}
-                          title={!isOfficial ? (lang === 'ar' ? 'متاح فقط في النسخة الرسمية' : 'Available only in official version') : undefined}
-                          icon={<Printer className="w-4 h-4" />}
-                          text="شيت كنترول فارغ للرصد والتحرير اليدوى"
-                          bgGradient={isOfficial ? "bg-[linear-gradient(to_right,#0284c7,#0d9488,#0284c7)]" : "bg-[linear-gradient(to_right,#475569,#1e293b,#475569)]"}
-                          isPaidService
-                        />
-                        <ActionMenuButton
-                          onClick={() => {
-                            setIsPrintMenuOpen(false);
-                            if (!validateAllStudentsComplete(localData || data, semester)) {
-                              setShowIncompleteDataAlert(true);
-                              return;
-                            }
-                            if (isOfficial && !isCustomSheetUnlocked()) {
-                              setShowCustomSheetPasswordModal(true);
-                            } else {
-                              setIsCustomControlSheetModalOpen(true);
-                            }
-                          }}
-                          disabled={!isOfficial}
-                          title={!isOfficial ? (lang === 'ar' ? 'متاح فقط في النسخة الرسمية' : 'Available only in official version') : undefined}
-                          icon={<Sliders className="w-4 h-4" />}
-                          text="تخصيص شيت كنترول"
-                          bgGradient="bg-[linear-gradient(to_right,#059669,#0284c7,#059669)]"
-                          isPaidService
-                        />
                         {!isKindergarten && (
                           <>
                             <ActionMenuButton
@@ -3979,6 +3919,119 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                           <button
                             type="button"
                             onClick={() => setIsPrintMenuOpen(false)}
+                            className="bg-red-500 hover:bg-red-600 text-white rounded-full p-4 shadow-lg border border-slate-900/40 transition-transform hover:scale-110 active:scale-95 flex items-center justify-center"
+                            title="خروج"
+                          >
+                            <X className="w-8 h-8" strokeWidth={2.5} />
+                          </button>
+                        </div>
+                      </ScrollFadeMenuCard>
+                    </motion.div>
+                  </div>
+                )}
+              </AnimatePresence></PortalModal>
+              <PortalModal><AnimatePresence>
+                {isControlSheetSubMenuOpen && (
+                  <div className="fixed inset-0 z-[105] flex items-center justify-center p-4 [perspective:1000px]" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
+                    <motion.div
+                      {...FAST_BACKDROP_FADE}
+                      className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
+                      onClick={() => setIsControlSheetSubMenuOpen(false)}
+                    />
+                    <motion.div
+                      {...FAST_MODAL_FLIP}
+                      className="relative bg-white rounded-3xl p-1 shadow-2xl w-full max-w-[460px]"
+                    >
+                      <div className="absolute inset-0 rounded-3xl bg-[linear-gradient(to_right,#000000,#ffffff,#000000)] bg-[length:200%_auto] animate-shine opacity-100" style={{ zIndex: -1, margin: '-8px', animationDuration: '15s' }}></div>
+                      <ScrollFadeMenuCard>
+                        <BrandHeader />
+                        <ActionMenuButton
+                          onClick={() => {
+                            setIsControlSheetSubMenuOpen(false);
+                            setIsControlSheetExportModalOpen(true);
+                          }}
+                          icon={<Printer className="w-4 h-4" />}
+                          text={semester === 'first' ? 'شيت كنترول الفصل الدراسي الأول - اجمالا' : 'شيت كنترول الفصل الدراسي الثانى - اجمالا'}
+                          bgGradient="bg-[linear-gradient(to_right,#0284c7,#0d9488,#0284c7)]"
+                        />
+                        {stage !== 'kindergarten' && (
+                          <ActionMenuButton
+                            onClick={() => {
+                              setIsControlSheetSubMenuOpen(false);
+                              handlePrintOption('control_sheet_detailed_assessments');
+                            }}
+                            icon={<Printer className="w-4 h-4" />}
+                            text={semester === 'first' ? 'شيت كنترول الفصل الدراسي الأول - تفصيلا' : 'شيت كنترول الفصل الدراسي الثانى - تفصيلا'}
+                            bgGradient="bg-[linear-gradient(to_right,#0369a1,#0f766e,#0369a1)]"
+                          />
+                        )}
+                        <ActionMenuButton
+                          onClick={() => {
+                            setIsControlSheetSubMenuOpen(false);
+                            handlePrintOption('control_sheet_classic');
+                          }}
+                          icon={<Printer className="w-4 h-4" />}
+                          text={semester === 'first' ? 'شيت كنترول الفصل الدراسي الأول - اجمالا - كلاسيكى' : 'شيت كنترول الفصل الدراسي الثانى - اجمالا - كلاسيكى'}
+                          bgGradient="bg-[linear-gradient(to_right,#334155,#475569,#334155)]"
+                        />
+                        {stage !== 'kindergarten' && (
+                          <ActionMenuButton
+                            onClick={() => {
+                              setIsControlSheetSubMenuOpen(false);
+                              handlePrintOption('control_sheet_detailed_assessments_classic');
+                            }}
+                            icon={<Printer className="w-4 h-4" />}
+                            text={semester === 'first' ? 'شيت كنترول الفصل الدراسي الأول - تفصيلا - كلاسيكى' : 'شيت كنترول الفصل الدراسي الثانى - تفصيلا - كلاسيكى'}
+                            bgGradient="bg-[linear-gradient(to_right,#1e293b,#334155,#1e293b)]"
+                          />
+                        )}
+                        <ActionMenuButton
+                          onClick={() => {
+                            setIsControlSheetSubMenuOpen(false);
+                            if (!validateAllStudentsComplete(localData || data, semester)) {
+                              setShowIncompleteDataAlert(true);
+                              return;
+                            }
+                            if (isOfficial && !isBlankSheetUnlocked()) {
+                              setShowBlankSheetPasswordModal(true);
+                            } else {
+                              handlePrintOption('blank_control_sheet');
+                            }
+                          }}
+                          disabled={!isOfficial}
+                          title={!isOfficial ? (lang === 'ar' ? 'متاح فقط في النسخة الرسمية' : 'Available only in official version') : undefined}
+                          icon={<Printer className="w-4 h-4" />}
+                          text="شيت كنترول فارغ للرصد والتحرير اليدوى"
+                          bgGradient={isOfficial ? "bg-[linear-gradient(to_right,#0284c7,#0d9488,#0284c7)]" : "bg-[linear-gradient(to_right,#475569,#1e293b,#475569)]"}
+                          isPaidService
+                        />
+                        <ActionMenuButton
+                          onClick={() => {
+                            setIsControlSheetSubMenuOpen(false);
+                            if (!validateAllStudentsComplete(localData || data, semester)) {
+                              setShowIncompleteDataAlert(true);
+                              return;
+                            }
+                            if (isOfficial && !isCustomSheetUnlocked()) {
+                              setShowCustomSheetPasswordModal(true);
+                            } else {
+                              setIsCustomControlSheetModalOpen(true);
+                            }
+                          }}
+                          disabled={!isOfficial}
+                          title={!isOfficial ? (lang === 'ar' ? 'متاح فقط في النسخة الرسمية' : 'Available only in official version') : undefined}
+                          icon={<Sliders className="w-4 h-4" />}
+                          text="تخصيص شيت كنترول"
+                          bgGradient="bg-[linear-gradient(to_right,#059669,#0284c7,#059669)]"
+                          isPaidService
+                        />
+                        <div className="relative mt-2 pt-4 flex justify-center w-full shrink-0">
+                          <div className="absolute top-0 left-0 w-full h-[2px] bg-slate-200 overflow-hidden rounded-full">
+                            <div className="w-full h-full bg-[linear-gradient(90deg,transparent,#f43f5e,transparent)] bg-[length:200%_auto] animate-shine" style={{ animationDuration: '3s' }}></div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setIsControlSheetSubMenuOpen(false)}
                             className="bg-red-500 hover:bg-red-600 text-white rounded-full p-4 shadow-lg border border-slate-900/40 transition-transform hover:scale-110 active:scale-95 flex items-center justify-center"
                             title="خروج"
                           >
