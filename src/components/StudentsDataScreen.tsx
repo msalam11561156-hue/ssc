@@ -14,6 +14,7 @@ import { exportStudentsDataToPdf, exportExamScheduleToPdf, exportControlSheetWor
 import { RowThemeSelector, getTableRowColorStyle } from './RowThemeSelector';
 import { PasswordModal } from './PasswordModal';
 import { getDeviceId } from '../utils/activationManager';
+import { isDeveloperPreviewMode } from '../utils/deviceHelper';
 import { FilterButtonMenu, FilterState } from './FilterButtonMenu';
 import { downloadControlWorkGuide } from '../utils/controlGuideDownload';
 import { useStudentHistory } from '../hooks/useStudentHistory';
@@ -1456,8 +1457,15 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
 
   const handleRemoveRow = (id: string) => {
     const remaining = data.filter(s => s.id !== id);
-    const { data: withCommittees } = applyCommitteeAssignments(remaining);
-    onChange(withCommittees, true);
+    const hasAssignedCommittees = remaining.some(s =>
+      Boolean((s.committeeNumbers?.[semester] || s.committeeNumber || '').trim())
+    );
+    if (hasAssignedCommittees) {
+      const { data: withCommittees } = applyCommitteeAssignments(remaining);
+      onChange(withCommittees, true);
+    } else {
+      onChange(remaining, true);
+    }
   };
 
   const convertStatus = (currentStatus: string, gender: string) => {
@@ -1633,154 +1641,6 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
     });
   };
 
-  const assignAutoSeatAndSecretNumbers = (studentsList: StudentData[], isAddingStudents: boolean = false): StudentData[] => {
-    if (!showExamFields || studentsList.length === 0) return studentsList;
-
-    const targetSemesters = semester === 'retake'
-      ? ['retake']
-      : Array.from(new Set([semester, 'first', 'second']));
-
-    let updated = studentsList.map(s => ({
-      ...s,
-      seatNumbers: { ...(s.seatNumbers || {}) },
-      secretNumbers: { ...(s.secretNumbers || {}) },
-    }));
-
-    let savedSettingsByKey: Record<string, any> = {};
-    try {
-      const raw = localStorage.getItem('sheet_control_numbering_settings_by_grade');
-      if (raw) savedSettingsByKey = JSON.parse(raw);
-    } catch {}
-
-    const hasActiveNonNumberSort = sortBy.some(c => c.id !== 'seatNumber' && c.id !== 'secretNumber');
-
-    for (const sem of targetSemesters) {
-      const semKey = `${committeeStorageKey}_${sem}`;
-      const semSaved = savedSettingsByKey[semKey] || savedSettingsByKey[committeeStorageKey] || {};
-
-      const semSeatStart = sem === semester
-        ? (seatNumStart >= 1 ? seatNumStart : 1)
-        : (Number(semSaved.seatNumStart) >= 1 ? Number(semSaved.seatNumStart) : (seatNumStart >= 1 ? seatNumStart : 1));
-
-      const semSecretStart = sem === semester
-        ? (secretNumStart >= 1 ? secretNumStart : 1)
-        : (Number(semSaved.secretNumStart) >= 1 ? Number(semSaved.secretNumStart) : (secretNumStart >= 1 ? secretNumStart : 1));
-
-      const rawSkip1 = sem === semester
-        ? (enableSkipMultiple1 ? secretNumSkipMultiple : '')
-        : (semSaved.secretNumSkipMultiple !== undefined ? semSaved.secretNumSkipMultiple : (enableSkipMultiple1 ? secretNumSkipMultiple : ''));
-      const rawSkip2 = sem === semester
-        ? (enableSkipMultiple2 ? secretNumSkipMultiple2 : '')
-        : (semSaved.secretNumSkipMultiple2 !== undefined ? semSaved.secretNumSkipMultiple2 : (enableSkipMultiple2 ? secretNumSkipMultiple2 : ''));
-
-      const skip1 = typeof rawSkip1 === 'number' && rawSkip1 > 0 ? rawSkip1 : (Number(rawSkip1) > 0 ? Number(rawSkip1) : null);
-      const skip2 = typeof rawSkip2 === 'number' && rawSkip2 > 0 ? rawSkip2 : (Number(rawSkip2) > 0 ? Number(rawSkip2) : null);
-
-      const semDirection: SecretNumberDirection = sem === semester
-        ? secretNumDirection
-        : (semSaved.secretNumDirection === 'desc' ? 'desc' : semSaved.secretNumDirection === 'random' ? 'random' : 'asc');
-      const semDescMode: SecretNumberDescMode = sem === semester
-        ? secretNumDescMode
-        : (semSaved.secretNumDescMode === 'countdown_from_start' ? 'countdown_from_start' : 'reverse_range');
-
-      const getNextValidSecret = (candidate: number): number => {
-        let num = candidate;
-        if (skip1 || skip2) {
-          while ((skip1 && skip1 > 1 && num % skip1 === 0) || (skip2 && skip2 > 1 && num % skip2 === 0)) {
-            num++;
-          }
-        }
-        return num;
-      };
-
-      const ordered = sortStudentsList(updated, sem);
-      const seatMap = new Map<string, string>();
-      const secretMap = new Map<string, string>();
-
-      if (isAddingStudents && hasActiveNonNumberSort) {
-        const existingSeats = ordered
-          .map(s => parseInt((s.seatNumbers?.[sem] || (sem === 'first' ? s.seatNumber : '') || '').trim(), 10))
-          .filter(n => !isNaN(n) && n >= 1);
-        const existingSecrets = ordered
-          .map(s => parseInt((s.secretNumbers?.[sem] || (sem === 'first' ? s.secretNumber : '') || '').trim(), 10))
-          .filter(n => !isNaN(n) && n >= 1);
-
-        let currentSeat = (!semSaved.userSetSeat && semSeatStart === 1 && existingSeats.length > 0)
-          ? Math.min(...existingSeats)
-          : semSeatStart;
-
-        const effectiveSecretStart = (!semSaved.userSetSecret && semSecretStart === 1 && existingSecrets.length > 0)
-          ? Math.min(...existingSecrets)
-          : semSecretStart;
-
-        const { sequence: secretSeq, isInsufficientForCountdown } = buildSecretNumberSequence(
-          ordered.length,
-          effectiveSecretStart,
-          semDirection,
-          semDescMode,
-          skip1,
-          skip2,
-          secretNumRandomSeed
-        );
-        const safeSecretSeq = isInsufficientForCountdown
-          ? buildSecretNumberSequence(ordered.length, effectiveSecretStart, semDirection, 'reverse_range', skip1, skip2).sequence
-          : secretSeq;
-
-        ordered.forEach((student, sIdx) => {
-          seatMap.set(student.id, String(currentSeat++));
-          secretMap.set(student.id, String(safeSecretSeq[sIdx] ?? (effectiveSecretStart + sIdx)));
-        });
-      } else {
-        let currentSeat = semSeatStart;
-        let currentSecret = semSecretStart;
-
-        ordered.forEach(student => {
-          const existingSeat = (student.seatNumbers?.[sem] || (sem === 'first' ? student.seatNumber : '') || '').trim();
-          if (existingSeat) {
-            seatMap.set(student.id, existingSeat);
-            const parsedSeat = parseInt(existingSeat, 10);
-            if (!isNaN(parsedSeat) && parsedSeat >= currentSeat) {
-              currentSeat = parsedSeat + 1;
-            }
-          } else {
-            seatMap.set(student.id, String(currentSeat++));
-          }
-
-          const existingSecret = (student.secretNumbers?.[sem] || (sem === 'first' ? student.secretNumber : '') || '').trim();
-          if (existingSecret) {
-            secretMap.set(student.id, existingSecret);
-            const parsedSecret = parseInt(existingSecret, 10);
-            if (!isNaN(parsedSecret) && parsedSecret >= currentSecret) {
-              currentSecret = parsedSecret + 1;
-            }
-          } else {
-            currentSecret = getNextValidSecret(currentSecret);
-            secretMap.set(student.id, String(currentSecret++));
-          }
-        });
-      }
-
-      updated = updated.map(s => {
-        const newSeat = seatMap.get(s.id) || '';
-        const newSecret = secretMap.get(s.id) || '';
-        return {
-          ...s,
-          ...(sem === 'first' ? { seatNumber: newSeat, secretNumber: newSecret } : {}),
-          seatNumbers: {
-            ...s.seatNumbers,
-            [sem]: newSeat,
-          },
-          secretNumbers: {
-            ...s.secretNumbers,
-            [sem]: newSecret,
-          },
-        };
-      });
-    }
-
-    return updated;
-  };
-
   const gradeNumForClass = React.useMemo(() => {
     if (selectedGrade?.includes('الأول') || selectedGrade?.includes('1')) return '1';
     if (selectedGrade?.includes('الثاني') || selectedGrade?.includes('الثانى') || selectedGrade?.includes('2')) return '2';
@@ -1791,8 +1651,8 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
     return '1';
   }, [selectedGrade]);
 
-  const [selectedClass, setSelectedClass] = useState<string>(() => `${gradeNumForClass} / 1`);
-  const [selectedClassForNid, setSelectedClassForNid] = useState<string>(() => `${gradeNumForClass} / 1`);
+  const [selectedClass, setSelectedClass] = useState<string>('');
+  const [selectedClassForNid, setSelectedClassForNid] = useState<string>('');
   const [addClassMode, setAddClassMode] = useState<'select' | 'custom'>('select');
   const [customClassNameInput, setCustomClassNameInput] = useState<string>('');
   const [customClassError, setCustomClassError] = useState<string | null>(null);
@@ -1927,8 +1787,8 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
   }, [addClassMode, customClassNameInput, availableClasses]);
 
   useEffect(() => {
-    setSelectedClass(`${gradeNumForClass} / 1`);
-    setSelectedClassForNid(`${gradeNumForClass} / 1`);
+    setSelectedClass('');
+    setSelectedClassForNid('');
   }, [gradeNumForClass]);
 
   const handleModalAdd = () => {
@@ -1954,7 +1814,10 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
       setSelectedClass(cleanedCustom);
     }
 
-    const lines = modalText.split('\n').map(line => line.trim()).filter(line => line.length > 0);
+    const lines = modalText
+      .split('\n')
+      .map(line => line.trim().slice(0, 30).trim())
+      .filter(line => line.length > 0);
     if (lines.length > 0) {
       const newStudents: StudentData[] = lines.map(name => ({
         id: Math.random().toString(36).substring(2, 11),
@@ -1986,11 +1849,10 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
           'الفصل الدراسي الثاني': {},
         },
       }));
-      const combined = assignAutoSeatAndSecretNumbers([...data, ...newStudents], true);
-      const { data: combinedWithCommittees } = applyCommitteeAssignments(combined);
-      onChange(combinedWithCommittees, true);
+      onChange([...data, ...newStudents], true);
     }
     setModalText('');
+    setSelectedClass('');
     setCustomClassNameInput('');
     setCustomClassError(null);
     setAddClassMode('select');
@@ -2018,14 +1880,15 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
 
       const existingLines = modalText
         .split('\n')
-        .map((l) => l.trim())
+        .map((l) => l.trim().slice(0, 30).trim())
         .filter(Boolean);
       const existingSet = new Set(existingLines);
       const merged = [...existingLines];
       let addedCount = 0;
 
-      for (const name of result.names) {
-        if (!existingSet.has(name)) {
+      for (const rawName of result.names) {
+        const name = rawName.trim().slice(0, 30).trim();
+        if (name && !existingSet.has(name)) {
           existingSet.add(name);
           merged.push(name);
           addedCount++;
@@ -2044,27 +1907,6 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
       setIsImportingFile(false);
     }
   };
-
-  useEffect(() => {
-    if (
-      !showExamFields ||
-      isEditingData ||
-      data.length === 0 ||
-      userEditedExamNumbersRef.current ||
-      skipAutoSyncSnapshotRef.current === data
-    ) {
-      return;
-    }
-    const hasMissingNumbers = data.some(s => {
-      const seatVal = (s.seatNumbers?.[semester] || (semester === 'first' ? s.seatNumber : '') || '').trim();
-      const secretVal = (s.secretNumbers?.[semester] || (semester === 'first' ? s.secretNumber : '') || '').trim();
-      return !seatVal || !secretVal;
-    });
-    if (hasMissingNumbers) {
-      const updated = assignAutoSeatAndSecretNumbers(data, false);
-      applySilentChange(updated);
-    }
-  }, [data, semester, showExamFields, isEditingData, seatNumStart, secretNumStart, secretNumSkipMultiple, secretNumSkipMultiple2, enableSkipMultiple1, enableSkipMultiple2, applySilentChange]);
 
   const handleNationalIdModalAdd = () => {
     const lines = nationalIdModalText
@@ -2086,6 +1928,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
       const allowEmptyClassMatch = distinctClasses.length <= 1;
 
       const isTargetClassMatch = (s: StudentData) => {
+        if (!selectedClassForNid) return true;
         const cls = (s.studentClass || '').trim();
         if (cls === selectedClassForNid) return true;
         if (allowEmptyClassMatch && !cls) return true;
@@ -2336,7 +2179,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
     setIsSecretNumModalOpen(false);
   };
 
-  const applyCommitteeAssignments = React.useCallback((studentsList: StudentData[]) => {
+  const applyCommitteeAssignments = React.useCallback((studentsList: StudentData[], targetSem?: 'first' | 'second') => {
     if (studentsList.length === 0) {
       return { data: studentsList, hasChanges: false };
     }
@@ -2345,7 +2188,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
     const sizeSecond = typeof committeeSizeSecond === 'number' && committeeSizeSecond >= 1 ? committeeSizeSecond : 20;
 
     const buildCommMap = (
-      targetSem: 'first' | 'second',
+      targetSemKey: 'first' | 'second',
       commSize: number,
       mergeLast: boolean,
       distMode: 'uniform' | 'custom',
@@ -2385,14 +2228,14 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
             if (cmp !== 0) return cmp * modifier;
           }
           if (criteria.id === 'seatNumber') {
-            const valA = a.seatNumbers?.[targetSem] || (targetSem === 'first' ? a.seatNumber : '') || '';
-            const valB = b.seatNumbers?.[targetSem] || (targetSem === 'first' ? b.seatNumber : '') || '';
+            const valA = a.seatNumbers?.[targetSemKey] || (targetSemKey === 'first' ? a.seatNumber : '') || '';
+            const valB = b.seatNumbers?.[targetSemKey] || (targetSemKey === 'first' ? b.seatNumber : '') || '';
             const cmp = valA.localeCompare(valB, lang === 'ar' ? 'ar' : 'en', { numeric: true });
             if (cmp !== 0) return cmp * modifier;
           }
           if (criteria.id === 'secretNumber') {
-            const valA = a.secretNumbers?.[targetSem] || (targetSem === 'first' ? a.secretNumber : '') || '';
-            const valB = b.secretNumbers?.[targetSem] || (targetSem === 'first' ? b.secretNumber : '') || '';
+            const valA = a.secretNumbers?.[targetSemKey] || (targetSemKey === 'first' ? a.secretNumber : '') || '';
+            const valB = b.secretNumbers?.[targetSemKey] || (targetSemKey === 'first' ? b.secretNumber : '') || '';
             const cmp = valA.localeCompare(valB, lang === 'ar' ? 'ar' : 'en', { numeric: true });
             if (cmp !== 0) return cmp * modifier;
           }
@@ -2444,15 +2287,21 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
       return commById;
     };
 
-    const commMapFirst = buildCommMap('first', sizeFirst, mergeLastCommitteeFirst, committeeDistModeFirst, customCommitteesFirst);
-    const commMapSecond = buildCommMap('second', sizeSecond, mergeLastCommitteeSecond, committeeDistModeSecond, customCommitteesSecond);
+    const applyFirst = !targetSem || targetSem === 'first';
+    const applySecond = !targetSem || targetSem === 'second';
+    const commMapFirst = applyFirst
+      ? buildCommMap('first', sizeFirst, mergeLastCommitteeFirst, committeeDistModeFirst, customCommitteesFirst)
+      : null;
+    const commMapSecond = applySecond
+      ? buildCommMap('second', sizeSecond, mergeLastCommitteeSecond, committeeDistModeSecond, customCommitteesSecond)
+      : null;
 
     let hasChanges = false;
     const updatedData = studentsList.map(s => {
-      const targetCommFirst = commMapFirst.get(s.id) || '1';
-      const targetCommSecond = commMapSecond.get(s.id) || '1';
       const currentCommFirst = s.committeeNumbers?.['first'] || '';
       const currentCommSecond = s.committeeNumbers?.['second'] || '';
+      const targetCommFirst = applyFirst ? (commMapFirst?.get(s.id) || '1') : currentCommFirst;
+      const targetCommSecond = applySecond ? (commMapSecond?.get(s.id) || '1') : currentCommSecond;
       const currentActiveTarget = semester === 'second' ? targetCommSecond : targetCommFirst;
 
       if (
@@ -2466,8 +2315,8 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
           committeeNumber: currentActiveTarget,
           committeeNumbers: {
             ...s.committeeNumbers,
-            first: targetCommFirst,
-            second: targetCommSecond,
+            ...(applyFirst ? { first: targetCommFirst } : {}),
+            ...(applySecond ? { second: targetCommSecond } : {}),
           },
         };
       }
@@ -2489,47 +2338,30 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
     lang,
   ]);
 
-  const prevCommitteeConfigKeyRef = React.useRef<string | null>(null);
-  const prevSortedOrderKeyRef = React.useRef<string | null>(null);
+  const prevCommitteeSettingsFirstRef = React.useRef<string | null>(null);
+  const prevCommitteeSettingsSecondRef = React.useRef<string | null>(null);
 
   useEffect(() => {
-    if (data.length === 0) return;
+    const firstKey = `${committeeSizeFirst}|${mergeLastCommitteeFirst}|${committeeDistModeFirst}|${JSON.stringify(customCommitteesFirst)}`;
+    const secondKey = `${committeeSizeSecond}|${mergeLastCommitteeSecond}|${committeeDistModeSecond}|${JSON.stringify(customCommitteesSecond)}`;
 
-    const committeeConfigKey = `${committeeSizeFirst}|${mergeLastCommitteeFirst}|${committeeDistModeFirst}|${JSON.stringify(customCommitteesFirst)}|${committeeSizeSecond}|${mergeLastCommitteeSecond}|${committeeDistModeSecond}|${JSON.stringify(customCommitteesSecond)}|${semester}|${lang}|${JSON.stringify(sortBy)}`;
-    const sortedOrderKey = `${sortStudentsList(data, 'first').map(s => s.id).join(',')}|${sortStudentsList(data, 'second').map(s => s.id).join(',')}`;
-
-    const isInitialRun = prevCommitteeConfigKeyRef.current === null;
-    const configOrOrderChanged =
-      prevCommitteeConfigKeyRef.current !== committeeConfigKey ||
-      prevSortedOrderKeyRef.current !== sortedOrderKey;
-
-    if (skipAutoSyncSnapshotRef.current === data) {
-      prevCommitteeConfigKeyRef.current = committeeConfigKey;
-      prevSortedOrderKeyRef.current = sortedOrderKey;
+    if (prevCommitteeSettingsFirstRef.current === null || prevCommitteeSettingsSecondRef.current === null) {
+      prevCommitteeSettingsFirstRef.current = firstKey;
+      prevCommitteeSettingsSecondRef.current = secondKey;
       return;
     }
 
-    if (isEditingData) {
+    const firstChanged = prevCommitteeSettingsFirstRef.current !== firstKey;
+    const secondChanged = prevCommitteeSettingsSecondRef.current !== secondKey;
+    prevCommitteeSettingsFirstRef.current = firstKey;
+    prevCommitteeSettingsSecondRef.current = secondKey;
+
+    if ((!firstChanged && !secondChanged) || data.length === 0 || isEditingData || skipAutoSyncSnapshotRef.current === data) {
       return;
     }
 
-    prevCommitteeConfigKeyRef.current = committeeConfigKey;
-    prevSortedOrderKeyRef.current = sortedOrderKey;
-
-    const hasMissingCommittee = data.some(s =>
-      !(s.committeeNumbers?.first || '').trim() ||
-      !(s.committeeNumbers?.second || '').trim() ||
-      !(s.committeeNumber || '').trim()
-    );
-
-    if (!isInitialRun && !configOrOrderChanged && !hasMissingCommittee) {
-      return;
-    }
-    if (!configOrOrderChanged && !isInitialRun) {
-      return;
-    }
-
-    const { data: updatedData, hasChanges } = applyCommitteeAssignments(data);
+    const targetSem = firstChanged && !secondChanged ? 'first' : (!firstChanged && secondChanged ? 'second' : undefined);
+    const { data: updatedData, hasChanges } = applyCommitteeAssignments(data, targetSem);
     if (hasChanges) {
       applySilentChange(updatedData);
     }
@@ -2543,9 +2375,6 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
     committeeDistModeSecond,
     customCommitteesSecond,
     data,
-    sortBy,
-    semester,
-    lang,
     isEditingData,
     applyCommitteeAssignments,
     applySilentChange,
@@ -3153,6 +2982,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                         <ActionMenuButton
                           onClick={() => {
                             setIsToolsMenuOpen(false);
+                            setSelectedClass('');
                             setAddClassMode('select');
                             setIsAddClassDropdownOpen(false);
                             setCustomClassNameInput('');
@@ -3173,11 +3003,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                             if (filters.studentClass) {
                               setSelectedClassForNid(filters.studentClass);
                             } else {
-                              const hasCurrentClass = data.some(s => s.studentClass === selectedClassForNid);
-                              const firstClassInTable = filteredData.find(s => s.studentClass?.trim())?.studentClass?.trim();
-                              if (!hasCurrentClass && firstClassInTable) {
-                                setSelectedClassForNid(firstClassInTable);
-                              }
+                              setSelectedClassForNid('');
                             }
                             setIsNationalIdModalOpen(true);
                           }}
@@ -3727,6 +3553,30 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                           bgGradient="bg-[linear-gradient(to_right,#059669,#0284c7,#059669)]"
                           isPaidService
                         />
+                        {isDeveloperPreviewMode() && (
+                          <>
+                            <ActionMenuButton
+                              onClick={() => {
+                                setIsControlSheetSubMenuOpen(false);
+                                executePrintOption('control_sheet_classic');
+                              }}
+                              icon={<Printer className="w-4 h-4" />}
+                              text={semester === 'first' ? 'شيت كنترول الفصل الدراسي الأول - اجمالا - كلاسيكى' : 'شيت كنترول الفصل الدراسي الثانى - اجمالا - كلاسيكى'}
+                              bgGradient="bg-[linear-gradient(to_right,#334155,#475569,#334155)]"
+                            />
+                            {stage !== 'kindergarten' && (
+                              <ActionMenuButton
+                                onClick={() => {
+                                  setIsControlSheetSubMenuOpen(false);
+                                  executePrintOption('control_sheet_detailed_assessments_classic');
+                                }}
+                                icon={<Printer className="w-4 h-4" />}
+                                text={semester === 'first' ? 'شيت كنترول الفصل الدراسي الأول - تفصيلا - كلاسيكى' : 'شيت كنترول الفصل الدراسي الثانى - تفصيلا - كلاسيكى'}
+                                bgGradient="bg-[linear-gradient(to_right,#1e293b,#334155,#1e293b)]"
+                              />
+                            )}
+                          </>
+                        )}
                         <div className="relative mt-2 pt-4 flex justify-center w-full shrink-0">
                           <div className="absolute top-0 left-0 w-full h-[2px] bg-slate-200 overflow-hidden rounded-full">
                             <div className="w-full h-full bg-[linear-gradient(90deg,transparent,#f43f5e,transparent)] bg-[length:200%_auto] animate-shine" style={{ animationDuration: '3s' }}></div>
@@ -5179,7 +5029,12 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                         <input
                           id={`cell-${idx}-${(showExamFields ? 9 : 7) + colOffset}`}
                           type="text"
-                          value={formatNumberDigits(student.committeeNumbers?.[semester] || student.committeeNumber || '', numberLang)}
+                          value={formatNumberDigits(
+                            student.committeeNumbers?.[semester] !== undefined
+                              ? student.committeeNumbers[semester]
+                              : (semester === 'first' ? (student.committeeNumber || '') : ''),
+                            numberLang
+                          )}
                           onChange={(e) => handleSemesterFieldChange(student.id, 'committeeNumbers', formatNumberDigits(e.target.value, 'en'))}
                           onKeyDown={(e) => handleKeyDown(e, idx, (showExamFields ? 9 : 7) + colOffset)}
                           onFocus={(e) => {
@@ -5336,18 +5191,23 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                           : 'bg-white/55 border-slate-900/30 opacity-80'
                       }`}
                     >
-                      <label className="text-slate-800 font-black text-sm flex items-center gap-2.5 cursor-pointer select-none">
-                        <input
-                          type="radio"
-                          name="addStudentsClassMode"
-                          checked={addClassMode === 'select'}
-                          onChange={() => {
-                            setAddClassMode('select');
-                            setCustomClassError(null);
-                          }}
-                          className="w-4 h-4 text-indigo-600 border-slate-900 focus:ring-indigo-500 cursor-pointer accent-indigo-600"
-                        />
-                        <span>إختر ( الفصل ) للطلاب الذين ستقوم بإضافتهم :</span>
+                      <label className="w-full text-slate-800 font-black text-sm flex items-center justify-between gap-2 cursor-pointer select-none">
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <input
+                            type="radio"
+                            name="addStudentsClassMode"
+                            checked={addClassMode === 'select'}
+                            onChange={() => {
+                              setAddClassMode('select');
+                              setCustomClassError(null);
+                            }}
+                            className="w-4 h-4 text-indigo-600 border-slate-900 focus:ring-indigo-500 cursor-pointer accent-indigo-600 shrink-0"
+                          />
+                          <span>إختر ( الفصل ) للطلاب الذين ستقوم بإضافتهم :</span>
+                        </span>
+                        <span className="inline-flex items-center justify-center min-h-[32px] text-[11px] font-bold px-3 py-1.5 rounded-lg bg-indigo-100 text-indigo-800 border-2 border-black shrink-0">
+                          اختياري
+                        </span>
                       </label>
                       <div ref={addClassDropdownRef} className="relative w-full">
                         <div className="flex items-stretch gap-2 w-full">
@@ -5358,8 +5218,8 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                             className="flex-1 py-2.5 px-4 rounded-xl border-2 border-slate-900 bg-white text-slate-900 font-black text-base sm:text-lg focus:outline-none focus:border-indigo-600 focus:ring-4 ring-indigo-500/20 cursor-pointer shadow-sm transition-all hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-slate-100 flex items-center justify-between gap-2"
                           >
                             <span className="w-4 shrink-0" />
-                            <span className="flex-1 text-center truncate">
-                              {formatNumberDigits(selectedClass, numberLang)}
+                            <span className={`flex-1 text-center truncate ${!selectedClass ? 'text-slate-400 font-bold text-sm sm:text-base' : ''}`}>
+                              {selectedClass ? formatNumberDigits(selectedClass, numberLang) : 'بدون تحديد فصل (ترك الحقل فارغاً)'}
                             </span>
                             <ChevronDown
                               className={`w-5 h-5 text-slate-700 shrink-0 transition-transform duration-200 ${
@@ -5368,7 +5228,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                             />
                           </button>
 
-                          {customClassesList.includes(selectedClass) && (
+                          {selectedClass && customClassesList.includes(selectedClass) && (
                             <button
                               type="button"
                               disabled={addClassMode !== 'select'}
@@ -5387,6 +5247,19 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
 
                         {isAddClassDropdownOpen && addClassMode === 'select' && (
                           <div className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-white border-2 border-slate-900 rounded-xl shadow-2xl max-h-60 overflow-y-auto custom-scrollbar">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedClass('');
+                                setIsAddClassDropdownOpen(false);
+                              }}
+                              className={`w-full px-3 py-2 border-b border-slate-200 text-center font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors ${
+                                selectedClass === '' ? 'bg-indigo-50 text-indigo-900 font-black' : 'text-slate-600 hover:bg-slate-50'
+                              }`}
+                            >
+                              <span>بدون تحديد فصل (ترك الحقل فارغاً)</span>
+                              {selectedClass === '' && <Check className="w-4 h-4 text-indigo-600 shrink-0" />}
+                            </button>
                             {customClassesList.length > 0 && (
                               <div>
                                 <div className="min-h-[44px] px-3 py-3 text-[11px] font-black text-indigo-800 bg-indigo-50 border-b border-indigo-200 sticky top-0 z-10 flex items-center justify-center text-center">
@@ -5617,7 +5490,14 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
 
                     <textarea
                       value={modalText}
-                      onChange={(e) => setModalText(e.target.value)}
+                      onChange={(e) => {
+                        const normalized = e.target.value.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+                        const truncated = normalized
+                          .split('\n')
+                          .map((line) => line.slice(0, 30))
+                          .join('\n');
+                        setModalText(truncated);
+                      }}
                       placeholder="أحمد محمد&#10;محمود علي&#10;سارة أحمد..."
                       className="w-full h-48 bg-white/80 backdrop-blur-sm rounded-xl border-2 border-slate-900 shadow-inner p-4 text-slate-800 placeholder-slate-400 focus:outline-none focus:border-indigo-600 focus:ring-4 ring-indigo-500/20 resize-none font-bold leading-relaxed transition-all"
                       dir={lang === 'ar' ? 'rtl' : 'ltr'}
@@ -5636,6 +5516,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                   <button
                     onClick={() => {
                       setImportFileFeedback(null);
+                      setSelectedClass('');
                       setAddClassMode('select');
                       setIsAddClassDropdownOpen(false);
                       setCustomClassNameInput('');
@@ -5856,6 +5737,9 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                       className="w-full py-3 px-4 rounded-xl border-2 border-slate-900 bg-white text-slate-900 font-black text-lg focus:outline-none focus:border-blue-600 focus:ring-4 ring-blue-500/20 appearance-none text-center cursor-pointer shadow-sm transition-all hover:bg-slate-50"
                       style={{ textAlignLast: 'center' }}
                     >
+                      <option value="" className="font-bold text-slate-600">
+                        الكل / بدون تعديل حقل الفصل
+                      </option>
                       {customClassesList.length > 0 ? (
                         <>
                           <optgroup label="الفصول المخصصة المحفوظة">
@@ -6747,6 +6631,12 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
       <CommitteeSettingsModal
         isOpen={isCommitteeSizeModalOpen}
         onClose={() => setIsCommitteeSizeModalOpen(false)}
+        onConfirm={() => {
+          const { data: updatedData, hasChanges } = applyCommitteeAssignments(data, committeeModalSemester);
+          if (hasChanges) {
+            onChange(updatedData, true);
+          }
+        }}
         committeeModalSemester={committeeModalSemester}
         committeeSize={committeeModalSemester === 'first' ? committeeSizeFirst : committeeSizeSecond}
         onCommitteeSizeChange={(val) =>

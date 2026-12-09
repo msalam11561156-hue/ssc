@@ -190,7 +190,11 @@ export const EditStudentDataModal: React.FC<EditStudentDataModalProps> = ({
     setStudentClass(student.studentClass || '');
     setSeatNumberVal(student.seatNumbers?.[semester] || (semester === 'first' ? student.seatNumber : '') || '');
     setSecretNumberVal(student.secretNumbers?.[semester] || (semester === 'first' ? student.secretNumber : '') || '');
-    setCommitteeNumberVal(student.committeeNumbers?.[semester] || student.committeeNumber || '');
+    setCommitteeNumberVal(
+      student.committeeNumbers?.[semester] !== undefined
+        ? student.committeeNumbers[semester]
+        : (semester === 'first' ? (student.committeeNumber || '') : '')
+    );
     const absRec = (student as any).absenceDays || (student as any).absenceDaysRecord;
     if (absRec && typeof absRec === 'object') {
       setAbsenceDaysVal(absRec[semester] !== undefined ? String(absRec[semester]) : '');

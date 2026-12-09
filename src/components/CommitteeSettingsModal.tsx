@@ -9,6 +9,7 @@ import { Language } from '../types';
 export interface CommitteeSettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onConfirm?: () => void;
   committeeModalSemester: 'first' | 'second';
   committeeSize: number | '';
   onCommitteeSizeChange: (val: number | '') => void;
@@ -30,6 +31,7 @@ export interface CommitteeSettingsModalProps {
 export const CommitteeSettingsModal: React.FC<CommitteeSettingsModalProps> = ({
   isOpen,
   onClose,
+  onConfirm,
   committeeModalSemester,
   committeeSize,
   onCommitteeSizeChange,
@@ -496,7 +498,10 @@ export const CommitteeSettingsModal: React.FC<CommitteeSettingsModalProps> = ({
                 <button
                   type="button"
                   dir="rtl"
-                  onClick={onClose}
+                  onClick={() => {
+                    if (onConfirm) onConfirm();
+                    onClose();
+                  }}
                   className="min-w-[160px] px-8 py-3 rounded-xl font-black text-base text-slate-900 bg-white hover:bg-slate-100 transition-all border border-black shadow-md active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <span>حسنا</span>

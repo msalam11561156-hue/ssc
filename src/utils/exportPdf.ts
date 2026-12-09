@@ -277,7 +277,7 @@ export function getReportRowBgColors(
     reportType === 'control_sheet_classic' ||
     reportType === 'control_sheet_detailed_assessments_classic'
   ) {
-    return { evenBg, oddBg: '#ffffff', theme: 'theme_white' };
+    return { evenBg, oddBg: '#e5e7eb', theme: 'attachment_4' };
   }
 
   let theme: RowBgTheme = 'attachment_1';
@@ -4476,7 +4476,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
     ? Math.max(0, Math.min(3, Number(customOpts?.nonAddedSubjectsCount ?? (customOpts?.includeNonAddedSubjects ? 1 : 0)) || 0))
     : 0;
 
-  // A4 Portrait for seat_numbers, calling_list, and secret_numbers; A4 Landscape for other reports; A1 Landscape for non-Kindergarten control_sheet
+  // A4 Portrait for seat_numbers, calling_list, and secret_numbers; A4 Landscape for other reports; fixed 84 cm x 44 cm (21:11 aspect) for all non-Kindergarten control sheets
   const isNonKgControlSheet = isControlSheet && !isKindergartenStage;
   const isSeatNumbersWithScheduleEn = reportType === 'seat_numbers_with_schedule_english';
   const isSeatNumbersWithSchedule = reportType === 'seat_numbers_with_schedule' || isSeatNumbersWithScheduleEn;
@@ -4490,8 +4490,8 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
     reportType === 'answer_sheets_covers' ||
     reportType === 'question_sheets_covers' ||
     reportType === 'secret_numbers';
-  let widthPx = isNonKgControlSheet ? 2800 : isPortrait ? 1240 : 1754;
-  let heightPx = isNonKgControlSheet ? 1980 : isPortrait ? 1754 : 1240;
+  let widthPx = isNonKgControlSheet ? 3360 : isPortrait ? 1240 : 1754;
+  let heightPx = isNonKgControlSheet ? 1760 : isPortrait ? 1754 : 1240;
   const marginX = isPortrait ? 36 : 48;
   const marginY = isPortrait ? 28 : 32;
   let contentW = widthPx - marginX * 2;
@@ -6224,7 +6224,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
       return sum + (c.splitKeys ? c.splitKeys.length : 1);
     }, 0);
     widthPx = Math.max(3600, Math.min(7200, infoColsCount * 58 + subjSubColsCount * 46 + 340));
-    heightPx = 2160;
+    heightPx = Math.round(widthPx * (44 / 84));
     contentW = widthPx - marginX * 2;
   }
 
@@ -6464,7 +6464,8 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
   const computeStudentCellValues = (item: IndexedStudent, _rIdx: number) => {
     const { student, globalIdx, committeeNumText } = item;
     const summary = summariesById.get(student.id);
-    const rankText = studentRanksById.get(student.id) || '-';
+    const emptyCell = isControlSheet ? '' : '-';
+    const rankText = studentRanksById.get(student.id) || emptyCell;
     const cellValues: Record<string, string> = {};
     const failedControlSheetSubjKeys = new Set<string>();
     const failedControlSheetWrittenKeys = new Set<string>();
@@ -6497,7 +6498,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
     );
     const exRaw = (student.exemptionStatus || '').trim();
     const exemptionText =
-      exRaw === 'كلي' ? 'كلى' : exRaw === 'تدريجي' ? 'تدريجى' : exRaw || '-';
+      exRaw === 'كلي' ? 'كلى' : exRaw === 'تدريجي' ? 'تدريجى' : exRaw || emptyCell;
 
     const rawEnrType = (student.enrollmentType || '').trim();
     const enrollmentTypeText =
@@ -6525,15 +6526,26 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
       student.secretNumbers?.[semester] ||
       (semester === 'first' ? student.secretNumber : '') ||
       '';
-    const commCur = committeeNumText || getStudentCommitteeNum(student, globalIdx, semester);
+    const getEnteredCommitteeNum = (targetSem: string): string => {
+      const semVal = student.committeeNumbers?.[targetSem];
+      if (semVal !== undefined) return semVal.trim();
+      return targetSem === 'first' ? (student.committeeNumber?.trim() || '') : '';
+    };
+    const commCur = isControlSheet
+      ? (includeCommitteeNumbers ? getEnteredCommitteeNum(semester) : '')
+      : (committeeNumText || getStudentCommitteeNum(student, globalIdx, semester));
 
     const seatSem1 = student.seatNumbers?.['first'] || student.seatNumber || '';
     const secretSem1 = student.secretNumbers?.['first'] || student.secretNumber || '';
-    const commSem1 = getStudentCommitteeNum(student, globalIdx, 'first');
+    const commSem1 = isControlSheet
+      ? (includeCommitteeNumbers ? getEnteredCommitteeNum('first') : '')
+      : getStudentCommitteeNum(student, globalIdx, 'first');
 
     const seatSem2 = student.seatNumbers?.['second'] || '';
     const secretSem2 = student.secretNumbers?.['second'] || '';
-    const commSem2 = getStudentCommitteeNum(student, globalIdx, 'second');
+    const commSem2 = isControlSheet
+      ? (includeCommitteeNumbers ? getEnteredCommitteeNum('second') : '')
+      : getStudentCommitteeNum(student, globalIdx, 'second');
 
     const rawAbsenceObj = (student as any).absenceDays;
     const absenceCur =
@@ -6559,9 +6571,9 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
     cellValues.exemptionStatus = exemptionText;
     cellValues.enrollmentType = enrollmentTypeText;
     cellValues.religion = religionText;
-    cellValues.studentClass = student.studentClass || '-';
+    cellValues.studentClass = student.studentClass || emptyCell;
     callingListBranchedSubjects.forEach((bSubj) => {
-      cellValues[`branched_${bSubj.key}`] = student.selectedBranches?.[bSubj.key]?.trim() || '-';
+      cellValues[`branched_${bSubj.key}`] = student.selectedBranches?.[bSubj.key]?.trim() || emptyCell;
     });
     cellValues.seatNumber = seatCur;
     cellValues.secretNumber = secretCur;
@@ -6583,15 +6595,19 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
     cellValues.addedTotal =
       summary && summary.addedTotal !== null && summary.addedTotal !== undefined
         ? String(summary.addedTotal)
-        : '-';
-    cellValues.percentage = summary?.percentage || '-';
-    cellValues.evaluation = summary?.evaluation || '-';
+        : emptyCell;
+    cellValues.percentage = summary?.percentage && summary.percentage !== '-' ? summary.percentage : emptyCell;
+    cellValues.evaluation = summary?.evaluation && summary.evaluation !== '-' ? summary.evaluation : emptyCell;
     cellValues.studentRank = rankText;
-    cellValues.finalResult = summary?.finalResult || '-';
-    cellValues.failedSubjects =
+    cellValues.finalResult = summary?.finalResult && summary.finalResult !== '-' ? summary.finalResult : emptyCell;
+    const rawFailedOrMercy =
       reportType === 'mercy_grades_students'
-        ? summary?.mercySubjects || '-'
-        : summary?.failedSubjects || '-';
+        ? summary?.mercySubjects
+        : summary?.failedSubjects;
+    cellValues.failedSubjects =
+      rawFailedOrMercy && rawFailedOrMercy !== '-'
+        ? rawFailedOrMercy
+        : emptyCell;
 
     if (isControlSheet && controlSheetSubjectsConfig) {
       const assess1 =
@@ -6609,11 +6625,11 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
 
       const parseGradeCell = (raw: any) => {
         if (raw === undefined || raw === null) {
-          return { text: '-', isRecorded: false, isAbsent: false, num: 0 };
+          return { text: '', isRecorded: false, isAbsent: false, num: 0 };
         }
         const trimmed = String(raw).trim();
         if (trimmed === '') {
-          return { text: '-', isRecorded: false, isAbsent: false, num: 0 };
+          return { text: '', isRecorded: false, isAbsent: false, num: 0 };
         }
         if (trimmed === 'غ' || trimmed.toLowerCase() === 'a') {
           return { text: 'غ', isRecorded: true, isAbsent: true, num: 0 };
@@ -6687,7 +6703,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
             cellValues[`subj_sem1_total_${sub.key}`] = 'معفى';
             cellValues[`subj_sem2_total_${sub.key}`] = 'معفى';
             cellValues[`subj_actual_${sub.key}`] = 'معفى';
-            cellValues[`subj_pct_${sub.key}`] = '-';
+            cellValues[`subj_pct_${sub.key}`] = '';
             cellValues[`subj_eval_${sub.key}`] = 'معفى';
           }
           return;
@@ -6741,16 +6757,16 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
           const rawSrc1 = w1.isRecorded ? written1 : assess1;
           const rawSrc2 = w2.isRecorded ? written2 : assess2;
           if (semester === 'first') {
-            const raw1 = t1.isAbsent ? 'غ' : t1.isRecorded ? String((rawSrc1 as any)[sub.key]).trim() : '-';
+            const raw1 = t1.isAbsent ? 'غ' : t1.isRecorded ? String((rawSrc1 as any)[sub.key]).trim() : '';
             cellValues[`subj_${sub.key}`] = raw1;
             cellValues[`subj_assess_${sub.key}`] = raw1;
-            cellValues[`subj_written_${sub.key}`] = '-';
+            cellValues[`subj_written_${sub.key}`] = '';
             if (t1.isRecorded && raw1 !== 'جدير') {
               failedControlSheetSubjKeys.add(`subj_${sub.key}`);
             }
           } else {
-            const raw1 = sub.inFirstSemester ? (t1.isAbsent ? 'غ' : t1.isRecorded ? String((rawSrc1 as any)[sub.key]).trim() : '-') : '-';
-            const raw2 = sub.inSecondSemester ? (t2.isAbsent ? 'غ' : t2.isRecorded ? String((rawSrc2 as any)[sub.key]).trim() : '-') : '-';
+            const raw1 = sub.inFirstSemester ? (t1.isAbsent ? 'غ' : t1.isRecorded ? String((rawSrc1 as any)[sub.key]).trim() : '') : '';
+            const raw2 = sub.inSecondSemester ? (t2.isAbsent ? 'غ' : t2.isRecorded ? String((rawSrc2 as any)[sub.key]).trim() : '') : '';
             cellValues[`subj_sem1_assess_${sub.key}`] = raw1;
             cellValues[`subj_sem2_assess_${sub.key}`] = raw2;
             cellValues[`subj_sem1_${sub.key}`] = raw1;
@@ -6770,14 +6786,14 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
               const evalText = hasAbs ? 'غ' : (fail1 || fail2) ? 'غير جدير' : 'جدير';
               cellValues[`subj_eval_${sub.key}`] = evalText;
               cellValues[`subj_actual_${sub.key}`] = evalText;
-              cellValues[`subj_pct_${sub.key}`] = '-';
+              cellValues[`subj_pct_${sub.key}`] = '';
               if (fail1 || fail2) {
                 failedControlSheetSubjKeys.add(`subj_eval_${sub.key}`);
               }
             } else {
-              cellValues[`subj_eval_${sub.key}`] = '-';
-              cellValues[`subj_actual_${sub.key}`] = '-';
-              cellValues[`subj_pct_${sub.key}`] = '-';
+              cellValues[`subj_eval_${sub.key}`] = '';
+              cellValues[`subj_actual_${sub.key}`] = '';
+              cellValues[`subj_pct_${sub.key}`] = '';
             }
           }
           return;
@@ -6788,7 +6804,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
 
         if (semester === 'first') {
           cellValues[`subj_assess_${sub.key}`] = sub.isTechNoWritten ? techG1.text : a1.text;
-          cellValues[`subj_written_${sub.key}`] = sub.isTechNoWritten ? '-' : w1.text;
+          cellValues[`subj_written_${sub.key}`] = sub.isTechNoWritten ? '' : w1.text;
           if (effectiveHasWritten) {
             if (w1.isAbsent) {
               cellValues[`subj_${sub.key}`] = 'غ';
@@ -6806,7 +6822,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                 failedControlSheetSubjKeys.add(`subj_${sub.key}`);
               }
             } else {
-              cellValues[`subj_${sub.key}`] = '-';
+              cellValues[`subj_${sub.key}`] = '';
             }
           } else {
             const g1 = isMiddleHomeschool ? w1 : techG1;
@@ -6822,9 +6838,9 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
           }
         } else {
           cellValues[`subj_sem1_assess_${sub.key}`] = sub.isTechNoWritten ? techG1.text : a1.text;
-          cellValues[`subj_sem1_written_${sub.key}`] = sub.isTechNoWritten ? '-' : w1.text;
+          cellValues[`subj_sem1_written_${sub.key}`] = sub.isTechNoWritten ? '' : w1.text;
           cellValues[`subj_sem2_assess_${sub.key}`] = sub.isTechNoWritten ? techG2.text : a2.text;
-          cellValues[`subj_sem2_written_${sub.key}`] = sub.isTechNoWritten ? '-' : w2.text;
+          cellValues[`subj_sem2_written_${sub.key}`] = sub.isTechNoWritten ? '' : w2.text;
           cellValues[`subj_sem1_${sub.key}`] = isMiddleHomeschool ? w1.text : techG1.text;
           cellValues[`subj_sem2_${sub.key}`] = isMiddleHomeschool ? w2.text : techG2.text;
 
@@ -6845,7 +6861,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                 failedControlSheetSubjKeys.add(`subj_sem1_total_${sub.key}`);
               }
             } else {
-              cellValues[`subj_sem1_total_${sub.key}`] = '-';
+              cellValues[`subj_sem1_total_${sub.key}`] = '';
             }
 
             if (w2.isAbsent) {
@@ -6864,7 +6880,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                 failedControlSheetSubjKeys.add(`subj_sem2_total_${sub.key}`);
               }
             } else {
-              cellValues[`subj_sem2_total_${sub.key}`] = '-';
+              cellValues[`subj_sem2_total_${sub.key}`] = '';
             }
           }
 
@@ -6889,7 +6905,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
 
           if (sem2Abs) {
             cellValues[`subj_actual_${sub.key}`] = 'غ';
-            cellValues[`subj_pct_${sub.key}`] = '-';
+            cellValues[`subj_pct_${sub.key}`] = '';
             cellValues[`subj_eval_${sub.key}`] = 'غ';
             failedControlSheetSubjKeys.add(`subj_actual_${sub.key}`);
             failedControlSheetSubjKeys.add(`subj_pct_${sub.key}`);
@@ -6959,13 +6975,13 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
             cellValues[`subj_pct_${sub.key}`] = `${subjPctRounded} %`;
             cellValues[`subj_eval_${sub.key}`] = subjEvalStr;
           } else if (sem1Abs && !g2Rec) {
-            cellValues[`subj_actual_${sub.key}`] = '-';
-            cellValues[`subj_pct_${sub.key}`] = '-';
-            cellValues[`subj_eval_${sub.key}`] = '-';
+            cellValues[`subj_actual_${sub.key}`] = '';
+            cellValues[`subj_pct_${sub.key}`] = '';
+            cellValues[`subj_eval_${sub.key}`] = '';
           } else {
-            cellValues[`subj_actual_${sub.key}`] = '-';
-            cellValues[`subj_pct_${sub.key}`] = '-';
-            cellValues[`subj_eval_${sub.key}`] = '-';
+            cellValues[`subj_actual_${sub.key}`] = '';
+            cellValues[`subj_pct_${sub.key}`] = '';
+            cellValues[`subj_eval_${sub.key}`] = '';
           }
         }
       });
@@ -7037,21 +7053,21 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                 cellValues[f.subKey] = String(effectiveItem.total).trim();
               } else {
                 const aKey = semKey === 'second' ? `subj_sem2_assess_${sub.key}` : `subj_assess_${sub.key}`;
-                cellValues[f.subKey] = cellValues[aKey] || '-';
+                cellValues[f.subKey] = cellValues[aKey] || '';
               }
               return;
             }
             if (f.fieldKey === 'sportsUniformAttendance') {
               const sv = effectiveItem.sportsUniformAttendance ?? effectiveItem.behavior;
               cellValues[f.subKey] =
-                sv !== undefined && sv !== null && String(sv).trim() !== '' ? String(sv).trim() : '-';
+                sv !== undefined && sv !== null && String(sv).trim() !== '' ? String(sv).trim() : '';
               return;
             }
             const rawV = (effectiveItem as any)[f.fieldKey];
             cellValues[f.subKey] =
               rawV !== undefined && rawV !== null && String(rawV).trim() !== ''
                 ? String(rawV).trim()
-                : '-';
+                : '';
           });
         });
       }
@@ -7707,7 +7723,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
         header2: String(controlSheetAddedTotalMax),
         isTextCol: false,
         isNumericCol: true,
-        getValue: (_s, cv) => cv.addedTotal || '-',
+        getValue: (_s, cv) => cv.addedTotal || '',
         minWidth: 14,
         category: 'total',
       });
@@ -7718,7 +7734,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
         header2: '',
         isTextCol: true,
         isNumericCol: false,
-        getValue: (_s, cv) => cv.percentage || '-',
+        getValue: (_s, cv) => cv.percentage || '',
         minWidth: 12,
         category: 'total',
       });
@@ -7730,7 +7746,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
       header2: '',
       isTextCol: true,
       isNumericCol: false,
-      getValue: (_s, cv) => cv.evaluation || '-',
+      getValue: (_s, cv) => cv.evaluation || '',
       minWidth: 12,
       category: 'total',
     });
@@ -7741,7 +7757,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
       header2: '',
       isTextCol: true,
       isNumericCol: false,
-      getValue: (_s, cv) => cv.studentRank || '-',
+      getValue: (_s, cv) => cv.studentRank || '',
       minWidth: 12,
       category: 'total',
     });
@@ -7756,7 +7772,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
       header2: '',
       isTextCol: true,
       isNumericCol: false,
-      getValue: (_s, cv) => cv.finalResult || '-',
+      getValue: (_s, cv) => cv.finalResult || '',
       minWidth: 12,
       category: 'result',
     });
@@ -11526,16 +11542,6 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                     ctx.strokeStyle = '#0f172a';
                     ctx.lineWidth = cellBorderW;
                     ctx.strokeRect(cellX, r4Y, colW, r4H);
-                    ctx.direction = 'ltr';
-                    ctx.fillStyle = '#64748b';
-                    ctx.font = `bold ${(13 * 1.25 * (isControlSheet ? 1.2 : 1.0))}px "Cairo", monospace`;
-                    drawCenteredText(
-                      ctx,
-                      '-',
-                      cellX + colW / 2,
-                      r4Y + r4H / 2,
-                      colW - 4
-                    );
                   }
                 }
               } else if (col.splitSemTotalMax !== undefined && sb.semGroup && sb.semGroup !== 'الدرجة الفعلية') {
@@ -12060,7 +12066,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
             ctx.fillRect(cellX, rowY, colW, dataRowH);
           }
 
-          if (isKindergartenStage && col.key === 'finalResult') {
+          if (isKindergartenStage && col.key === 'finalResult' && !isClassicControlSheet) {
             ctx.fillStyle = '#ffffff';
             ctx.fillRect(cellX, rowY, colW, dataRowH);
           }
@@ -12133,6 +12139,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
               });
             }
 
+            const emptyFallback = isControlSheet ? '' : '-';
             const drawHalfSubCell = (
               boxX: number,
               boxY: number,
@@ -12142,11 +12149,12 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
               isFailed = false,
               isActualGrade = false
             ) => {
+              const sanitizedRaw = isControlSheet && rawTextVal === '-' ? '' : rawTextVal;
               const textVal = isCustomControlSheet
                 ? ''
-                : typeof rawTextVal === 'string' && rawTextVal.endsWith('%')
-                ? rawTextVal
-                : formatToOneDecimal(rawTextVal);
+                : typeof sanitizedRaw === 'string' && sanitizedRaw.endsWith('%')
+                ? sanitizedRaw
+                : formatToOneDecimal(sanitizedRaw);
               const effectiveFailed = !isCustomControlSheet && isFailed;
               const shouldShade = !isClassicControlSheet && effectiveFailed && isActualGrade && isNonKgControlSheet && semester === 'second';
               if (shouldShade) {
@@ -12225,7 +12233,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                     failedControlSheetWrittenKeys.has(sp.k) ||
                     failedControlSheetSubjKeys.has(sp.k) ||
                     cellValues[sp.k] === 'غ';
-                  drawHalfSubCell(sp.x, rowY, sp.w, lv1H + lv2H, cellValues[sp.k] || '-', isFail, false);
+                  drawHalfSubCell(sp.x, rowY, sp.w, lv1H + lv2H, cellValues[sp.k] || emptyFallback, isFail, false);
                 });
               } else {
                 // Level 1: Draw grades for each sub-box
@@ -12234,7 +12242,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                     failedControlSheetWrittenKeys.has(sp.k) ||
                     failedControlSheetSubjKeys.has(sp.k) ||
                     cellValues[sp.k] === 'غ';
-                  drawHalfSubCell(sp.x, rowY, sp.w, lv1H, cellValues[sp.k] || '-', isFail, false);
+                  drawHalfSubCell(sp.x, rowY, sp.w, lv1H, cellValues[sp.k] || emptyFallback, isFail, false);
                 });
 
                 // Level 2: Semester Totals
@@ -12250,7 +12258,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                     rowY + lv1H,
                     splitParts[0].w + splitParts[1].w,
                     lv2H,
-                    cellValues[col.splitSemTotalKeys[0]] || '-',
+                    cellValues[col.splitSemTotalKeys[0]] || emptyFallback,
                     s1Fail,
                     false
                   );
@@ -12259,7 +12267,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                     rowY + lv1H,
                     splitParts[2].w + splitParts[3].w,
                     lv2H,
-                    cellValues[col.splitSemTotalKeys[1]] || '-',
+                    cellValues[col.splitSemTotalKeys[1]] || emptyFallback,
                     s2Fail,
                     false
                   );
@@ -12273,7 +12281,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                     rowY + lv1H,
                     colW,
                     lv2H,
-                    col.splitBothSemTotalKey ? cellValues[col.splitBothSemTotalKey] || '-' : '-',
+                    col.splitBothSemTotalKey ? cellValues[col.splitBothSemTotalKey] || emptyFallback : emptyFallback,
                     isFailBoth,
                     false
                   );
@@ -12281,7 +12289,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
               }
 
               // Level 3: Total of both semesters (مجموع الفصلين)
-              let bothSemVal = col.splitBothSemTotalKey ? cellValues[col.splitBothSemTotalKey] || '-' : '-';
+              let bothSemVal = col.splitBothSemTotalKey ? cellValues[col.splitBothSemTotalKey] || emptyFallback : emptyFallback;
               if ((!bothSemVal || bothSemVal === '-') && col.splitSemTotalKeys && col.splitSemTotalKeys.length === 2) {
                 const s1Text = cellValues[col.splitSemTotalKeys[0]];
                 const s2Text = cellValues[col.splitSemTotalKeys[1]];
@@ -12317,7 +12325,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                   rowY + lv1H + lv2H + lv3H,
                   colW,
                   lv4H,
-                  cellValues[col.splitActualKey] || '-',
+                  cellValues[col.splitActualKey] || emptyFallback,
                   isFailedActual,
                   true
                 );
@@ -12335,7 +12343,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                   failedControlSheetWrittenKeys.has(sp.k) ||
                   failedControlSheetSubjKeys.has(sp.k) ||
                   cellValues[sp.k] === 'غ';
-                drawHalfSubCell(sp.x, rowY, sp.w, topHalfH, cellValues[sp.k] || '-', isFail, false);
+                drawHalfSubCell(sp.x, rowY, sp.w, topHalfH, cellValues[sp.k] || emptyFallback, isFail, false);
               }
 
               const s1Fail =
@@ -12350,7 +12358,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                 rowY + topHalfH,
                 splitParts[0].w + splitParts[1].w,
                 botHalfH,
-                cellValues[col.splitSemTotalKeys[0]] || '-',
+                cellValues[col.splitSemTotalKeys[0]] || emptyFallback,
                 s1Fail,
                 false
               );
@@ -12359,7 +12367,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                 rowY + topHalfH,
                 splitParts[2].w + splitParts[3].w,
                 botHalfH,
-                cellValues[col.splitSemTotalKeys[1]] || '-',
+                cellValues[col.splitSemTotalKeys[1]] || emptyFallback,
                 s2Fail,
                 false
               );
@@ -12379,7 +12387,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
               ctx.lineWidth = cellBorderW;
               ctx.strokeRect(actualSp.x, rowY, actualSp.w, dataRowH);
 
-              const actualVal = isCustomControlSheet ? '' : formatToOneDecimal(cellValues[actualSp.k] || '-');
+              const actualVal = isCustomControlSheet ? '' : formatToOneDecimal(cellValues[actualSp.k] || emptyFallback);
               const actualIsAr = /[\u0600-\u06FF]/.test(actualVal);
               ctx.direction = actualIsAr ? 'rtl' : 'ltr';
               ctx.fillStyle =
@@ -12470,7 +12478,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
                 ctx.restore();
                 return;
               }
-              const rawSpVal = isAgeCol ? (cellValues[sp.k] ?? '') : (cellValues[sp.k] || '-');
+              const rawSpVal = isAgeCol ? (cellValues[sp.k] ?? '') : (cellValues[sp.k] || emptyFallback);
               const spVal = isCustomControlSheet && !isAgeCol
                 ? ''
                 : isAgeCol
@@ -12590,7 +12598,8 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
             col.key === 'studentRank' ||
             col.key === 'finalResult'
           );
-          const val = isCustomBlankGradeCol ? '' : (cellValues[col.key] || '');
+          const rawCellVal = isCustomBlankGradeCol ? '' : (cellValues[col.key] || '');
+          const val = isControlSheet && rawCellVal === '-' ? '' : rawCellVal;
           const isSubjOrTotalCol = col.key === 'addedTotal' || col.key.startsWith('subj_');
           const isArabicVal = /[\u0600-\u06FF]/.test(val);
           ctx.direction = isArabicVal
@@ -13861,15 +13870,17 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
     renderedPages.push(await canvasToPdfPage(canvas, true));
   }
 
-  const pdfPageWidthPt =
-    isDetailedControlSheet && isNonKgControlSheet
-      ? Number(((widthPx / heightPx) * 1683.78).toFixed(2))
-      : isNonKgControlSheet
-      ? 2383.94
-      : isPortrait
-      ? 595.28
-      : 841.89;
-  const pdfPageHeightPt = isNonKgControlSheet ? 1683.78 : isPortrait ? 841.89 : 595.28;
+  // Fixed 84 cm x 44 cm PDF dimensions for all non-Kindergarten control sheets (1 cm = 72 / 2.54 pt)
+  const pdfPageWidthPt = isNonKgControlSheet
+    ? 2381.10
+    : isPortrait
+    ? 595.28
+    : 841.89;
+  const pdfPageHeightPt = isNonKgControlSheet
+    ? 1247.24
+    : isPortrait
+    ? 841.89
+    : 595.28;
   const pdfBytes = buildPdfFromJpegPages(
     renderedPages,
     pdfPageWidthPt,

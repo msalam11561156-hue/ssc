@@ -23,6 +23,7 @@ import { sortStudents } from '../utils/studentSorting';
 import { KG_LEARNING_DOMAINS } from '../utils/kgAssessmentsReportHelper';
 import { PasswordModal } from './PasswordModal';
 import { getDeviceId } from '../utils/activationManager';
+import { isDeveloperPreviewMode } from '../utils/deviceHelper';
 import { FilterButtonMenu, FilterState } from './FilterButtonMenu';
 import { downloadControlWorkGuide } from '../utils/controlGuideDownload';
 import { useStudentHistory } from '../hooks/useStudentHistory';
@@ -3766,6 +3767,30 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                           bgGradient="bg-[linear-gradient(to_right,#059669,#0284c7,#059669)]"
                           isPaidService
                         />
+                        {isDeveloperPreviewMode() && (
+                          <>
+                            <ActionMenuButton
+                              onClick={() => {
+                                setIsControlSheetSubMenuOpen(false);
+                                executePrintOption('control_sheet_classic');
+                              }}
+                              icon={<Printer className="w-4 h-4" />}
+                              text={semester === 'first' ? 'شيت كنترول الفصل الدراسي الأول - اجمالا - كلاسيكى' : 'شيت كنترول الفصل الدراسي الثانى - اجمالا - كلاسيكى'}
+                              bgGradient="bg-[linear-gradient(to_right,#334155,#475569,#334155)]"
+                            />
+                            {stage !== 'kindergarten' && (
+                              <ActionMenuButton
+                                onClick={() => {
+                                  setIsControlSheetSubMenuOpen(false);
+                                  executePrintOption('control_sheet_detailed_assessments_classic');
+                                }}
+                                icon={<Printer className="w-4 h-4" />}
+                                text={semester === 'first' ? 'شيت كنترول الفصل الدراسي الأول - تفصيلا - كلاسيكى' : 'شيت كنترول الفصل الدراسي الثانى - تفصيلا - كلاسيكى'}
+                                bgGradient="bg-[linear-gradient(to_right,#1e293b,#334155,#1e293b)]"
+                              />
+                            )}
+                          </>
+                        )}
                         <div className="relative mt-2 pt-4 flex justify-center w-full shrink-0">
                           <div className="absolute top-0 left-0 w-full h-[2px] bg-slate-200 overflow-hidden rounded-full">
                             <div className="w-full h-full bg-[linear-gradient(90deg,transparent,#f43f5e,transparent)] bg-[length:200%_auto] animate-shine" style={{ animationDuration: '3s' }}></div>
