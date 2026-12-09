@@ -1753,6 +1753,11 @@ export default function App() {
                         )}
                       </React.Fragment>
                     ))}
+                    {lang === 'ar' && (
+                      <span className="font-black text-[#ffd700] [text-shadow:0_1px_3px_rgba(0,0,0,0.65),0_0_10px_rgba(255,215,0,0.55)]">
+                        {'\u00A0'.repeat(12)}مطلوب وكلاء بجميع المحافظات - مرتبات مجزية - 01098594956 - 01131097055
+                      </span>
+                    )}
                   </h1>
                 </div>
               </div>
