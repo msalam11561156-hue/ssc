@@ -1105,6 +1105,9 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
   const [isToolsMenuOpen, setIsToolsMenuOpen] = useState(false);
   const [isPrintMenuOpen, setIsPrintMenuOpen] = useState(false);
   const [isControlSheetSubMenuOpen, setIsControlSheetSubMenuOpen] = useState(false);
+  const [isGradesCertificatesSubMenuOpen, setIsGradesCertificatesSubMenuOpen] = useState(false);
+  const [isOfficialStatementSubMenuOpen, setIsOfficialStatementSubMenuOpen] = useState(false);
+  const [isExclusiveServicesSubMenuOpen, setIsExclusiveServicesSubMenuOpen] = useState(false);
   const [isControlSheetExportModalOpen, setIsControlSheetExportModalOpen] = useState(false);
   const [isSeatNumbersModalOpen, setIsSeatNumbersModalOpen] = useState(false);
   const [isSeatNumbersEnglish, setIsSeatNumbersEnglish] = useState(false);
@@ -3360,57 +3363,34 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                           bgGradient="bg-[linear-gradient(to_right,#0284c7,#0d9488,#0284c7)]"
                         />
                         {semester === 'second' && stage !== 'kindergarten' && (
-                          <>
-                            <ActionMenuButton
-                              onClick={() => handlePrintOption('student_success_statement' as any)}
-                              icon={<Award className="w-4 h-4" />}
-                              text="مستخرج رسمي لبيان درجات طالب"
-                              bgGradient="bg-[linear-gradient(to_right,#dc2626,#1e3a8a,#dc2626)]"
-                            />
-                            <ActionMenuButton
-                              onClick={() => handlePrintOption('student_success_statement_principal_only')}
-                              icon={<Award className="w-4 h-4" />}
-                              text="مستخرج رسمي لبيان درجات طالب - بتوقيع مدير المدرسة فقط"
-                              bgGradient="bg-[linear-gradient(to_right,#1e3a8a,#0f766e,#1e3a8a)]"
-                            />
-                          </>
+                          <ActionMenuButton
+                            onClick={() => {
+                              setIsPrintMenuOpen(false);
+                              setIsOfficialStatementSubMenuOpen(true);
+                            }}
+                            icon={<Award className="w-4 h-4" />}
+                            text="مستخرج رسمى - بيان نجاح ورسوب"
+                            bgGradient="bg-[linear-gradient(to_right,#dc2626,#1e3a8a,#dc2626)]"
+                          />
                         )}
                         {!isKindergarten && (
                           <>
                             <ActionMenuButton
-                              onClick={() => handlePrintOption('student_semester_grades_certificate')}
+                              onClick={() => {
+                                setIsPrintMenuOpen(false);
+                                setIsGradesCertificatesSubMenuOpen(true);
+                              }}
                               icon={<Printer className="w-4 h-4" />}
-                              text={isFirstSemester ? "شهادة درجات الطالب فى الفصل الدراسي الأول" : "شهادة درجات الطالب فى الفصل الدراسي الثانى"}
+                              text="شهادات"
                               bgGradient="bg-[linear-gradient(to_right,#0284c7,#0d9488,#10b981)]"
                             />
                             <ActionMenuButton
-                              onClick={() => handlePrintOption('student_semester_grades_certificate_summary')}
-                              icon={<Printer className="w-4 h-4" />}
-                              text={isFirstSemester ? "شهادة درجات الطالب فى الفصل الدراسي الأول - الموجزة" : "شهادة درجات الطالب فى الفصل الدراسي الثانى - الموجزة"}
-                              bgGradient="bg-[linear-gradient(to_right,#0284c7,#0d9488,#10b981)]"
-                            />
-                            <ActionMenuButton
-                              onClick={() => handlePrintOption('seat_numbers_with_schedule_english')}
+                              onClick={() => {
+                                setIsPrintMenuOpen(false);
+                                setIsExclusiveServicesSubMenuOpen(true);
+                              }}
                               icon={<Printer className="w-4 h-4 shrink-0" />}
-                              text="SEAT NUMBERS WITH IN EXAM SCHEDULE"
-                              bgGradient="bg-[linear-gradient(to_right,#0c4a6e,#1e3a8a,#0c4a6e)]"
-                              className="!text-[12.5px] sm:!text-[15.5px] !px-2 tracking-wide"
-                              disableMarquee
-                              isPaidService
-                            />
-                            <ActionMenuButton
-                              onClick={() => handlePrintOption('seat_numbers_english')}
-                              icon={<Printer className="w-4 h-4 shrink-0" />}
-                              text="SEAT NUMBERS IN ENGLISH"
-                              bgGradient="bg-[linear-gradient(to_right,#0c4a6e,#1e3a8a,#0c4a6e)]"
-                              className="!text-[12.5px] sm:!text-[15.5px] !px-2 tracking-wide"
-                              disableMarquee
-                              isPaidService
-                            />
-                            <ActionMenuButton
-                              onClick={() => handlePrintOption('student_semester_grades_certificate_en')}
-                              icon={<Printer className="w-4 h-4 shrink-0" />}
-                              text="CERTIFICATES IN ENGLISH"
+                              text="EXCLUSIVE SERVICES"
                               bgGradient="bg-[linear-gradient(to_right,#0c4a6e,#1e3a8a,#0c4a6e)]"
                               className="!text-[12.5px] sm:!text-[15.5px] !px-2 tracking-wide"
                               disableMarquee
@@ -3427,6 +3407,177 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                           <button
                             type="button"
                             onClick={() => setIsPrintMenuOpen(false)}
+                            className="bg-red-500 hover:bg-red-600 text-white rounded-full p-4 shadow-lg border border-slate-900/40 transition-transform hover:scale-110 active:scale-95 flex items-center justify-center"
+                            title="خروج"
+                          >
+                            <X className="w-8 h-8" strokeWidth={2.5} />
+                          </button>
+                        </div>
+                      </ScrollFadeMenuCard>
+                    </motion.div>
+                  </div>
+                )}
+              </AnimatePresence>
+              <AnimatePresence>
+                {isExclusiveServicesSubMenuOpen && (
+                  <div className="fixed inset-0 z-[105] flex items-center justify-center p-4 [perspective:1000px]" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
+                    <motion.div
+                      {...FAST_BACKDROP_FADE}
+                      className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
+                      onClick={() => setIsExclusiveServicesSubMenuOpen(false)}
+                    />
+                    <motion.div
+                      {...FAST_MODAL_FLIP}
+                      className="relative bg-white rounded-3xl p-1 shadow-2xl w-full max-w-[460px]"
+                    >
+                      <div className="absolute inset-0 rounded-3xl bg-[linear-gradient(to_right,#000000,#ffffff,#000000)] bg-[length:200%_auto] animate-shine opacity-100" style={{ zIndex: -1, margin: '-8px', animationDuration: '15s' }}></div>
+                      <ScrollFadeMenuCard>
+                        <BrandHeader />
+                        <ActionMenuButton
+                          onClick={() => {
+                            setIsExclusiveServicesSubMenuOpen(false);
+                            handlePrintOption('seat_numbers_with_schedule_english');
+                          }}
+                          icon={<Printer className="w-4 h-4 shrink-0" />}
+                          text="SEAT NUMBERS WITH IN EXAM SCHEDULE"
+                          bgGradient="bg-[linear-gradient(to_right,#0c4a6e,#1e3a8a,#0c4a6e)]"
+                          className="!text-[12.5px] sm:!text-[15.5px] !px-2 tracking-wide"
+                          disableMarquee
+                          isPaidService
+                        />
+                        <ActionMenuButton
+                          onClick={() => {
+                            setIsExclusiveServicesSubMenuOpen(false);
+                            handlePrintOption('seat_numbers_english');
+                          }}
+                          icon={<Printer className="w-4 h-4 shrink-0" />}
+                          text="SEAT NUMBERS IN ENGLISH"
+                          bgGradient="bg-[linear-gradient(to_right,#0c4a6e,#1e3a8a,#0c4a6e)]"
+                          className="!text-[12.5px] sm:!text-[15.5px] !px-2 tracking-wide"
+                          disableMarquee
+                          isPaidService
+                        />
+                        <ActionMenuButton
+                          onClick={() => {
+                            setIsExclusiveServicesSubMenuOpen(false);
+                            handlePrintOption('student_semester_grades_certificate_en');
+                          }}
+                          icon={<Printer className="w-4 h-4 shrink-0" />}
+                          text="CERTIFICATES IN ENGLISH"
+                          bgGradient="bg-[linear-gradient(to_right,#0c4a6e,#1e3a8a,#0c4a6e)]"
+                          className="!text-[12.5px] sm:!text-[15.5px] !px-2 tracking-wide"
+                          disableMarquee
+                          isPaidService
+                        />
+                        <div className="relative mt-2 pt-4 flex justify-center w-full shrink-0">
+                          <div className="absolute top-0 left-0 w-full h-[2px] bg-slate-200 overflow-hidden rounded-full">
+                            <div className="w-full h-full bg-[linear-gradient(90deg,transparent,#f43f5e,transparent)] bg-[length:200%_auto] animate-shine" style={{ animationDuration: '3s' }}></div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setIsExclusiveServicesSubMenuOpen(false)}
+                            className="bg-red-500 hover:bg-red-600 text-white rounded-full p-4 shadow-lg border border-slate-900/40 transition-transform hover:scale-110 active:scale-95 flex items-center justify-center"
+                            title="خروج"
+                          >
+                            <X className="w-8 h-8" strokeWidth={2.5} />
+                          </button>
+                        </div>
+                      </ScrollFadeMenuCard>
+                    </motion.div>
+                  </div>
+                )}
+              </AnimatePresence>
+              <AnimatePresence>
+                {isOfficialStatementSubMenuOpen && (
+                  <div className="fixed inset-0 z-[105] flex items-center justify-center p-4 [perspective:1000px]" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
+                    <motion.div
+                      {...FAST_BACKDROP_FADE}
+                      className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
+                      onClick={() => setIsOfficialStatementSubMenuOpen(false)}
+                    />
+                    <motion.div
+                      {...FAST_MODAL_FLIP}
+                      className="relative bg-white rounded-3xl p-1 shadow-2xl w-full max-w-[460px]"
+                    >
+                      <div className="absolute inset-0 rounded-3xl bg-[linear-gradient(to_right,#000000,#ffffff,#000000)] bg-[length:200%_auto] animate-shine opacity-100" style={{ zIndex: -1, margin: '-8px', animationDuration: '15s' }}></div>
+                      <ScrollFadeMenuCard>
+                        <BrandHeader />
+                        <ActionMenuButton
+                          onClick={() => {
+                            setIsOfficialStatementSubMenuOpen(false);
+                            handlePrintOption('student_success_statement' as any);
+                          }}
+                          icon={<Award className="w-4 h-4" />}
+                          text="مستخرج رسمي لبيان درجات الطالب - بتوقيع مدير الإدارة التعليمية"
+                          bgGradient="bg-[linear-gradient(to_right,#dc2626,#1e3a8a,#dc2626)]"
+                        />
+                        <ActionMenuButton
+                          onClick={() => {
+                            setIsOfficialStatementSubMenuOpen(false);
+                            handlePrintOption('student_success_statement_principal_only');
+                          }}
+                          icon={<Award className="w-4 h-4" />}
+                          text="مستخرج رسمي لبيان درجات طالب - بتوقيع مدير المدرسة فقط"
+                          bgGradient="bg-[linear-gradient(to_right,#1e3a8a,#0f766e,#1e3a8a)]"
+                        />
+                        <div className="relative mt-2 pt-4 flex justify-center w-full shrink-0">
+                          <div className="absolute top-0 left-0 w-full h-[2px] bg-slate-200 overflow-hidden rounded-full">
+                            <div className="w-full h-full bg-[linear-gradient(90deg,transparent,#f43f5e,transparent)] bg-[length:200%_auto] animate-shine" style={{ animationDuration: '3s' }}></div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setIsOfficialStatementSubMenuOpen(false)}
+                            className="bg-red-500 hover:bg-red-600 text-white rounded-full p-4 shadow-lg border border-slate-900/40 transition-transform hover:scale-110 active:scale-95 flex items-center justify-center"
+                            title="خروج"
+                          >
+                            <X className="w-8 h-8" strokeWidth={2.5} />
+                          </button>
+                        </div>
+                      </ScrollFadeMenuCard>
+                    </motion.div>
+                  </div>
+                )}
+              </AnimatePresence>
+              <AnimatePresence>
+                {isGradesCertificatesSubMenuOpen && (
+                  <div className="fixed inset-0 z-[105] flex items-center justify-center p-4 [perspective:1000px]" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
+                    <motion.div
+                      {...FAST_BACKDROP_FADE}
+                      className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
+                      onClick={() => setIsGradesCertificatesSubMenuOpen(false)}
+                    />
+                    <motion.div
+                      {...FAST_MODAL_FLIP}
+                      className="relative bg-white rounded-3xl p-1 shadow-2xl w-full max-w-[460px]"
+                    >
+                      <div className="absolute inset-0 rounded-3xl bg-[linear-gradient(to_right,#000000,#ffffff,#000000)] bg-[length:200%_auto] animate-shine opacity-100" style={{ zIndex: -1, margin: '-8px', animationDuration: '15s' }}></div>
+                      <ScrollFadeMenuCard>
+                        <BrandHeader />
+                        <ActionMenuButton
+                          onClick={() => {
+                            setIsGradesCertificatesSubMenuOpen(false);
+                            handlePrintOption('student_semester_grades_certificate');
+                          }}
+                          icon={<Printer className="w-4 h-4" />}
+                          text={isFirstSemester ? "شهادة درجات الطالب فى الفصل الدراسي الأول" : "شهادة درجات الطالب فى الفصل الدراسي الثانى"}
+                          bgGradient="bg-[linear-gradient(to_right,#0284c7,#0d9488,#10b981)]"
+                        />
+                        <ActionMenuButton
+                          onClick={() => {
+                            setIsGradesCertificatesSubMenuOpen(false);
+                            handlePrintOption('student_semester_grades_certificate_summary');
+                          }}
+                          icon={<Printer className="w-4 h-4" />}
+                          text={isFirstSemester ? "شهادة درجات الطالب فى الفصل الدراسي الأول - الموجزة" : "شهادة درجات الطالب فى الفصل الدراسي الثانى - الموجزة"}
+                          bgGradient="bg-[linear-gradient(to_right,#0284c7,#0d9488,#10b981)]"
+                        />
+                        <div className="relative mt-2 pt-4 flex justify-center w-full shrink-0">
+                          <div className="absolute top-0 left-0 w-full h-[2px] bg-slate-200 overflow-hidden rounded-full">
+                            <div className="w-full h-full bg-[linear-gradient(90deg,transparent,#f43f5e,transparent)] bg-[length:200%_auto] animate-shine" style={{ animationDuration: '3s' }}></div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setIsGradesCertificatesSubMenuOpen(false)}
                             className="bg-red-500 hover:bg-red-600 text-white rounded-full p-4 shadow-lg border border-slate-900/40 transition-transform hover:scale-110 active:scale-95 flex items-center justify-center"
                             title="خروج"
                           >

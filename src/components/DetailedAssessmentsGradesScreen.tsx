@@ -304,6 +304,8 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
   const [isActionMenuOpen, setIsActionMenuOpen] = useState(false);
   const [isAdvancedStatsModalOpen, setIsAdvancedStatsModalOpen] = useState(false);
   const [isPrintMenuOpen, setIsPrintMenuOpen] = useState(false);
+  const [isGradesCertificatesSubMenuOpen, setIsGradesCertificatesSubMenuOpen] = useState(false);
+  const [isExclusiveServicesSubMenuOpen, setIsExclusiveServicesSubMenuOpen] = useState(false);
   const [isSubjectPrintModalOpen, setIsSubjectPrintModalOpen] = useState(false);
   const [isTopTenModalOpen, setIsTopTenModalOpen] = useState(false);
   const [isTopTenDamgModalOpen, setIsTopTenDamgModalOpen] = useState(false);
@@ -1617,6 +1619,8 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
       Boolean(editingStudentState) ||
       showThemeSelectorModal ||
       isPrintMenuOpen ||
+      isGradesCertificatesSubMenuOpen ||
+      isExclusiveServicesSubMenuOpen ||
       isActionMenuOpen ||
       showInstructions ||
       isAdvancedStatsModalOpen,
@@ -3476,91 +3480,15 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                 )}
 
                 {!isKindergarten && (
-                  <>
-                    <ActionMenuButton
-                      onClick={async () => {
-                        setIsPrintMenuOpen(false);
-                        try {
-                          const isHs = Boolean(systemType === 'homeschool' || (title && (title.includes('منازل') || title.toLowerCase().includes('homeschool'))));
-                          const isMidHs = isMiddle && isHs;
-                          await exportStudentSemesterGradesCertificatePdf({
-                            students: sortStudents(localData, sortBy, semester, lang),
-                            semester,
-                            selectedGrade,
-                            stage,
-                            educationType,
-                            schoolName,
-                            schoolNameEn,
-                            administration,
-                            administrationEn,
-                            schoolLogo,
-                            dataOfficer,
-                            dataOfficerEn,
-                            controlHead,
-                            controlHeadEn,
-                            committeeHead,
-                            committeeHeadEn,
-                            rowTheme: (localStorage.getItem('pdf_print_row_theme') as RowBgTheme) || undefined,
-                            systemType: systemType || (isHs ? 'homeschool' : 'regular'),
-                            title,
-                            isHomeschool: isHs,
-                            isMiddleHomeschool: isMidHs,
-                          });
-                        } catch (e) {
-                          console.error('Failed to export student semester grades certificate PDF', e);
-                        }
-                      }}
-                      icon={<Printer className="w-4 h-4" />}
-                      text={
-                        semester === 'second'
-                          ? 'شهادة درجات الطالب فى الفصل الدراسي الثانى'
-                          : 'شهادة درجات الطالب فى الفصل الدراسي الأول'
-                      }
-                      bgGradient="bg-[linear-gradient(to_right,#0284c7,#0d9488,#10b981)]"
-                    />
-                    <ActionMenuButton
-                      onClick={async () => {
-                        setIsPrintMenuOpen(false);
-                        try {
-                          const isHs = Boolean(systemType === 'homeschool' || (title && (title.includes('منازل') || title.toLowerCase().includes('homeschool'))));
-                          const isMidHs = isMiddle && isHs;
-                          await exportStudentSemesterGradesCertificatePdf({
-                            students: sortStudents(localData, sortBy, semester, lang),
-                            semester,
-                            selectedGrade,
-                            stage,
-                            educationType,
-                            schoolName,
-                            schoolNameEn,
-                            administration,
-                            administrationEn,
-                            schoolLogo,
-                            dataOfficer,
-                            dataOfficerEn,
-                            controlHead,
-                            controlHeadEn,
-                            committeeHead,
-                            committeeHeadEn,
-                            rowTheme: (localStorage.getItem('pdf_print_row_theme') as RowBgTheme) || undefined,
-                            systemType: systemType || (isHs ? 'homeschool' : 'regular'),
-                            title,
-                            isHomeschool: isHs,
-                            isMiddleHomeschool: isMidHs,
-                            isSummaryCertificate: true,
-                          });
-                        } catch (e) {
-                          console.error('Failed to export summary student semester grades certificate PDF', e);
-                        }
-                      }}
-                      icon={<Printer className="w-4 h-4" />}
-                      text={
-                        semester === 'second'
-                          ? 'شهادة درجات الطالب فى الفصل الدراسي الثانى - الموجزة'
-                          : 'شهادة درجات الطالب فى الفصل الدراسي الأول - الموجزة'
-                      }
-                      bgGradient="bg-[linear-gradient(to_right,#0284c7,#0d9488,#10b981)]"
-                    />
-                  </>
+                  <ActionMenuButton
+                    onClick={() => {
+                      setIsPrintMenuOpen(false);
+                      setIsGradesCertificatesSubMenuOpen(true);
+                    }}
+                    icon={<Printer className="w-4 h-4" />}
+                    text="شهادات"
+                    bgGradient="bg-[linear-gradient(to_right,#0284c7,#0d9488,#10b981)]"
+                  />
                 )}
 
                 <ActionMenuButton
@@ -3579,90 +3507,18 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                 />
 
                 {!isKindergarten && (
-                  <>
-                    <ActionMenuButton
-                      onClick={() => {
-                        setIsPrintMenuOpen(false);
-                        if (isOfficial && !isSeatNumbersScheduleEnUnlocked()) {
-                          setShowSeatNumbersScheduleEnPasswordModal(true);
-                        } else {
-                          executeSeatNumbersPdf('seat_numbers_with_schedule_english');
-                        }
-                      }}
-                      icon={<Printer className="w-4 h-4 shrink-0" />}
-                      text="SEAT NUMBERS WITH IN EXAM SCHEDULE"
-                      bgGradient="bg-[linear-gradient(to_right,#0c4a6e,#1e3a8a,#0c4a6e)]"
-                      className="!text-[12.5px] sm:!text-[15.5px] !px-2 tracking-wide"
-                      disableMarquee
-                      isPaidService
-                    />
-                    <ActionMenuButton
-                      onClick={() => {
-                        setIsPrintMenuOpen(false);
-                        if (isOfficial && !isSeatNumbersUnlocked()) {
-                          setShowSeatNumbersPasswordModal(true);
-                        } else {
-                          setIsSeatNumbersModalOpen(true);
-                        }
-                      }}
-                      icon={<Printer className="w-4 h-4 shrink-0" />}
-                      text="SEAT NUMBERS IN ENGLISH"
-                      bgGradient="bg-[linear-gradient(to_right,#0c4a6e,#1e3a8a,#0c4a6e)]"
-                      className="!text-[12.5px] sm:!text-[15.5px] !px-2 tracking-wide"
-                      disableMarquee
-                      isPaidService
-                    />
-                    <ActionMenuButton
-                      onClick={async () => {
-                        setIsPrintMenuOpen(false);
-                        const printFn = async () => {
-                          try {
-                            const isHs = Boolean(systemType === 'homeschool' || (title && (title.includes('منازل') || title.toLowerCase().includes('homeschool'))));
-                            const isMidHs = isMiddle && isHs;
-                            await exportStudentSemesterGradesCertificatePdf({
-                              students: sortStudents(localData, sortBy, semester, lang),
-                              semester,
-                              selectedGrade,
-                              stage,
-                              educationType,
-                              schoolName,
-                              schoolNameEn,
-                              administration,
-                              administrationEn,
-                              schoolLogo,
-                              dataOfficer,
-                              dataOfficerEn,
-                              controlHead,
-                              controlHeadEn,
-                              committeeHead,
-                              committeeHeadEn,
-                              rowTheme: (localStorage.getItem('pdf_print_row_theme') as RowBgTheme) || undefined,
-                              isEnglishCertificate: true,
-                              systemType: systemType || (isHs ? 'homeschool' : 'regular'),
-                              title,
-                              isHomeschool: isHs,
-                              isMiddleHomeschool: isMidHs,
-                            });
-                          } catch (e) {
-                            console.error('Failed to export student semester grades certificate PDF (EN)', e);
-                          }
-                        };
-
-                        if (isOfficial && !isEnglishCertUnlocked()) {
-                          setPendingPrintCallback(() => printFn);
-                          setShowEnglishCertPasswordModal(true);
-                        } else {
-                          printFn();
-                        }
-                      }}
-                      icon={<Printer className="w-4 h-4 shrink-0" />}
-                      text="CERTIFICATES IN ENGLISH"
-                      bgGradient="bg-[linear-gradient(to_right,#0c4a6e,#1e3a8a,#0c4a6e)]"
-                      className="!text-[12.5px] sm:!text-[15.5px] !px-2 tracking-wide"
-                      disableMarquee
-                      isPaidService
-                    />
-                  </>
+                  <ActionMenuButton
+                    onClick={() => {
+                      setIsPrintMenuOpen(false);
+                      setIsExclusiveServicesSubMenuOpen(true);
+                    }}
+                    icon={<Printer className="w-4 h-4 shrink-0" />}
+                    text="EXCLUSIVE SERVICES"
+                    bgGradient="bg-[linear-gradient(to_right,#0c4a6e,#1e3a8a,#0c4a6e)]"
+                    className="!text-[12.5px] sm:!text-[15.5px] !px-2 tracking-wide"
+                    disableMarquee
+                    isPaidService
+                  />
                 )}
 
                 {/* زر الإغلاق الدائري */}
@@ -3673,6 +3529,239 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
                   <button
                     type="button"
                     onClick={() => setIsPrintMenuOpen(false)}
+                    className="bg-red-500 hover:bg-red-600 text-white rounded-full p-4 shadow-lg border border-slate-900/40 transition-transform hover:scale-110 active:scale-95 flex items-center justify-center"
+                    title="إغلاق"
+                  >
+                    <X className="w-8 h-8" strokeWidth={2.5} />
+                  </button>
+                </div>
+              </ScrollFadeMenuCard>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence></PortalModal>
+
+      <PortalModal><AnimatePresence>
+        {isExclusiveServicesSubMenuOpen && (
+          <div className="fixed inset-0 z-[105] flex items-center justify-center p-4 [perspective:1000px]" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
+            <motion.div
+              {...FAST_BACKDROP_FADE}
+              className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
+              onClick={() => setIsExclusiveServicesSubMenuOpen(false)}
+            />
+            <motion.div
+              {...FAST_MODAL_FLIP}
+              className="relative bg-white rounded-3xl p-1 shadow-2xl w-full max-w-[460px]"
+            >
+              <div className="absolute inset-0 rounded-3xl bg-[linear-gradient(to_right,#000000,#ffffff,#000000)] bg-[length:200%_auto] animate-shine opacity-100" style={{ zIndex: -1, margin: '-8px', animationDuration: '15s' }}></div>
+              <ScrollFadeMenuCard>
+                <BrandHeader />
+                <ActionMenuButton
+                  onClick={() => {
+                    setIsExclusiveServicesSubMenuOpen(false);
+                    if (isOfficial && !isSeatNumbersScheduleEnUnlocked()) {
+                      setShowSeatNumbersScheduleEnPasswordModal(true);
+                    } else {
+                      executeSeatNumbersPdf('seat_numbers_with_schedule_english');
+                    }
+                  }}
+                  icon={<Printer className="w-4 h-4 shrink-0" />}
+                  text="SEAT NUMBERS WITH IN EXAM SCHEDULE"
+                  bgGradient="bg-[linear-gradient(to_right,#0c4a6e,#1e3a8a,#0c4a6e)]"
+                  className="!text-[12.5px] sm:!text-[15.5px] !px-2 tracking-wide"
+                  disableMarquee
+                  isPaidService
+                />
+                <ActionMenuButton
+                  onClick={() => {
+                    setIsExclusiveServicesSubMenuOpen(false);
+                    if (isOfficial && !isSeatNumbersUnlocked()) {
+                      setShowSeatNumbersPasswordModal(true);
+                    } else {
+                      setIsSeatNumbersModalOpen(true);
+                    }
+                  }}
+                  icon={<Printer className="w-4 h-4 shrink-0" />}
+                  text="SEAT NUMBERS IN ENGLISH"
+                  bgGradient="bg-[linear-gradient(to_right,#0c4a6e,#1e3a8a,#0c4a6e)]"
+                  className="!text-[12.5px] sm:!text-[15.5px] !px-2 tracking-wide"
+                  disableMarquee
+                  isPaidService
+                />
+                <ActionMenuButton
+                  onClick={async () => {
+                    setIsExclusiveServicesSubMenuOpen(false);
+                    const printFn = async () => {
+                      try {
+                        const isHs = Boolean(systemType === 'homeschool' || (title && (title.includes('منازل') || title.toLowerCase().includes('homeschool'))));
+                        const isMidHs = isMiddle && isHs;
+                        await exportStudentSemesterGradesCertificatePdf({
+                          students: sortStudents(localData, sortBy, semester, lang),
+                          semester,
+                          selectedGrade,
+                          stage,
+                          educationType,
+                          schoolName,
+                          schoolNameEn,
+                          administration,
+                          administrationEn,
+                          schoolLogo,
+                          dataOfficer,
+                          dataOfficerEn,
+                          controlHead,
+                          controlHeadEn,
+                          committeeHead,
+                          committeeHeadEn,
+                          rowTheme: (localStorage.getItem('pdf_print_row_theme') as RowBgTheme) || undefined,
+                          isEnglishCertificate: true,
+                          systemType: systemType || (isHs ? 'homeschool' : 'regular'),
+                          title,
+                          isHomeschool: isHs,
+                          isMiddleHomeschool: isMidHs,
+                        });
+                      } catch (e) {
+                        console.error('Failed to export student semester grades certificate PDF (EN)', e);
+                      }
+                    };
+
+                    if (isOfficial && !isEnglishCertUnlocked()) {
+                      setPendingPrintCallback(() => printFn);
+                      setShowEnglishCertPasswordModal(true);
+                    } else {
+                      printFn();
+                    }
+                  }}
+                  icon={<Printer className="w-4 h-4 shrink-0" />}
+                  text="CERTIFICATES IN ENGLISH"
+                  bgGradient="bg-[linear-gradient(to_right,#0c4a6e,#1e3a8a,#0c4a6e)]"
+                  className="!text-[12.5px] sm:!text-[15.5px] !px-2 tracking-wide"
+                  disableMarquee
+                  isPaidService
+                />
+                <div className="relative mt-2 pt-4 flex justify-center w-full shrink-0">
+                  <div className="absolute top-0 left-0 w-full h-[2px] bg-slate-200 overflow-hidden rounded-full">
+                    <div className="w-full h-full bg-[linear-gradient(90deg,transparent,#f43f5e,transparent)] bg-[length:200%_auto] animate-shine" style={{ animationDuration: '3s' }}></div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsExclusiveServicesSubMenuOpen(false)}
+                    className="bg-red-500 hover:bg-red-600 text-white rounded-full p-4 shadow-lg border border-slate-900/40 transition-transform hover:scale-110 active:scale-95 flex items-center justify-center"
+                    title="إغلاق"
+                  >
+                    <X className="w-8 h-8" strokeWidth={2.5} />
+                  </button>
+                </div>
+              </ScrollFadeMenuCard>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence></PortalModal>
+
+      <PortalModal><AnimatePresence>
+        {isGradesCertificatesSubMenuOpen && (
+          <div className="fixed inset-0 z-[105] flex items-center justify-center p-4 [perspective:1000px]" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
+            <motion.div
+              {...FAST_BACKDROP_FADE}
+              className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
+              onClick={() => setIsGradesCertificatesSubMenuOpen(false)}
+            />
+            <motion.div
+              {...FAST_MODAL_FLIP}
+              className="relative bg-white rounded-3xl p-1 shadow-2xl w-full max-w-[460px]"
+            >
+              <div className="absolute inset-0 rounded-3xl bg-[linear-gradient(to_right,#000000,#ffffff,#000000)] bg-[length:200%_auto] animate-shine opacity-100" style={{ zIndex: -1, margin: '-8px', animationDuration: '15s' }}></div>
+              <ScrollFadeMenuCard>
+                <BrandHeader />
+                <ActionMenuButton
+                  onClick={async () => {
+                    setIsGradesCertificatesSubMenuOpen(false);
+                    try {
+                      const isHs = Boolean(systemType === 'homeschool' || (title && (title.includes('منازل') || title.toLowerCase().includes('homeschool'))));
+                      const isMidHs = isMiddle && isHs;
+                      await exportStudentSemesterGradesCertificatePdf({
+                        students: sortStudents(localData, sortBy, semester, lang),
+                        semester,
+                        selectedGrade,
+                        stage,
+                        educationType,
+                        schoolName,
+                        schoolNameEn,
+                        administration,
+                        administrationEn,
+                        schoolLogo,
+                        dataOfficer,
+                        dataOfficerEn,
+                        controlHead,
+                        controlHeadEn,
+                        committeeHead,
+                        committeeHeadEn,
+                        rowTheme: (localStorage.getItem('pdf_print_row_theme') as RowBgTheme) || undefined,
+                        systemType: systemType || (isHs ? 'homeschool' : 'regular'),
+                        title,
+                        isHomeschool: isHs,
+                        isMiddleHomeschool: isMidHs,
+                      });
+                    } catch (e) {
+                      console.error('Failed to export student semester grades certificate PDF', e);
+                    }
+                  }}
+                  icon={<Printer className="w-4 h-4" />}
+                  text={
+                    semester === 'second'
+                      ? 'شهادة درجات الطالب فى الفصل الدراسي الثانى'
+                      : 'شهادة درجات الطالب فى الفصل الدراسي الأول'
+                  }
+                  bgGradient="bg-[linear-gradient(to_right,#0284c7,#0d9488,#10b981)]"
+                />
+                <ActionMenuButton
+                  onClick={async () => {
+                    setIsGradesCertificatesSubMenuOpen(false);
+                    try {
+                      const isHs = Boolean(systemType === 'homeschool' || (title && (title.includes('منازل') || title.toLowerCase().includes('homeschool'))));
+                      const isMidHs = isMiddle && isHs;
+                      await exportStudentSemesterGradesCertificatePdf({
+                        students: sortStudents(localData, sortBy, semester, lang),
+                        semester,
+                        selectedGrade,
+                        stage,
+                        educationType,
+                        schoolName,
+                        schoolNameEn,
+                        administration,
+                        administrationEn,
+                        schoolLogo,
+                        dataOfficer,
+                        dataOfficerEn,
+                        controlHead,
+                        controlHeadEn,
+                        committeeHead,
+                        committeeHeadEn,
+                        rowTheme: (localStorage.getItem('pdf_print_row_theme') as RowBgTheme) || undefined,
+                        systemType: systemType || (isHs ? 'homeschool' : 'regular'),
+                        title,
+                        isHomeschool: isHs,
+                        isMiddleHomeschool: isMidHs,
+                        isSummaryCertificate: true,
+                      });
+                    } catch (e) {
+                      console.error('Failed to export summary student semester grades certificate PDF', e);
+                    }
+                  }}
+                  icon={<Printer className="w-4 h-4" />}
+                  text={
+                    semester === 'second'
+                      ? 'شهادة درجات الطالب فى الفصل الدراسي الثانى - الموجزة'
+                      : 'شهادة درجات الطالب فى الفصل الدراسي الأول - الموجزة'
+                  }
+                  bgGradient="bg-[linear-gradient(to_right,#0284c7,#0d9488,#10b981)]"
+                />
+                <div className="relative mt-2 pt-4 flex justify-center w-full shrink-0">
+                  <div className="absolute top-0 left-0 w-full h-[2px] bg-slate-200 overflow-hidden rounded-full">
+                    <div className="w-full h-full bg-[linear-gradient(90deg,transparent,#f43f5e,transparent)] bg-[length:200%_auto] animate-shine" style={{ animationDuration: '3s' }}></div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsGradesCertificatesSubMenuOpen(false)}
                     className="bg-red-500 hover:bg-red-600 text-white rounded-full p-4 shadow-lg border border-slate-900/40 transition-transform hover:scale-110 active:scale-95 flex items-center justify-center"
                     title="إغلاق"
                   >
