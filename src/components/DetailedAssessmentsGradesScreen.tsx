@@ -47,6 +47,7 @@ import { QuickSupportAuditButton } from './QuickSupportAuditButton';
 import { buildAvailableClasses, getClassColumnWidthPx } from '../utils/customClasses';
 import { useScoreGridClipboard, GridCellUpdate } from '../hooks/useScoreGridClipboard';
 import { GridClipboardOverlay } from './GridClipboardOverlay';
+import { shouldHidePrintButtons } from '../utils/printVisibility';
 
 const TopTenCertificatesModal = lazy(() => import('./TopTenCertificatesModal').then(m => ({ default: m.TopTenCertificatesModal })));
 const AllStudentsCertificatesModal = lazy(() => import('./AllStudentsCertificatesModal').then(m => ({ default: m.AllStudentsCertificatesModal })));
@@ -1268,7 +1269,10 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
     [filteredData, semester, isKindergarten, selectedSubjectKey, currentSubject.label, stage, isPESubject, isNoWrittenExceptPe, isSecondary2Modern]
   );
 
+  const hidePrintButton = shouldHidePrintButtons(administration, schoolName);
+
   const handleOpenPrintWithAudit = () => {
+    if (hidePrintButton) return;
     if (auditResult.issues.length > 0) {
       setAuditModalState({ isOpen: true, isPrintTrigger: true });
     } else {
@@ -1975,16 +1979,18 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
             </div>
 
             {/* 2. Print Button */}
-            <div className="relative shrink-0">
-              <button
-                type="button"
-                onClick={handleOpenPrintWithAudit}
-                className="flex items-center justify-center bg-[linear-gradient(to_right,#34d399,#10b981,#059669,#10b981,#34d399)] bg-[length:200%_auto] animate-shine text-white w-10 h-10 sm:w-[50px] sm:h-[50px] rounded-full transition-all hover:opacity-90 active:scale-[0.98] border-2 border-slate-900 shadow-sm shrink-0"
-                title="طباعة"
-              >
-                <Printer className="w-full h-full p-2 drop-shadow-sm" />
-              </button>
-            </div>
+            {!hidePrintButton && (
+              <div className="relative shrink-0">
+                <button
+                  type="button"
+                  onClick={handleOpenPrintWithAudit}
+                  className="flex items-center justify-center bg-[linear-gradient(to_right,#34d399,#10b981,#059669,#10b981,#34d399)] bg-[length:200%_auto] animate-shine text-white w-10 h-10 sm:w-[50px] sm:h-[50px] rounded-full transition-all hover:opacity-90 active:scale-[0.98] border-2 border-slate-900 shadow-sm shrink-0"
+                  title="طباعة"
+                >
+                  <Printer className="w-full h-full p-2 drop-shadow-sm" />
+                </button>
+              </div>
+            )}
 
             {/* 3. Undo Button */}
             <button
@@ -4002,6 +4008,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
             selectedGrade={selectedGrade}
             semester={semester}
             lang={lang}
+            hidePrintButton={hidePrintButton}
           />
         )}
       </Suspense>
@@ -4152,7 +4159,7 @@ export const DetailedAssessmentsGradesScreen: React.FC<DetailedAssessmentsGrades
         onClose={() => setAuditModalState({ isOpen: false, isPrintTrigger: false })}
         auditResult={auditResult}
         onNavigateToStudent={(studentId) => handleJumpToStudent(studentId)}
-        onProceedToPrint={() => setIsPrintMenuOpen(true)}
+        onProceedToPrint={hidePrintButton ? undefined : () => setIsPrintMenuOpen(true)}
         isPrintTrigger={auditModalState.isPrintTrigger}
       />
       <EditStudentDataModal

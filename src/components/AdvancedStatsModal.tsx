@@ -9,6 +9,7 @@ import {
 import { formatNumberDigits } from '../utils/numberLangHelper';
 import { FAST_MODAL_FLIP, FAST_BACKDROP_FADE } from '../utils/flipAnimation';
 import { isStudentExemptFromSubject } from '../utils/gradingSettings';
+import { shouldHidePrintButtons } from '../utils/printVisibility';
 
 interface AdvancedStatsModalProps {
   isOpen: boolean;
@@ -20,6 +21,7 @@ interface AdvancedStatsModalProps {
   schoolName?: string;
   administration?: string;
   lang: Language;
+  hidePrintButton?: boolean;
 }
 
 const PortalModal = ({ children }: { children: React.ReactNode }) => {
@@ -36,7 +38,9 @@ export const AdvancedStatsModal: React.FC<AdvancedStatsModalProps> = ({
   schoolName = '',
   administration = '',
   lang = 'ar',
+  hidePrintButton,
 }) => {
+  const isPrintHidden = hidePrintButton ?? shouldHidePrintButtons(administration || undefined, schoolName || undefined);
   const [activeTab, setActiveTab] = useState<'overview' | 'risk' | 'bellcurve' | 'subjects' | 'ministerial' | 'comparison'>('overview');
 
   const totalStudents = isOpen ? students.length : 0;
@@ -387,12 +391,14 @@ export const AdvancedStatsModal: React.FC<AdvancedStatsModalProps> = ({
                     <h3 className="text-lg font-black text-slate-900">استمارة الإحصاء الاستقراري الوزاري المعتمد</h3>
                     <p className="text-sm text-slate-500 mt-1">النموذج الرسمي المعتمد للإدارة والمديرية التعليمية لنتائج الامتحانات.</p>
                   </div>
-                  <button 
-                    onClick={() => window.print()}
-                    className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl font-bold text-sm shadow-sm transition-all"
-                  >
-                    طباعة التقرير الإحصائي
-                  </button>
+                  {!isPrintHidden && (
+                    <button 
+                      onClick={() => window.print()}
+                      className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl font-bold text-sm shadow-sm transition-all"
+                    >
+                      طباعة التقرير الإحصائي
+                    </button>
+                  )}
                 </div>
 
                 <div className="overflow-x-auto pt-2">

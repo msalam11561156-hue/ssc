@@ -3838,24 +3838,6 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                         {semester === 'second' && stage !== 'kindergarten' && (
                           <>
                             <ActionMenuButton
-                              onClick={() => handlePrintOption('control_sheet_actual_and_percentage')}
-                              icon={<Printer className="w-4 h-4" />}
-                              text={applyTechnicalAssessmentTerms('شيت كنترول الفصل الدراسي الثانى - بالدرجة الفعلية والنسبة المئوية والتقدير للطالب لكل مادة دراسية', educationType, stage)}
-                              bgGradient="bg-[linear-gradient(to_right,#0284c7,#2563eb,#0284c7)]"
-                            />
-                          </>
-                        )}
-                        {semester === 'second' && (
-                          <ActionMenuButton
-                            onClick={() => handlePrintOption('control_sheet_excel_automation')}
-                            icon={<FileSpreadsheet className="w-4 h-4" />}
-                            text="شيت كنترول EXCEL لأعمال الأتمته بالإدارة التعليمية"
-                            bgGradient="bg-[linear-gradient(to_right,#15803d,#0d9488,#15803d)]"
-                          />
-                        )}
-                        {semester === 'second' && stage !== 'kindergarten' && (
-                          <>
-                            <ActionMenuButton
                               onClick={() => handlePrintOption('student_success_statement' as any)}
                               icon={<Award className="w-4 h-4" />}
                               text="مستخرج رسمي لبيان درجات طالب"
@@ -3984,6 +3966,28 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                             icon={<Printer className="w-4 h-4" />}
                             text={semester === 'first' ? 'شيت كنترول الفصل الدراسي الأول - تفصيلا - كلاسيكى' : 'شيت كنترول الفصل الدراسي الثانى - تفصيلا - كلاسيكى'}
                             bgGradient="bg-[linear-gradient(to_right,#1e293b,#334155,#1e293b)]"
+                          />
+                        )}
+                        {semester === 'second' && stage !== 'kindergarten' && (
+                          <ActionMenuButton
+                            onClick={() => {
+                              setIsControlSheetSubMenuOpen(false);
+                              handlePrintOption('control_sheet_actual_and_percentage');
+                            }}
+                            icon={<Printer className="w-4 h-4" />}
+                            text={applyTechnicalAssessmentTerms('شيت كنترول الفصل الدراسي الثانى - بالدرجة الفعلية والنسبة المئوية والتقدير للطالب لكل مادة دراسية', educationType, stage)}
+                            bgGradient="bg-[linear-gradient(to_right,#0284c7,#2563eb,#0284c7)]"
+                          />
+                        )}
+                        {semester === 'second' && (
+                          <ActionMenuButton
+                            onClick={() => {
+                              setIsControlSheetSubMenuOpen(false);
+                              handlePrintOption('control_sheet_excel_automation');
+                            }}
+                            icon={<FileSpreadsheet className="w-4 h-4" />}
+                            text="شيت كنترول EXCEL لأعمال الأتمته بالإدارة التعليمية"
+                            bgGradient="bg-[linear-gradient(to_right,#15803d,#0d9488,#15803d)]"
                           />
                         )}
                         <ActionMenuButton
