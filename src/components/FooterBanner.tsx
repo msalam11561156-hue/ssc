@@ -32,6 +32,10 @@ export const FooterBanner: React.FC<FooterBannerProps> = ({ lang, isFooterEnable
     ? (
       <span className="whitespace-nowrap" dir="rtl">
         {smartControlNewsTag}
+        <span className="font-black text-[#ffd700] animate-royal-gold-glow">
+          مطلوب وكلاء بجميع المحافظات - مرتبات مجزية - 01098594956 - 01131097055
+        </span>
+        {smartControlNewsTag}
         <span className="[text-shadow:0_2px_4px_rgba(0,0,0,0.28)]">
           <span className="font-black text-[#ffd700] animate-royal-gold-glow">حصرياً</span>
           {'\u00A0\u00A0'}
