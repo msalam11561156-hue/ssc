@@ -26,6 +26,7 @@ import {
 import { BrandHeader } from './BrandHeader';
 import { ScrollFadeContainer } from './ScrollFadeContainer';
 import { SaqiaStageSemesterBanner } from './SaqiaCornerRibbon';
+import { requireSystemAdminPassword } from '../utils/systemAdminPassword';
 
 interface DigitalSaqiaSelectorModalProps {
   isOpen: boolean;
@@ -390,7 +391,13 @@ export const DigitalSaqiaSelectorModal: React.FC<DigitalSaqiaSelectorModalProps>
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={() => setConfirmDeleteId(saqia.id)}
+                                    onClick={async () => {
+                                      const authorized = await requireSystemAdminPassword({
+                                        description: `يرجى إدخال كلمة مرور مدير النظام لحذف الساقية (${saqia.name}).`,
+                                      });
+                                      if (!authorized) return;
+                                      setConfirmDeleteId(saqia.id);
+                                    }}
                                     title="حذف الساقية"
                                     aria-label={`حذف ${saqia.name}`}
                                     className="p-2.5 rounded-xl bg-slate-800 hover:bg-red-950/70 text-red-400 border border-white/30 hover:border-red-400/60 transition-colors cursor-pointer"

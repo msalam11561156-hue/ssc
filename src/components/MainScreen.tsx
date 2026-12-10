@@ -5,6 +5,7 @@ import { SchoolData, ControlData, Language, EducationType } from '../types';
 import { translations, setCurrentAffiliatedEntity, syncEntityInputText } from '../i18n';
 import { isDeveloperPreviewMode } from '../utils/deviceHelper';
 import { ArrowLeft, ArrowRight, ClipboardList, Info, X, Languages, Check, ImagePlus, Upload, Trash2, Lock, Clock } from 'lucide-react';
+import { requireSystemAdminPassword } from '../utils/systemAdminPassword';
 
 interface MainScreenProps {
   schoolData: SchoolData;
@@ -877,7 +878,13 @@ export const MainScreen: React.FC<MainScreenProps> = ({ schoolData, controlData,
                   {tempLogoValue && (
                     <button
                       type="button"
-                      onClick={() => setTempLogoValue('')}
+                      onClick={async () => {
+                        const authorized = await requireSystemAdminPassword({
+                          description: 'يرجى إدخال كلمة مرور مدير النظام لحذف شعار المدرسة.',
+                        });
+                        if (!authorized) return;
+                        setTempLogoValue('');
+                      }}
                       className="h-12 w-28 flex items-center justify-center gap-1.5 bg-red-50 hover:bg-red-100 text-red-700 font-bold px-4 rounded-xl border-[1.5px] border-red-600 transition-all active:scale-95 text-base shrink-0"
                       title="حذف الشعار"
                     >

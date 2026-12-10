@@ -38,6 +38,7 @@ import {
 import { validateAllStudentsComplete } from '../utils/validateBlankControlSheet';
 import { IncompleteStudentsAlertModal } from './IncompleteStudentsAlertModal';
 import { ControlSheetExportModal } from './ControlSheetExportModal';
+import { requireSystemAdminPassword } from '../utils/systemAdminPassword';
 
 const GradingSettingsModal = lazy(() => import('./GradingSettingsModal').then(m => ({ default: m.GradingSettingsModal })));
 const SeatNumbersModal = lazy(() => import('./SeatNumbersModal').then(m => ({ default: m.SeatNumbersModal })));
@@ -800,10 +801,12 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
       firstMerge: false,
       firstDistMode: 'uniform' as 'uniform' | 'custom',
       firstCustomCounts: [] as (number | '')[],
+      firstStartComm: 1 as number | '',
       secondSize: 20 as number | '',
       secondMerge: false,
       secondDistMode: 'uniform' as 'uniform' | 'custom',
       secondCustomCounts: [] as (number | '')[],
+      secondStartComm: 1 as number | '',
     };
     try {
       const byGradeRaw = localStorage.getItem('sheet_control_committee_settings_by_grade');
@@ -816,10 +819,12 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
         firstMerge: typeof entryFirst?.mergeLastCommittee === 'boolean' ? entryFirst.mergeLastCommittee : false,
         firstDistMode: (entryFirst?.distributionMode === 'custom' ? 'custom' : 'uniform') as 'uniform' | 'custom',
         firstCustomCounts: sanitizeCustomCommitteeCounts(entryFirst?.customCommitteeCounts),
+        firstStartComm: Number(entryFirst?.startCommitteeNumber) >= 1 ? Math.floor(Number(entryFirst.startCommitteeNumber)) : 1,
         secondSize: Number(entrySecond?.committeeSize) >= 1 ? Number(entrySecond.committeeSize) : 20,
         secondMerge: typeof entrySecond?.mergeLastCommittee === 'boolean' ? entrySecond.mergeLastCommittee : false,
         secondDistMode: (entrySecond?.distributionMode === 'custom' ? 'custom' : 'uniform') as 'uniform' | 'custom',
         secondCustomCounts: sanitizeCustomCommitteeCounts(entrySecond?.customCommitteeCounts),
+        secondStartComm: Number(entrySecond?.startCommitteeNumber) >= 1 ? Math.floor(Number(entrySecond.startCommitteeNumber)) : 1,
       };
     } catch {
       return defaults;
@@ -859,10 +864,12 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
   const [mergeLastCommitteeFirst, setMergeLastCommitteeFirst] = useState<boolean>(initialCommitteeSettings.firstMerge);
   const [committeeDistModeFirst, setCommitteeDistModeFirst] = useState<'uniform' | 'custom'>(initialCommitteeSettings.firstDistMode);
   const [customCommitteesFirst, setCustomCommitteesFirst] = useState<(number | '')[]>(initialCommitteeSettings.firstCustomCounts);
+  const [startCommitteeNumFirst, setStartCommitteeNumFirst] = useState<number | ''>(initialCommitteeSettings.firstStartComm);
   const [committeeSizeSecond, setCommitteeSizeSecond] = useState<number | ''>(initialCommitteeSettings.secondSize);
   const [mergeLastCommitteeSecond, setMergeLastCommitteeSecond] = useState<boolean>(initialCommitteeSettings.secondMerge);
   const [committeeDistModeSecond, setCommitteeDistModeSecond] = useState<'uniform' | 'custom'>(initialCommitteeSettings.secondDistMode);
   const [customCommitteesSecond, setCustomCommitteesSecond] = useState<(number | '')[]>(initialCommitteeSettings.secondCustomCounts);
+  const [startCommitteeNumSecond, setStartCommitteeNumSecond] = useState<number | ''>(initialCommitteeSettings.secondStartComm);
   const loadedCommitteeKeyRef = React.useRef<string>(committeeStorageKey);
 
   useEffect(() => {
@@ -872,10 +879,12 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
     setMergeLastCommitteeFirst(loaded.firstMerge);
     setCommitteeDistModeFirst(loaded.firstDistMode);
     setCustomCommitteesFirst(loaded.firstCustomCounts);
+    setStartCommitteeNumFirst(loaded.firstStartComm);
     setCommitteeSizeSecond(loaded.secondSize);
     setMergeLastCommitteeSecond(loaded.secondMerge);
     setCommitteeDistModeSecond(loaded.secondDistMode);
     setCustomCommitteesSecond(loaded.secondCustomCounts);
+    setStartCommitteeNumSecond(loaded.secondStartComm);
     loadedCommitteeKeyRef.current = committeeStorageKey;
   }, [committeeStorageKey, legacyCommitteeStorageKey]);
 
@@ -892,10 +901,12 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
         setMergeLastCommitteeFirst(loaded.firstMerge);
         setCommitteeDistModeFirst(loaded.firstDistMode);
         setCustomCommitteesFirst(loaded.firstCustomCounts);
+        setStartCommitteeNumFirst(loaded.firstStartComm);
         setCommitteeSizeSecond(loaded.secondSize);
         setMergeLastCommitteeSecond(loaded.secondMerge);
         setCommitteeDistModeSecond(loaded.secondDistMode);
         setCustomCommitteesSecond(loaded.secondCustomCounts);
+        setStartCommitteeNumSecond(loaded.secondStartComm);
       }
     };
     window.addEventListener('saqia_committee_settings_updated', handleSaqiaCommitteeSync);
@@ -913,29 +924,35 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
       const validSizeSecond = typeof committeeSizeSecond === 'number' && committeeSizeSecond >= 1 ? committeeSizeSecond : 20;
       const validCustomFirst = sanitizeCustomCommitteeCounts(customCommitteesFirst);
       const validCustomSecond = sanitizeCustomCommitteeCounts(customCommitteesSecond);
+      const validStartFirst = typeof startCommitteeNumFirst === 'number' && startCommitteeNumFirst >= 1 ? Math.floor(startCommitteeNumFirst) : 1;
+      const validStartSecond = typeof startCommitteeNumSecond === 'number' && startCommitteeNumSecond >= 1 ? Math.floor(startCommitteeNumSecond) : 1;
 
       parsed[`${committeeStorageKey}_first`] = {
         committeeSize: validSizeFirst,
         mergeLastCommittee: mergeLastCommitteeFirst,
         distributionMode: committeeDistModeFirst,
         customCommitteeCounts: validCustomFirst,
+        startCommitteeNumber: validStartFirst,
       };
       parsed[`${committeeStorageKey}_second`] = {
         committeeSize: validSizeSecond,
         mergeLastCommittee: mergeLastCommitteeSecond,
         distributionMode: committeeDistModeSecond,
         customCommitteeCounts: validCustomSecond,
+        startCommitteeNumber: validStartSecond,
       };
 
       const currentValidSize = semester === 'second' ? validSizeSecond : validSizeFirst;
       const currentMerge = semester === 'second' ? mergeLastCommitteeSecond : mergeLastCommitteeFirst;
       const currentDistMode = semester === 'second' ? committeeDistModeSecond : committeeDistModeFirst;
       const currentCustomCounts = semester === 'second' ? validCustomSecond : validCustomFirst;
+      const currentStartNum = semester === 'second' ? validStartSecond : validStartFirst;
       parsed[committeeStorageKey] = {
         committeeSize: currentValidSize,
         mergeLastCommittee: currentMerge,
         distributionMode: currentDistMode,
         customCommitteeCounts: currentCustomCounts,
+        startCommitteeNumber: currentStartNum,
       };
 
       localStorage.setItem('sheet_control_committee_settings_by_grade', JSON.stringify(parsed));
@@ -945,10 +962,12 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
     mergeLastCommitteeFirst,
     committeeDistModeFirst,
     customCommitteesFirst,
+    startCommitteeNumFirst,
     committeeSizeSecond,
     mergeLastCommitteeSecond,
     committeeDistModeSecond,
     customCommitteesSecond,
+    startCommitteeNumSecond,
     committeeStorageKey,
     semester,
   ]);
@@ -2189,14 +2208,18 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
 
     const sizeFirst = typeof committeeSizeFirst === 'number' && committeeSizeFirst >= 1 ? committeeSizeFirst : 20;
     const sizeSecond = typeof committeeSizeSecond === 'number' && committeeSizeSecond >= 1 ? committeeSizeSecond : 20;
+    const startFirst = typeof startCommitteeNumFirst === 'number' && startCommitteeNumFirst >= 1 ? Math.floor(startCommitteeNumFirst) : 1;
+    const startSecond = typeof startCommitteeNumSecond === 'number' && startCommitteeNumSecond >= 1 ? Math.floor(startCommitteeNumSecond) : 1;
 
     const buildCommMap = (
       targetSemKey: 'first' | 'second',
       commSize: number,
       mergeLast: boolean,
       distMode: 'uniform' | 'custom',
-      customCountsRaw: (number | '')[]
+      customCountsRaw: (number | '')[],
+      startCommNum: number
     ) => {
+      const startOffset = Math.max(1, startCommNum) - 1;
       const orderedStudents = [...studentsList].sort((a, b) => {
         for (const criteria of sortBy) {
           const modifier = criteria.direction === 'desc' ? -1 : 1;
@@ -2266,12 +2289,12 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
           for (let cIdx = 0; cIdx < validCustomCounts.length; cIdx++) {
             acc += validCustomCounts[cIdx];
             if (idx < acc) {
-              assigned = cIdx + 1;
+              assigned = startOffset + cIdx + 1;
               break;
             }
           }
           if (assigned === -1) {
-            assigned = validCustomCounts.length + 1 + Math.floor((idx - acc) / commSize);
+            assigned = startOffset + validCustomCounts.length + 1 + Math.floor((idx - acc) / commSize);
           }
           commById.set(student.id, String(assigned));
         });
@@ -2284,7 +2307,7 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
           if (mergeLast && hasIncompleteLast && rawCommNum > fullCommittees) {
             rawCommNum = fullCommittees;
           }
-          commById.set(student.id, String(rawCommNum));
+          commById.set(student.id, String(startOffset + rawCommNum));
         });
       }
       return commById;
@@ -2293,18 +2316,18 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
     const applyFirst = !targetSem || targetSem === 'first';
     const applySecond = !targetSem || targetSem === 'second';
     const commMapFirst = applyFirst
-      ? buildCommMap('first', sizeFirst, mergeLastCommitteeFirst, committeeDistModeFirst, customCommitteesFirst)
+      ? buildCommMap('first', sizeFirst, mergeLastCommitteeFirst, committeeDistModeFirst, customCommitteesFirst, startFirst)
       : null;
     const commMapSecond = applySecond
-      ? buildCommMap('second', sizeSecond, mergeLastCommitteeSecond, committeeDistModeSecond, customCommitteesSecond)
+      ? buildCommMap('second', sizeSecond, mergeLastCommitteeSecond, committeeDistModeSecond, customCommitteesSecond, startSecond)
       : null;
 
     let hasChanges = false;
     const updatedData = studentsList.map(s => {
       const currentCommFirst = s.committeeNumbers?.['first'] || '';
       const currentCommSecond = s.committeeNumbers?.['second'] || '';
-      const targetCommFirst = applyFirst ? (commMapFirst?.get(s.id) || '1') : currentCommFirst;
-      const targetCommSecond = applySecond ? (commMapSecond?.get(s.id) || '1') : currentCommSecond;
+      const targetCommFirst = applyFirst ? (commMapFirst?.get(s.id) || String(startFirst)) : currentCommFirst;
+      const targetCommSecond = applySecond ? (commMapSecond?.get(s.id) || String(startSecond)) : currentCommSecond;
       const currentActiveTarget = semester === 'second' ? targetCommSecond : targetCommFirst;
 
       if (
@@ -2332,10 +2355,12 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
     mergeLastCommitteeFirst,
     committeeDistModeFirst,
     customCommitteesFirst,
+    startCommitteeNumFirst,
     committeeSizeSecond,
     mergeLastCommitteeSecond,
     committeeDistModeSecond,
     customCommitteesSecond,
+    startCommitteeNumSecond,
     sortBy,
     semester,
     lang,
@@ -2345,8 +2370,8 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
   const prevCommitteeSettingsSecondRef = React.useRef<string | null>(null);
 
   useEffect(() => {
-    const firstKey = `${committeeSizeFirst}|${mergeLastCommitteeFirst}|${committeeDistModeFirst}|${JSON.stringify(customCommitteesFirst)}`;
-    const secondKey = `${committeeSizeSecond}|${mergeLastCommitteeSecond}|${committeeDistModeSecond}|${JSON.stringify(customCommitteesSecond)}`;
+    const firstKey = `${committeeSizeFirst}|${mergeLastCommitteeFirst}|${committeeDistModeFirst}|${JSON.stringify(customCommitteesFirst)}|${startCommitteeNumFirst}`;
+    const secondKey = `${committeeSizeSecond}|${mergeLastCommitteeSecond}|${committeeDistModeSecond}|${JSON.stringify(customCommitteesSecond)}|${startCommitteeNumSecond}`;
 
     if (prevCommitteeSettingsFirstRef.current === null || prevCommitteeSettingsSecondRef.current === null) {
       prevCommitteeSettingsFirstRef.current = firstKey;
@@ -2373,10 +2398,12 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
     mergeLastCommitteeFirst,
     committeeDistModeFirst,
     customCommitteesFirst,
+    startCommitteeNumFirst,
     committeeSizeSecond,
     mergeLastCommitteeSecond,
     committeeDistModeSecond,
     customCommitteesSecond,
+    startCommitteeNumSecond,
     data,
     isEditingData,
     applyCommitteeAssignments,
@@ -5226,7 +5253,15 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                   )}
                   <td className="p-0 border-2 border-slate-900 bg-[#fef2f2]">
                     <button 
-                      onClick={() => setStudentToDelete(student)}
+                      onClick={async () => {
+                        const authorized = await requireSystemAdminPassword({
+                          description: isKindergarten
+                            ? 'يرجى إدخال كلمة مرور مدير النظام لحذف بيانات التلميذ.'
+                            : 'يرجى إدخال كلمة مرور مدير النظام لحذف بيانات الطالب.',
+                        });
+                        if (!authorized) return;
+                        setStudentToDelete(student);
+                      }}
                       className="w-full h-full p-3 text-red-500 hover:text-red-700 hover:bg-red-100 transition-colors flex items-center justify-center"
                       title={t.deleteRow}
                     >
@@ -5802,11 +5837,15 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={async () => {
+                          const authorized = await requireSystemAdminPassword({
+                            description: 'يرجى إدخال كلمة مرور مدير النظام لحذف الفصل.',
+                          });
+                          if (!authorized) return;
                           setEditClassModalState((prev) =>
                             prev ? { ...prev, confirmDelete: true, error: null } : null
-                          )
-                        }
+                          );
+                        }}
                         className="flex-1 py-2.5 px-3 sm:px-4 rounded-xl font-black text-sm sm:text-base text-white bg-rose-600 hover:bg-rose-700 border-2 border-white shadow-sm active:scale-95 transition-all flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4 shrink-0" />
@@ -6500,7 +6539,11 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                       {examSchedule.length > 0 && (
                         <button
                           type="button"
-                          onClick={() => {
+                          onClick={async () => {
+                            const authorized = await requireSystemAdminPassword({
+                              description: 'يرجى إدخال كلمة مرور مدير النظام لمسح جميع بنود جدول الامتحان.',
+                            });
+                            if (!authorized) return;
                             if (window.confirm('هل أنت متأكد من مسح جميع بنود جدول الامتحان؟')) {
                               handleClearSchedule();
                             }
@@ -6652,7 +6695,13 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
                                   <td className={`py-2.5 px-3 text-center ${divCls}`}>
                                     <button
                                       type="button"
-                                      onClick={() => handleDeleteScheduleItem(item.id)}
+                                      onClick={async () => {
+                                        const authorized = await requireSystemAdminPassword({
+                                          description: 'يرجى إدخال كلمة مرور مدير النظام لحذف هذا البند من جدول الامتحان.',
+                                        });
+                                        if (!authorized) return;
+                                        handleDeleteScheduleItem(item.id);
+                                      }}
                                       className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-100 transition-colors"
                                       title="حذف هذا البند"
                                     >
@@ -6828,6 +6877,15 @@ export const StudentsDataScreen: React.FC<StudentsDataScreenProps> = ({
         lang={lang}
         numberLang={numberLang}
         studentsPerCommitteeLabel={(t as any).studentsPerCommitteeLabel || 'عدد الطلاب فى اللجنة الواحدة'}
+        startCommitteeNumber={
+          committeeModalSemester === 'first' ? startCommitteeNumFirst : startCommitteeNumSecond
+        }
+        onStartCommitteeNumberChange={(val) =>
+          committeeModalSemester === 'first'
+            ? setStartCommitteeNumFirst(val)
+            : setStartCommitteeNumSecond(val)
+        }
+        startCommitteeNumberLabel={(t as any).startCommitteeNumberLabel || 'رقم بداية اللجان'}
       />
 
       {/* Seat Number Modal */}

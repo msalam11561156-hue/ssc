@@ -5,7 +5,7 @@ import { ColorThemeKey, getSavedColorTheme, saveColorTheme } from './utils/theme
 import { SchoolData, ControlData, Language, StudentData } from './types';
 import { translations, setCurrentAffiliatedEntity, setCurrentEducationContext } from './i18n';
 import { AnimatedBackground } from './components/AnimatedBackground';
-import { Languages, FileDown, Share2, Menu, Megaphone, X, Settings, HardDrive, FolderOutput, LogOut, LayoutDashboard, Home, CheckCircle2, AlertTriangle, Bell, Clock, Crown, Users, Layers, Calendar, Printer } from 'lucide-react';
+import { Languages, FileDown, Share2, Menu, Megaphone, X, Settings, HardDrive, FolderOutput, LogOut, LayoutDashboard, Home, CheckCircle2, AlertTriangle, Bell, Clock, Crown, Users, Layers, Calendar, Printer, Lock, Eye, EyeOff, KeyRound, AlertCircle } from 'lucide-react';
 
 import { BrandHeader } from './components/BrandHeader';
 import { ScrollFadeContainer } from './components/ScrollFadeContainer';
@@ -20,6 +20,12 @@ import {
 } from './utils/saqiaCommitteeSync';
 import { SaqiaStageSemesterBanner } from './components/SaqiaCornerRibbon';
 import { getTrialInfo, startTrial, setTrialExpired, formatTrialTime, consumeTrialTime, syncTrialWithServer, TrialInfo } from './utils/trialManager';
+import {
+  hashSystemAdminPassword,
+  getSavedSystemAdminPasswordHash,
+  saveSystemAdminPassword,
+} from './utils/systemAdminPassword';
+import { SystemAdminPasswordPrompt } from './components/SystemAdminPasswordPrompt';
 import { idbSet, idbGet, idbRemove } from './utils/idbStorage';
 import { isMobilePhoneDevice, isDeveloperPreviewMode } from './utils/deviceHelper';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
@@ -296,6 +302,14 @@ export default function App() {
     Array<'semester' | 'selector' | 'menu' | 'examGrade' | 'committees' | 'staff' | 'reports' | 'examSchedule'>
   >([]);
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
+  const [resetModalMode, setResetModalMode] = useState<'setup' | 'confirm' | 'change'>('setup');
+  const [resetAdminPasswordInput, setResetAdminPasswordInput] = useState('');
+  const [resetAdminCurrentPassword, setResetAdminCurrentPassword] = useState('');
+  const [resetAdminNewPassword, setResetAdminNewPassword] = useState('');
+  const [resetAdminConfirmPassword, setResetAdminConfirmPassword] = useState('');
+  const [showResetAdminPassword, setShowResetAdminPassword] = useState(false);
+  const [resetModalError, setResetModalError] = useState('');
+  const [resetModalSuccessMsg, setResetModalSuccessMsg] = useState('');
   const [isRestoreModalOpen, setIsRestoreModalOpen] = useState(false);
   const [isBackupReminderModalOpen, setIsBackupReminderModalOpen] = useState(false);
   const [isFooterSettingsModalOpen, setIsFooterSettingsModalOpen] = useState(false);
@@ -1197,9 +1211,87 @@ export default function App() {
   };
 
 
+  const openSystemResetModal = () => {
+    const hasPassword = Boolean(getSavedSystemAdminPasswordHash());
+    setResetModalMode(hasPassword ? 'confirm' : 'setup');
+    setResetAdminPasswordInput('');
+    setResetAdminCurrentPassword('');
+    setResetAdminNewPassword('');
+    setResetAdminConfirmPassword('');
+    setShowResetAdminPassword(false);
+    setResetModalError('');
+    setResetModalSuccessMsg('');
+    setIsResetModalOpen(true);
+  };
+
+  const handleSaveInitialAdminResetPassword = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetAdminNewPassword.trim()) {
+      setResetModalError('يرجى إدخال كلمة مرور مدير النظام');
+      return;
+    }
+    if (resetAdminNewPassword !== resetAdminConfirmPassword) {
+      setResetModalError('كلمتا المرور غير متطابقتين');
+      return;
+    }
+    saveSystemAdminPassword(resetAdminNewPassword);
+    setResetAdminNewPassword('');
+    setResetAdminConfirmPassword('');
+    setResetAdminPasswordInput('');
+    setShowResetAdminPassword(false);
+    setResetModalError('');
+    setResetModalSuccessMsg('تم حفظ كلمة مرور مدير النظام بنجاح، أدخلها الآن لتأكيد التنفيذ.');
+    setResetModalMode('confirm');
+  };
+
+  const handleChangeAdminResetPassword = (e: React.FormEvent) => {
+    e.preventDefault();
+    const savedHash = getSavedSystemAdminPasswordHash();
+    if (!resetAdminCurrentPassword.trim()) {
+      setResetModalError('يرجى إدخال كلمة المرور الحالية');
+      return;
+    }
+    if (hashSystemAdminPassword(resetAdminCurrentPassword) !== savedHash) {
+      setResetModalError('كلمة المرور الحالية غير صحيحة');
+      return;
+    }
+    if (!resetAdminNewPassword.trim()) {
+      setResetModalError('يرجى إدخال كلمة المرور الجديدة');
+      return;
+    }
+    if (resetAdminNewPassword !== resetAdminConfirmPassword) {
+      setResetModalError('كلمتا المرور غير متطابقتين');
+      return;
+    }
+    saveSystemAdminPassword(resetAdminNewPassword);
+    setResetAdminCurrentPassword('');
+    setResetAdminNewPassword('');
+    setResetAdminConfirmPassword('');
+    setResetAdminPasswordInput('');
+    setShowResetAdminPassword(false);
+    setResetModalError('');
+    setResetModalSuccessMsg('تم تغيير كلمة مرور مدير النظام بنجاح.');
+    setResetModalMode('confirm');
+  };
+
   const handleResetSystem = () => {
     if (isTrialMode) {
       setIsResetModalOpen(false);
+      return;
+    }
+
+    const savedHash = getSavedSystemAdminPasswordHash();
+    if (!savedHash) {
+      setResetModalMode('setup');
+      setResetModalError('يرجى إنشاء كلمة مرور مدير النظام أولاً');
+      return;
+    }
+    if (!resetAdminPasswordInput.trim()) {
+      setResetModalError('يرجى إدخال كلمة مرور مدير النظام لتنفيذ الأمر');
+      return;
+    }
+    if (hashSystemAdminPassword(resetAdminPasswordInput) !== savedHash) {
+      setResetModalError('كلمة مرور مدير النظام غير صحيحة!');
       return;
     }
 
@@ -1234,6 +1326,9 @@ export default function App() {
     setEditMode('data');
     setStep5PrevStep(3);
     setStep(1);
+    setResetAdminPasswordInput('');
+    setResetModalError('');
+    setResetModalSuccessMsg('');
     setIsResetModalOpen(false);
     setIsMenuOpen(false);
   };
@@ -1450,7 +1545,7 @@ export default function App() {
       action: () => { 
         if (isTrialMode) return;
         setIsMenuOpen(false); 
-        setIsResetModalOpen(true); 
+        openSystemResetModal(); 
       } 
     },
     { 
@@ -2016,7 +2111,7 @@ export default function App() {
           )}
         </AnimatePresence>
 
-        {/* System Setup & Initialization Modal */}
+        {/* System Setup & Initialization Modal (Protected by System Administrator Password) */}
         <AnimatePresence>
           {isResetModalOpen && (
             <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -2027,52 +2122,311 @@ export default function App() {
               />
               <motion.div
                 {...FAST_MODAL_FLIP}
+                onClick={(e) => e.stopPropagation()}
                 className="relative w-full max-w-md bg-white rounded-[28px] p-6 shadow-2xl z-10 border-4 border-red-600 ring-4 ring-white shadow-[0_0_0_2px_#dc2626,0_25px_50px_-12px_rgba(0,0,0,0.6)]"
                 dir={lang === 'ar' ? 'rtl' : 'ltr'}
               >
-                <div className="flex flex-col items-center text-center">
-                  <div className="w-16 h-16 rounded-2xl bg-teal-50 border-2 border-slate-900 flex items-center justify-center mb-4 text-teal-700 shadow-inner">
-                    <Settings className="w-8 h-8" />
-                  </div>
-
-                  <h3 className="text-xl font-black text-slate-900 mb-2">
-                    ضبط وتهيئة النظام
-                  </h3>
-
-                  <p className="text-sm text-slate-600 mb-6 leading-relaxed">
-                    مسح البيانات المحفوظة للبدء من جديد
-                    <br />
-                    <span className="text-xs text-amber-600 font-semibold block mt-1.5">
-                      ⚠️ سيتم تفريغ كافة البيانات والدرجات المدخلة والعودة للوضع الابتدائي للنظام.
-                    </span>
-                  </p>
-
-                  <div className="flex items-center gap-3 w-full">
-                    {/* Cancel Button with animated black border */}
-                    <div className="relative p-[3px] rounded-2xl overflow-hidden group flex-1 shadow-sm">
-                      <div className="absolute inset-[-100%] animate-[spin_4s_linear_infinite] bg-[conic-gradient(from_0deg,#000000_0%,#ffffff_25%,#000000_50%,#ffffff_75%,#000000_100%)] pointer-events-none" />
-                      <button
-                        type="button"
-                        onClick={() => setIsResetModalOpen(false)}
-                        className="relative w-full py-3 px-4 rounded-[13px] bg-white hover:bg-slate-50 text-slate-700 font-bold transition-colors flex items-center justify-center"
-                      >
-                        إلغاء
-                      </button>
+                {resetModalMode === 'setup' ? (
+                  <form onSubmit={handleSaveInitialAdminResetPassword} className="flex flex-col items-center text-center">
+                    <div className="w-16 h-16 rounded-2xl bg-teal-50 border-2 border-slate-900 flex items-center justify-center mb-4 text-teal-700 shadow-inner">
+                      <KeyRound className="w-8 h-8" />
                     </div>
 
-                    {/* Confirm Button with animated black border */}
-                    <div className="relative p-[3px] rounded-2xl overflow-hidden group flex-1 shadow-md">
-                      <div className="absolute inset-[-100%] animate-[spin_4s_linear_infinite] bg-[conic-gradient(from_0deg,#000000_0%,#ffffff_25%,#000000_50%,#ffffff_75%,#000000_100%)] pointer-events-none" />
-                      <button
-                        type="button"
-                        onClick={handleResetSystem}
-                        className="relative w-full py-3 px-4 rounded-[13px] bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-700 hover:to-emerald-700 text-white font-bold transition-all hover:scale-[1.01] active:scale-[0.99] flex items-center justify-center"
-                      >
-                        <span>تأكيد</span>
-                      </button>
+                    <h3 className="text-xl font-black text-slate-900 mb-2">
+                      كلمة مرور مدير النظام
+                    </h3>
+
+                    <p className="text-sm text-slate-600 mb-5 leading-relaxed">
+                      قم بإنشاء كلمة مرور خاصة بمدير النظام لحماية أمر «ضبط وتهيئة النظام».
+                    </p>
+
+                    <div className="w-full flex flex-col gap-3 mb-4 text-right">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-800 mb-1">
+                          كلمة مرور مدير النظام :
+                        </label>
+                        <div className="relative">
+                          <input
+                            type={showResetAdminPassword ? 'text' : 'password'}
+                            value={resetAdminNewPassword}
+                            onChange={(e) => {
+                              setResetAdminNewPassword(e.target.value);
+                              setResetModalError('');
+                            }}
+                            placeholder="أدخل كلمة المرور..."
+                            autoFocus
+                            className="w-full bg-slate-50 border-2 border-slate-800 rounded-xl px-4 py-2.5 text-slate-900 font-bold focus:outline-none focus:ring-2 focus:ring-teal-500"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowResetAdminPassword((prev) => !prev)}
+                            className="absolute left-3 rtl:left-3 rtl:right-auto ltr:right-3 ltr:left-auto top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800 cursor-pointer"
+                          >
+                            {showResetAdminPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-800 mb-1">
+                          تأكيد كلمة المرور :
+                        </label>
+                        <input
+                          type={showResetAdminPassword ? 'text' : 'password'}
+                          value={resetAdminConfirmPassword}
+                          onChange={(e) => {
+                            setResetAdminConfirmPassword(e.target.value);
+                            setResetModalError('');
+                          }}
+                          placeholder="أعد إدخال كلمة المرور..."
+                          className="w-full bg-slate-50 border-2 border-slate-800 rounded-xl px-4 py-2.5 text-slate-900 font-bold focus:outline-none focus:ring-2 focus:ring-teal-500"
+                        />
+                      </div>
                     </div>
-                  </div>
-                </div>
+
+                    {resetModalError && (
+                      <div className="w-full flex items-center gap-2 p-2.5 bg-red-50 border border-red-400 rounded-xl text-red-700 text-xs font-bold mb-4">
+                        <AlertCircle className="w-4 h-4 shrink-0" />
+                        <span>{resetModalError}</span>
+                      </div>
+                    )}
+
+                    <div className="flex items-center gap-3 w-full">
+                      <div className="relative p-[3px] rounded-2xl overflow-hidden group flex-1 shadow-sm">
+                        <div className="absolute inset-[-100%] animate-[spin_4s_linear_infinite] bg-[conic-gradient(from_0deg,#000000_0%,#ffffff_25%,#000000_50%,#ffffff_75%,#000000_100%)] pointer-events-none" />
+                        <button
+                          type="button"
+                          onClick={() => setIsResetModalOpen(false)}
+                          className="relative w-full py-3 px-4 rounded-[13px] bg-white hover:bg-slate-50 text-slate-700 font-bold transition-colors flex items-center justify-center cursor-pointer"
+                        >
+                          إلغاء
+                        </button>
+                      </div>
+
+                      <div className="relative p-[3px] rounded-2xl overflow-hidden group flex-1 shadow-md">
+                        <div className="absolute inset-[-100%] animate-[spin_4s_linear_infinite] bg-[conic-gradient(from_0deg,#000000_0%,#ffffff_25%,#000000_50%,#ffffff_75%,#000000_100%)] pointer-events-none" />
+                        <button
+                          type="submit"
+                          className="relative w-full py-3 px-4 rounded-[13px] bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-700 hover:to-emerald-700 text-white font-bold transition-all hover:scale-[1.01] active:scale-[0.99] flex items-center justify-center cursor-pointer"
+                        >
+                          <span>حفظ ومتابعة</span>
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                ) : resetModalMode === 'change' ? (
+                  <form onSubmit={handleChangeAdminResetPassword} className="flex flex-col items-center text-center">
+                    <div className="w-16 h-16 rounded-2xl bg-indigo-50 border-2 border-slate-900 flex items-center justify-center mb-4 text-indigo-700 shadow-inner">
+                      <KeyRound className="w-8 h-8" />
+                    </div>
+
+                    <h3 className="text-xl font-black text-slate-900 mb-2">
+                      تغيير كلمة مرور مدير النظام
+                    </h3>
+
+                    <div className="w-full flex flex-col gap-3 mb-4 text-right">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-800 mb-1">
+                          كلمة المرور الحالية :
+                        </label>
+                        <div className="relative">
+                          <input
+                            type={showResetAdminPassword ? 'text' : 'password'}
+                            value={resetAdminCurrentPassword}
+                            onChange={(e) => {
+                              setResetAdminCurrentPassword(e.target.value);
+                              setResetModalError('');
+                            }}
+                            placeholder="أدخل كلمة المرور الحالية..."
+                            autoFocus
+                            className="w-full bg-slate-50 border-2 border-slate-800 rounded-xl px-4 py-2.5 text-slate-900 font-bold focus:outline-none focus:ring-2 focus:ring-teal-500"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowResetAdminPassword((prev) => !prev)}
+                            className="absolute left-3 rtl:left-3 rtl:right-auto ltr:right-3 ltr:left-auto top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800 cursor-pointer"
+                          >
+                            {showResetAdminPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-800 mb-1">
+                          كلمة المرور الجديدة :
+                        </label>
+                        <input
+                          type={showResetAdminPassword ? 'text' : 'password'}
+                          value={resetAdminNewPassword}
+                          onChange={(e) => {
+                            setResetAdminNewPassword(e.target.value);
+                            setResetModalError('');
+                          }}
+                          placeholder="أدخل كلمة المرور الجديدة..."
+                          className="w-full bg-slate-50 border-2 border-slate-800 rounded-xl px-4 py-2.5 text-slate-900 font-bold focus:outline-none focus:ring-2 focus:ring-teal-500"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-800 mb-1">
+                          تأكيد كلمة المرور الجديدة :
+                        </label>
+                        <input
+                          type={showResetAdminPassword ? 'text' : 'password'}
+                          value={resetAdminConfirmPassword}
+                          onChange={(e) => {
+                            setResetAdminConfirmPassword(e.target.value);
+                            setResetModalError('');
+                          }}
+                          placeholder="أعد إدخال كلمة المرور الجديدة..."
+                          className="w-full bg-slate-50 border-2 border-slate-800 rounded-xl px-4 py-2.5 text-slate-900 font-bold focus:outline-none focus:ring-2 focus:ring-teal-500"
+                        />
+                      </div>
+                    </div>
+
+                    {resetModalError && (
+                      <div className="w-full flex items-center gap-2 p-2.5 bg-red-50 border border-red-400 rounded-xl text-red-700 text-xs font-bold mb-4">
+                        <AlertCircle className="w-4 h-4 shrink-0" />
+                        <span>{resetModalError}</span>
+                      </div>
+                    )}
+
+                    <div className="flex items-center gap-3 w-full">
+                      <div className="relative p-[3px] rounded-2xl overflow-hidden group flex-1 shadow-sm">
+                        <div className="absolute inset-[-100%] animate-[spin_4s_linear_infinite] bg-[conic-gradient(from_0deg,#000000_0%,#ffffff_25%,#000000_50%,#ffffff_75%,#000000_100%)] pointer-events-none" />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setResetModalError('');
+                            setResetAdminCurrentPassword('');
+                            setResetAdminNewPassword('');
+                            setResetAdminConfirmPassword('');
+                            setResetModalMode('confirm');
+                          }}
+                          className="relative w-full py-3 px-4 rounded-[13px] bg-white hover:bg-slate-50 text-slate-700 font-bold transition-colors flex items-center justify-center cursor-pointer"
+                        >
+                          رجوع
+                        </button>
+                      </div>
+
+                      <div className="relative p-[3px] rounded-2xl overflow-hidden group flex-1 shadow-md">
+                        <div className="absolute inset-[-100%] animate-[spin_4s_linear_infinite] bg-[conic-gradient(from_0deg,#000000_0%,#ffffff_25%,#000000_50%,#ffffff_75%,#000000_100%)] pointer-events-none" />
+                        <button
+                          type="submit"
+                          className="relative w-full py-3 px-4 rounded-[13px] bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white font-bold transition-all hover:scale-[1.01] active:scale-[0.99] flex items-center justify-center cursor-pointer"
+                        >
+                          <span>حفظ التغيير</span>
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                ) : (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      handleResetSystem();
+                    }}
+                    className="flex flex-col items-center text-center"
+                  >
+                    <div className="w-16 h-16 rounded-2xl bg-teal-50 border-2 border-slate-900 flex items-center justify-center mb-4 text-teal-700 shadow-inner">
+                      <Settings className="w-8 h-8" />
+                    </div>
+
+                    <h3 className="text-xl font-black text-slate-900 mb-2">
+                      ضبط وتهيئة النظام
+                    </h3>
+
+                    <p className="text-sm text-slate-600 mb-4 leading-relaxed">
+                      مسح البيانات المحفوظة للبدء من جديد
+                      <br />
+                      <span className="text-xs text-amber-600 font-semibold block mt-1.5">
+                        ⚠️ سيتم تفريغ كافة البيانات والدرجات المدخلة والعودة للوضع الابتدائي للنظام.
+                      </span>
+                    </p>
+
+                    {resetModalSuccessMsg && (
+                      <div className="w-full flex items-center gap-2 p-2.5 bg-emerald-50 border border-emerald-400 rounded-xl text-emerald-800 text-xs font-bold mb-3 text-right">
+                        <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+                        <span>{resetModalSuccessMsg}</span>
+                      </div>
+                    )}
+
+                    <div className="w-full text-right mb-3">
+                      <label className="flex items-center gap-1.5 text-xs font-bold text-slate-800 mb-1.5">
+                        <Lock className="w-3.5 h-3.5 text-red-600" />
+                        <span>أدخل كلمة مرور مدير النظام لتنفيذ الأمر :</span>
+                      </label>
+                      <div className="relative">
+                        <input
+                          type={showResetAdminPassword ? 'text' : 'password'}
+                          value={resetAdminPasswordInput}
+                          onChange={(e) => {
+                            setResetAdminPasswordInput(e.target.value);
+                            setResetModalError('');
+                          }}
+                          placeholder="كلمة مرور مدير النظام..."
+                          autoFocus
+                          className="w-full bg-slate-50 border-2 border-slate-800 rounded-xl px-4 py-2.5 text-slate-900 font-bold focus:outline-none focus:ring-2 focus:ring-red-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowResetAdminPassword((prev) => !prev)}
+                          className="absolute left-3 rtl:left-3 rtl:right-auto ltr:right-3 ltr:left-auto top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800 cursor-pointer"
+                        >
+                          {showResetAdminPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                      <div className="flex justify-start mt-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setResetModalError('');
+                            setResetModalSuccessMsg('');
+                            setResetAdminCurrentPassword('');
+                            setResetAdminNewPassword('');
+                            setResetAdminConfirmPassword('');
+                            setResetModalMode('change');
+                          }}
+                          className="text-xs font-bold text-teal-700 hover:text-teal-900 hover:underline cursor-pointer"
+                        >
+                          تغيير كلمة مرور مدير النظام
+                        </button>
+                      </div>
+                    </div>
+
+                    {resetModalError && (
+                      <div className="w-full flex items-center gap-2 p-2.5 bg-red-50 border border-red-400 rounded-xl text-red-700 text-xs font-bold mb-4">
+                        <AlertCircle className="w-4 h-4 shrink-0" />
+                        <span>{resetModalError}</span>
+                      </div>
+                    )}
+
+                    <div className="flex items-center gap-3 w-full mt-1">
+                      {/* Cancel Button with animated black border */}
+                      <div className="relative p-[3px] rounded-2xl overflow-hidden group flex-1 shadow-sm">
+                        <div className="absolute inset-[-100%] animate-[spin_4s_linear_infinite] bg-[conic-gradient(from_0deg,#000000_0%,#ffffff_25%,#000000_50%,#ffffff_75%,#000000_100%)] pointer-events-none" />
+                        <button
+                          type="button"
+                          onClick={() => setIsResetModalOpen(false)}
+                          className="relative w-full py-3 px-4 rounded-[13px] bg-white hover:bg-slate-50 text-slate-700 font-bold transition-colors flex items-center justify-center cursor-pointer"
+                        >
+                          إلغاء
+                        </button>
+                      </div>
+
+                      {/* Confirm Button with animated black border */}
+                      <div className="relative p-[3px] rounded-2xl overflow-hidden group flex-1 shadow-md">
+                        <div className="absolute inset-[-100%] animate-[spin_4s_linear_infinite] bg-[conic-gradient(from_0deg,#000000_0%,#ffffff_25%,#000000_50%,#ffffff_75%,#000000_100%)] pointer-events-none" />
+                        <button
+                          type="submit"
+                          className="relative w-full py-3 px-4 rounded-[13px] bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-700 hover:to-emerald-700 text-white font-bold transition-all hover:scale-[1.01] active:scale-[0.99] flex items-center justify-center cursor-pointer"
+                        >
+                          <span>تأكيد</span>
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                )}
               </motion.div>
             </div>
           )}
@@ -3025,6 +3379,7 @@ export default function App() {
         <Suspense fallback={null}>
           <FooterBanner lang={lang} isFooterEnabled={isDefaultFooterEnabled} />
         </Suspense>
+        <SystemAdminPasswordPrompt />
       </div>
     </div>
   );

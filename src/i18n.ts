@@ -274,6 +274,7 @@ const baseArTranslations = {
     committeeNumber: 'رقم اللجنة',
     studentsPerCommittee: 'إعدادات اللجنة',
     studentsPerCommitteeLabel: 'عدد الطلاب فى اللجنة الواحدة',
+    startCommitteeNumberLabel: 'رقم بداية اللجان',
     insertCommitteeNumbers: 'إدراج أرقام اللجان',
     generateSeatNumbers: 'توليد أرقام جلوس',
     generateSecretNumbers: 'توليد الأرقام السرية',

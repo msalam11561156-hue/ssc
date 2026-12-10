@@ -765,6 +765,7 @@ export function useScoreGridClipboard({
       const target = e.target as HTMLElement | null;
       if (!target) return;
       if (target.closest('[data-grid-clipboard-toolbar="true"]')) return;
+      if (target.closest('[data-system-admin-modal="true"]')) return;
       if (tableRef.current && tableRef.current.contains(target)) return;
       inlineEditingCellRef.current = null;
       if (selectionRef.current) {

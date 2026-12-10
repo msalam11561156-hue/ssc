@@ -4501,6 +4501,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
     let mergeLast = false;
     let distributionMode: 'uniform' | 'custom' = 'uniform';
     let customCommitteeCounts: number[] = [];
+    let startCommitteeNumber = 1;
     try {
       const sysSuffix = systemType && systemType !== 'regular' ? `_${systemType}` : '';
       const committeeStorageKey = `${stage || 'default'}_${selectedGrade || 'default'}${sysSuffix}`;
@@ -4525,10 +4526,13 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
               .map((v: any) => Number(v))
               .filter((n: number) => Number.isFinite(n) && n >= 1);
           }
+          if (Number(gradeEntry.startCommitteeNumber) >= 1) {
+            startCommitteeNumber = Math.floor(Number(gradeEntry.startCommitteeNumber));
+          }
         }
       }
     } catch {}
-    return { commSize, mergeLast, distributionMode, customCommitteeCounts };
+    return { commSize, mergeLast, distributionMode, customCommitteeCounts, startCommitteeNumber };
   };
 
   const {
@@ -4553,23 +4557,25 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
       mergeLast: semMergeLast,
       distributionMode: semDistMode,
       customCommitteeCounts: semCustomCounts,
+      startCommitteeNumber: semStartCommitteeNumber,
     } = getCommitteeSettingsForGradeSem(targetSem);
 
+    const startOffset = Math.max(1, semStartCommitteeNumber) - 1;
     const totalStudents = students.length;
-    let computedCommNum = 1;
+    let computedCommNum = startOffset + 1;
     if (semDistMode === 'custom' && semCustomCounts.length > 0) {
       let acc = 0;
       let assigned = false;
       for (let cIdx = 0; cIdx < semCustomCounts.length; cIdx++) {
         acc += semCustomCounts[cIdx];
         if (globalIdx < acc) {
-          computedCommNum = cIdx + 1;
+          computedCommNum = startOffset + cIdx + 1;
           assigned = true;
           break;
         }
       }
       if (!assigned) {
-        computedCommNum = semCustomCounts.length + 1 + Math.floor((globalIdx - acc) / semCommSize);
+        computedCommNum = startOffset + semCustomCounts.length + 1 + Math.floor((globalIdx - acc) / semCommSize);
       }
     } else {
       const fullComms = Math.floor(totalStudents / semCommSize);
@@ -4579,6 +4585,7 @@ export async function exportStudentsDataToPdf(options: ExportStudentsPdfOptions)
       if (semMergeLast && hasIncLast && computedCommNum > fullComms) {
         computedCommNum = fullComms;
       }
+      computedCommNum += startOffset;
     }
     return (
       student.committeeNumbers?.[targetSem]?.trim() ||

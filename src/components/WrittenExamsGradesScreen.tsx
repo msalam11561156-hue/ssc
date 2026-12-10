@@ -35,6 +35,7 @@ import { buildAvailableClasses, getClassColumnWidthPx } from '../utils/customCla
 import { validateAllStudentsComplete } from '../utils/validateBlankControlSheet';
 import { IncompleteStudentsAlertModal } from './IncompleteStudentsAlertModal';
 import { ControlSheetExportModal } from './ControlSheetExportModal';
+import { requireSystemAdminPassword } from '../utils/systemAdminPassword';
 
 const GradingSettingsModal = lazy(() => import('./GradingSettingsModal').then(m => ({ default: m.GradingSettingsModal })));
 const AdvancedStatsModal = lazy(() => import('./AdvancedStatsModal').then(m => ({ default: m.AdvancedStatsModal })));
@@ -3296,7 +3297,18 @@ export const WrittenExamsGradesScreen: React.FC<WrittenExamsGradesScreenProps> =
                         />
 
                         <ActionMenuButton
-                          onClick={() => { setIsActionMenuOpen(false); setIsDeleteFieldModalOpen(true); }}
+                          onClick={async () => {
+                            setIsActionMenuOpen(false);
+                            const authorized = await requireSystemAdminPassword({
+                              description: applyTechnicalAssessmentTerms(
+                                'يرجى إدخال كلمة مرور مدير النظام لحذف مادة دراسية.',
+                                educationType,
+                                stage
+                              ),
+                            });
+                            if (!authorized) return;
+                            setIsDeleteFieldModalOpen(true);
+                          }}
                           icon={<Trash2 className="w-4 h-4" />}
                           text={applyTechnicalAssessmentTerms((t as any).deleteSubject || 'حذف مادة دراسية', educationType, stage)}
                           bgGradient="bg-[linear-gradient(to_right,#f97316,#ef4444,#f97316)]"

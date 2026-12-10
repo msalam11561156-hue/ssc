@@ -298,11 +298,17 @@ export function writeCommitteeCountToSettings(
       nextCommitteeSize = Math.max(1, Math.ceil(total / effectiveCount));
     }
 
+    const prevStartCommitteeNumber =
+      Number(existing?.startCommitteeNumber) >= 1
+        ? Math.floor(Number(existing.startCommitteeNumber))
+        : 1;
+
     const updatedPayload = {
       committeeSize: nextCommitteeSize,
       mergeLastCommittee: prevMerge,
       distributionMode: safeCount > 0 ? 'custom' : existing?.distributionMode || 'uniform',
       customCommitteeCounts: nextCustomCounts,
+      startCommitteeNumber: prevStartCommitteeNumber,
     };
 
     parsed[`${committeeStorageKey}_${semSuffix}`] = updatedPayload;
@@ -327,6 +333,7 @@ export interface GradeCommitteeSettingsState {
   mergeLastCommittee: boolean;
   distributionMode: 'uniform' | 'custom';
   customCommitteeCounts: (number | '')[];
+  startCommitteeNumber: number | '';
   semSuffix: 'first' | 'second';
 }
 
@@ -345,6 +352,7 @@ export function readFullCommitteeSettingsForGrade(
     mergeLastCommittee: false,
     distributionMode: 'uniform',
     customCommitteeCounts: [],
+    startCommitteeNumber: 1,
     semSuffix,
   };
 
@@ -372,6 +380,10 @@ export function readFullCommitteeSettingsForGrade(
         typeof entry.mergeLastCommittee === 'boolean' ? entry.mergeLastCommittee : false,
       distributionMode: entry.distributionMode === 'custom' ? 'custom' : 'uniform',
       customCommitteeCounts: validCustom,
+      startCommitteeNumber:
+        Number(entry.startCommitteeNumber) >= 1
+          ? Math.floor(Number(entry.startCommitteeNumber))
+          : 1,
       semSuffix,
     };
   } catch {
@@ -400,11 +412,17 @@ export function saveFullCommitteeSettingsForGrade(
       .map((v) => Number(v))
       .filter((n) => Number.isFinite(n) && n >= 1);
 
+    const validStartCommittee =
+      typeof settings.startCommitteeNumber === 'number' && settings.startCommitteeNumber >= 1
+        ? Math.floor(settings.startCommitteeNumber)
+        : 1;
+
     const payload = {
       committeeSize: validSize,
       mergeLastCommittee: settings.mergeLastCommittee,
       distributionMode: settings.distributionMode,
       customCommitteeCounts: validCustom,
+      startCommitteeNumber: validStartCommittee,
     };
 
     parsed[`${committeeStorageKey}_${semSuffix}`] = payload;

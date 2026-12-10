@@ -5,6 +5,7 @@ import { FAST_BACKDROP_FADE, FAST_MODAL_FLIP } from '../utils/flipAnimation';
 import { applyEntityTerms } from '../i18n';
 import { formatNumberDigits, NumberLang } from '../utils/numberLangHelper';
 import { Language } from '../types';
+import { requireSystemAdminPassword } from '../utils/systemAdminPassword';
 
 export interface CommitteeSettingsModalProps {
   isOpen: boolean;
@@ -26,6 +27,9 @@ export interface CommitteeSettingsModalProps {
   lang?: Language;
   numberLang?: NumberLang;
   studentsPerCommitteeLabel?: string;
+  startCommitteeNumber: number | '';
+  onStartCommitteeNumberChange: (val: number | '') => void;
+  startCommitteeNumberLabel?: string;
 }
 
 export const CommitteeSettingsModal: React.FC<CommitteeSettingsModalProps> = ({
@@ -48,6 +52,9 @@ export const CommitteeSettingsModal: React.FC<CommitteeSettingsModalProps> = ({
   lang = 'ar' as Language,
   numberLang = 'ar' as NumberLang,
   studentsPerCommitteeLabel,
+  startCommitteeNumber,
+  onStartCommitteeNumberChange,
+  startCommitteeNumberLabel,
 }) => {
   const isFirstSemModal = committeeModalSemester === 'first';
   const semName = isFirstSemModal ? 'الفصل الدراسي الأول' : 'الفصل الدراسي الثانى';
@@ -76,6 +83,11 @@ export const CommitteeSettingsModal: React.FC<CommitteeSettingsModalProps> = ({
     return list.length > 0 ? list : [totalStudents];
   };
 
+  const effectiveStartNum =
+    typeof startCommitteeNumber === 'number' && startCommitteeNumber >= 1
+      ? Math.floor(startCommitteeNumber)
+      : 1;
+
   const getArabicCommitteeOrdinal = (idx: number): string => {
     const ordinals = [
       'الأولى',
@@ -99,9 +111,11 @@ export const CommitteeSettingsModal: React.FC<CommitteeSettingsModalProps> = ({
       'التاسعة عشرة',
       'العشرون',
     ];
-    return idx < ordinals.length
-      ? `اللجنة ${ordinals[idx]}`
-      : `اللجنة ${formatNumberDigits(idx + 1, numberLang)}`;
+    const actualNum = effectiveStartNum + idx;
+    if (effectiveStartNum === 1 && idx < ordinals.length) {
+      return `اللجنة ${ordinals[idx]}`;
+    }
+    return `اللجنة ${formatNumberDigits(actualNum, numberLang)}`;
   };
 
   const allocatedSum = customCounts.reduce(
@@ -229,33 +243,65 @@ export const CommitteeSettingsModal: React.FC<CommitteeSettingsModalProps> = ({
 
                 {distMode === 'uniform' ? (
                   <>
-                    <div className="w-full max-w-xs relative flex flex-col gap-2">
-                      <label className="text-slate-800 font-bold text-center">
-                        {studentsPerCommitteeLabel || 'عدد الطلاب فى اللجنة الواحدة'}
-                      </label>
-                      <input
-                        type="number"
-                        min="1"
-                        value={committeeSize}
-                        onChange={(e) => {
-                          const raw = e.target.value;
-                          if (raw === '') {
-                            onCommitteeSizeChange('');
-                          } else {
-                            const num = parseInt(raw, 10);
-                            if (!isNaN(num) && num >= 1) {
-                              onCommitteeSizeChange(num);
+                    <div className="w-full max-w-xl grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="relative flex flex-col gap-2">
+                        <label className="text-slate-800 font-bold text-center">
+                          {studentsPerCommitteeLabel || 'عدد الطلاب فى اللجنة الواحدة'}
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          value={committeeSize}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            if (raw === '') {
+                              onCommitteeSizeChange('');
+                            } else {
+                              const num = parseInt(raw, 10);
+                              if (!isNaN(num) && num >= 1) {
+                                onCommitteeSizeChange(num);
+                              }
                             }
-                          }
-                        }}
-                        onBlur={() => {
-                          if (committeeSize === '' || Number(committeeSize) < 1) {
-                            onCommitteeSizeChange(20);
-                          }
-                        }}
-                        className="w-full bg-white/80 backdrop-blur-sm border border-black p-4 rounded-xl text-center font-bold text-3xl text-slate-800 outline-none focus:ring-4 ring-emerald-500/40 focus:border-emerald-700 transition-all shadow-inner"
-                        dir="ltr"
-                      />
+                          }}
+                          onBlur={() => {
+                            if (committeeSize === '' || Number(committeeSize) < 1) {
+                              onCommitteeSizeChange(20);
+                            }
+                          }}
+                          className="w-full bg-white/80 backdrop-blur-sm border border-black p-4 rounded-xl text-center font-bold text-3xl text-slate-800 outline-none focus:ring-4 ring-emerald-500/40 focus:border-emerald-700 transition-all shadow-inner"
+                          dir="ltr"
+                        />
+                      </div>
+
+                      <div className="relative flex flex-col gap-2">
+                        <label className="text-slate-800 font-bold text-center">
+                          {startCommitteeNumberLabel || 'رقم بداية اللجان'}
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          value={startCommitteeNumber}
+                          onFocus={(e) => e.target.select()}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            if (raw === '') {
+                              onStartCommitteeNumberChange('');
+                            } else {
+                              const num = parseInt(raw, 10);
+                              if (!isNaN(num) && num >= 1) {
+                                onStartCommitteeNumberChange(num);
+                              }
+                            }
+                          }}
+                          onBlur={() => {
+                            if (startCommitteeNumber === '' || Number(startCommitteeNumber) < 1) {
+                              onStartCommitteeNumberChange(1);
+                            }
+                          }}
+                          className="w-full bg-white/80 backdrop-blur-sm border border-black p-4 rounded-xl text-center font-bold text-3xl text-slate-800 outline-none focus:ring-4 ring-emerald-500/40 focus:border-emerald-700 transition-all shadow-inner"
+                          dir="ltr"
+                        />
+                      </div>
                     </div>
 
                     <div className="w-full bg-white/85 backdrop-blur-sm border border-black rounded-2xl p-4 sm:p-5 flex flex-col gap-3 shadow-sm text-right">
@@ -313,6 +359,38 @@ export const CommitteeSettingsModal: React.FC<CommitteeSettingsModalProps> = ({
                   </>
                 ) : (
                   <div className="w-full bg-white/90 backdrop-blur-sm border border-black rounded-2xl p-4 sm:p-5 flex flex-col gap-3.5 shadow-sm">
+                    {/* Start Committee Number Row */}
+                    <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border border-black bg-slate-50/90">
+                      <label className="font-black text-sm text-slate-900">
+                        {startCommitteeNumberLabel || 'رقم بداية اللجان'}
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        value={startCommitteeNumber}
+                        onFocus={(e) => e.target.select()}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          if (raw === '') {
+                            onStartCommitteeNumberChange('');
+                          } else {
+                            const num = parseInt(raw, 10);
+                            if (!isNaN(num) && num >= 1) {
+                              onStartCommitteeNumberChange(num);
+                            }
+                          }
+                        }}
+                        onBlur={() => {
+                          if (startCommitteeNumber === '' || Number(startCommitteeNumber) < 1) {
+                            onStartCommitteeNumberChange(1);
+                          }
+                        }}
+                        className="w-28 h-10 bg-white border border-black rounded-xl text-center font-black text-lg text-slate-900 outline-none focus:ring-2 focus:ring-emerald-500"
+                        dir="ltr"
+                        aria-label={startCommitteeNumberLabel || 'رقم بداية اللجان'}
+                      />
+                    </div>
+
                     {/* Total / Allocated / Remaining Bar */}
                     <div className="grid grid-cols-3 gap-2 text-center">
                       <div className="p-2.5 rounded-xl bg-slate-100 border border-black">
@@ -385,7 +463,11 @@ export const CommitteeSettingsModal: React.FC<CommitteeSettingsModalProps> = ({
                               {normalizedList.length > 1 && (
                                 <button
                                   type="button"
-                                  onClick={() => {
+                                  onClick={async () => {
+                                    const authorized = await requireSystemAdminPassword({
+                                      description: 'يرجى إدخال كلمة مرور مدير النظام لحذف اللجنة.',
+                                    });
+                                    if (!authorized) return;
                                     onCustomCountsChange(
                                       normalizedList.filter((_, idx) => idx !== cIdx)
                                     );
@@ -466,9 +548,16 @@ export const CommitteeSettingsModal: React.FC<CommitteeSettingsModalProps> = ({
                 )}
 
                 <div className="w-full bg-white/85 backdrop-blur-sm border border-black rounded-2xl px-4 py-2.5 flex items-center justify-center gap-4 shadow-sm">
-                  <span className="text-slate-800 font-black text-sm sm:text-base text-center">
-                    عدد اللجان وفقا للإعدادات السابقة
-                  </span>
+                  <div className="flex flex-col items-center text-center">
+                    <span className="text-slate-800 font-black text-sm sm:text-base text-center">
+                      عدد اللجان وفقا للإعدادات السابقة
+                    </span>
+                    {committeesCount > 0 && (
+                      <span className="text-slate-600 font-bold text-xs mt-0.5">
+                        {`ترقيم اللجان : من لجنة ${formatNumberDigits(effectiveStartNum, numberLang)} إلى لجنة ${formatNumberDigits(effectiveStartNum + committeesCount - 1, numberLang)}`}
+                      </span>
+                    )}
+                  </div>
                   <div
                     className={`w-12 h-12 rounded-full border border-black shadow-md flex items-center justify-center text-white font-black text-2xl font-mono shrink-0 ${
                       isFirstSemModal

@@ -5,6 +5,7 @@ import { FAST_BACKDROP_FADE, FAST_MODAL_FLIP } from '../utils/flipAnimation';
 import { Language, SchoolData } from '../types';
 import { importStaffNamesFromFile } from '../utils/importStudentsFromFile';
 import { SaqiaStageSemesterBanner } from './SaqiaCornerRibbon';
+import { requireSystemAdminPassword } from '../utils/systemAdminPassword';
 
 export type SaqiaWorkDay =
   | 'السبت'
@@ -206,7 +207,11 @@ export const DigitalSaqiaStaffModal: React.FC<DigitalSaqiaStaffModalProps> = ({
     }
   };
 
-  const handleDeleteMember = (id: string) => {
+  const handleDeleteMember = async (id: string) => {
+    const authorized = await requireSystemAdminPassword({
+      description: 'يرجى إدخال كلمة مرور مدير النظام لحذف هذا العضو.',
+    });
+    if (!authorized) return;
     setCurrentList((prev) => prev.filter((item) => item.id !== id));
   };
 

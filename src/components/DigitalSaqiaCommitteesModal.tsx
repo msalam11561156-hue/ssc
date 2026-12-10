@@ -18,6 +18,7 @@ import {
 import { CommitteeSettingsModal } from './CommitteeSettingsModal';
 import { NumberLang } from '../utils/numberLangHelper';
 import { SaqiaStageSemesterBanner } from './SaqiaCornerRibbon';
+import { requireSystemAdminPassword } from '../utils/systemAdminPassword';
 
 export interface SaqiaGrade {
   id: string;
@@ -448,7 +449,11 @@ export const DigitalSaqiaCommitteesModal: React.FC<DigitalSaqiaCommitteesModalPr
     setCustomGradeInput('');
   };
 
-  const handleDeleteGrade = (gradeId: string) => {
+  const handleDeleteGrade = async (gradeId: string) => {
+    const authorized = await requireSystemAdminPassword({
+      description: 'يرجى إدخال كلمة مرور مدير النظام لحذف الصف الدراسي.',
+    });
+    if (!authorized) return;
     const nextGrades = grades.filter((g) => g.id !== gradeId);
     const nextCommittees = committees
       .map((c) => ({
@@ -567,6 +572,7 @@ export const DigitalSaqiaCommitteesModal: React.FC<DigitalSaqiaCommitteesModalPr
           mergeLastCommittee: next.mergeLastCommittee,
           distributionMode: next.distributionMode,
           customCommitteeCounts: next.customCommitteeCounts,
+          startCommitteeNumber: next.startCommitteeNumber,
         },
         schoolData
       );
@@ -581,6 +587,11 @@ export const DigitalSaqiaCommitteesModal: React.FC<DigitalSaqiaCommitteesModalPr
       typeof settingsModalState.committeeSize === 'number' && settingsModalState.committeeSize >= 1
         ? settingsModalState.committeeSize
         : 20;
+    const normalizedStart =
+      typeof settingsModalState.startCommitteeNumber === 'number' &&
+      settingsModalState.startCommitteeNumber >= 1
+        ? Math.floor(settingsModalState.startCommitteeNumber)
+        : 1;
 
     saveFullCommitteeSettingsForGrade(
       targetGradeKey,
@@ -589,6 +600,7 @@ export const DigitalSaqiaCommitteesModal: React.FC<DigitalSaqiaCommitteesModalPr
         mergeLastCommittee: settingsModalState.mergeLastCommittee,
         distributionMode: settingsModalState.distributionMode,
         customCommitteeCounts: settingsModalState.customCommitteeCounts,
+        startCommitteeNumber: normalizedStart,
       },
       schoolData
     );
@@ -638,7 +650,11 @@ export const DigitalSaqiaCommitteesModal: React.FC<DigitalSaqiaCommitteesModalPr
     setSettingsModalState(null);
   };
 
-  const handleDeleteCommittee = (committeeId: string) => {
+  const handleDeleteCommittee = async (committeeId: string) => {
+    const authorized = await requireSystemAdminPassword({
+      description: 'يرجى إدخال كلمة مرور مدير النظام لحذف اللجنة.',
+    });
+    if (!authorized) return;
     const nextCommittees = committees.filter((c) => c.id !== committeeId);
     const syncedGrades = syncAllGradesToCommitteeSettings(grades, nextCommittees);
     setCommittees(nextCommittees);
@@ -1150,6 +1166,10 @@ export const DigitalSaqiaCommitteesModal: React.FC<DigitalSaqiaCommitteesModalPr
               customCounts={settingsModalState.customCommitteeCounts}
               onCustomCountsChange={(val) =>
                 updateSettingsModalAndSave((prev) => ({ ...prev, customCommitteeCounts: val }))
+              }
+              startCommitteeNumber={settingsModalState.startCommitteeNumber}
+              onStartCommitteeNumberChange={(val) =>
+                updateSettingsModalAndSave((prev) => ({ ...prev, startCommitteeNumber: val }))
               }
               totalStudents={getTotalStudentsForGrade(
                 settingsModalState.gradeKey,

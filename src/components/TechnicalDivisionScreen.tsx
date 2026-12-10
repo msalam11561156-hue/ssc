@@ -3,6 +3,7 @@ import { translations } from '../i18n';
 import { Language } from '../types';
 import { ArrowLeft, ArrowRight, Layers, Plus, Trash2, CheckCircle2, AlertCircle } from 'lucide-react';
 import { motion } from 'motion/react';
+import { requireSystemAdminPassword } from '../utils/systemAdminPassword';
 
 interface TechnicalDivisionScreenProps {
   lang: Language;
@@ -131,8 +132,14 @@ export const TechnicalDivisionScreen: React.FC<TechnicalDivisionScreenProps> = (
     insertDivision(newDivisionText);
   };
 
-  const handleDeleteSelected = () => {
+  const handleDeleteSelected = async () => {
     if (!selectedDivision) return;
+    const authorized = await requireSystemAdminPassword({
+      description: isAr
+        ? 'يرجى إدخال كلمة مرور مدير النظام لحذف الشعبة المحددة.'
+        : 'يرجى إدخال كلمة مرور مدير النظام لحذف الشعبة المحددة.',
+    });
+    if (!authorized) return;
     const updated = savedDivisions.filter((d) => d !== selectedDivision);
     setSavedDivisions(updated);
     saveDivisionsToStorage(storageKey, updated);

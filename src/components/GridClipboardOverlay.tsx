@@ -2,6 +2,7 @@ import React from 'react';
 import { Copy, ClipboardPaste, Trash2, X } from 'lucide-react';
 import { formatNumberDigits, NumberLang } from '../utils/numberLangHelper';
 import { NormalizedGridBounds } from '../hooks/useScoreGridClipboard';
+import { requireSystemAdminPassword } from '../utils/systemAdminPassword';
 
 interface GridClipboardOverlayProps {
   normalizedSelection: NormalizedGridBounds | null;
@@ -72,7 +73,13 @@ export const GridClipboardOverlay: React.FC<GridClipboardOverlayProps> = ({
           <button
             type="button"
             onMouseDown={(e) => e.preventDefault()}
-            onClick={onClear}
+            onClick={async () => {
+              const authorized = await requireSystemAdminPassword({
+                description: 'يرجى إدخال كلمة مرور مدير النظام لمسح بيانات الخلايا المحددة.',
+              });
+              if (!authorized) return;
+              onClear();
+            }}
             className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border-2 border-slate-900 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs sm:text-sm font-black transition-colors active:scale-95"
             title="مسح الخلايا المحددة (Delete)"
           >

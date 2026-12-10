@@ -5,6 +5,7 @@ import { X, Megaphone, Save, RotateCcw, Plus, Trash2, LayoutTemplate, Eye } from
 import { getDeviceId } from '../utils/activationManager';
 import { PasswordModal } from './PasswordModal';
 import { getCachedAdPrivilegeExample } from '../utils/offlineAssetCache';
+import { requireSystemAdminPassword } from '../utils/systemAdminPassword';
 
 interface AdvertisingPrivilegeModalProps {
   isOpen: boolean;
@@ -156,8 +157,12 @@ export const AdvertisingPrivilegeModal: React.FC<AdvertisingPrivilegeModalProps>
     setSlots([...slots, { grade: '', text: '' }]);
   };
 
-  const removeSlot = (index: number) => {
-    setSlots(slots.filter((_, i) => i !== index));
+  const removeSlot = async (index: number) => {
+    const authorized = await requireSystemAdminPassword({
+      description: 'يرجى إدخال كلمة مرور مدير النظام لحذف هذا الإعلان.',
+    });
+    if (!authorized) return;
+    setSlots((prev) => prev.filter((_, i) => i !== index));
   };
 
   const updateSlot = (index: number, field: 'grade' | 'text', value: string) => {
