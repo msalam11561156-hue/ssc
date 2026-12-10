@@ -2137,7 +2137,9 @@ export default function App() {
                     </h3>
 
                     <p className="text-sm text-slate-600 mb-5 leading-relaxed">
-                      قم بإنشاء كلمة مرور خاصة بمدير النظام لحماية أمر «ضبط وتهيئة النظام».
+                      قم بإنشاء كلمة مرور خاصة بمدير النظام لحماية اجراء
+                      <br />
+                      <span className="font-black text-slate-800">ضبط وتهيئة النظام</span>
                     </p>
 
                     <div className="w-full flex flex-col gap-3 mb-4 text-right">

@@ -1,68 +1,109 @@
-export async function downloadControlWorkGuide() {
-  const printWindow = window.open('', '_blank');
-  if (!printWindow) {
-    alert('يرجى السماح بفتح النوافذ المنبثقة لطباعة دليل أعمال الكنترول.');
-    return;
+import { idbGet, idbSet } from './idbStorage';
+
+const CONTROL_GUIDE_PRIMARY_URL = '/docs/control-work-guide.pdf';
+const CONTROL_GUIDE_FALLBACK_URL = '/assets/aistudio/___________________________________________2026_-_2027_31965f02.pdf';
+const CONTROL_GUIDE_IDB_KEY = 'offline_control_work_guide_pdf_2026_2027_v1';
+const CONTROL_GUIDE_DOWNLOAD_FILENAME = 'دليل أعمال التقييم والإمتحانات 2026 - 2027.pdf';
+
+let memoryPdfBuffer: ArrayBuffer | null = null;
+let inflightFetchPromise: Promise<ArrayBuffer> | null = null;
+
+function isValidPdfBuffer(input: ArrayBuffer | Uint8Array): boolean {
+  const view = input instanceof Uint8Array ? input : new Uint8Array(input);
+  if (view.byteLength < 5) return false;
+  // "%PDF-"
+  return (
+    view[0] === 0x25 &&
+    view[1] === 0x50 &&
+    view[2] === 0x44 &&
+    view[3] === 0x46 &&
+    view[4] === 0x2d
+  );
+}
+
+async function fetchPdfBufferFromUrl(url: string): Promise<ArrayBuffer> {
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`Failed to fetch PDF (${response.status}): ${url}`);
+  }
+  const buffer = await response.arrayBuffer();
+  if (!isValidPdfBuffer(buffer)) {
+    throw new Error(`Invalid PDF file received from: ${url}`);
+  }
+  return buffer;
+}
+
+export async function getCachedControlWorkGuideBuffer(): Promise<ArrayBuffer> {
+  if (memoryPdfBuffer && isValidPdfBuffer(memoryPdfBuffer)) {
+    return memoryPdfBuffer;
   }
 
-  printWindow.document.write(`
-    <!DOCTYPE html>
-    <html lang="ar" dir="rtl">
-    <head>
-      <meta charset="UTF-8">
-      <title>دليل أعمال الكنترول المدرسي</title>
-      <style>
-        body { font-family: 'Cairo', Tahoma, sans-serif; padding: 40px; color: #1e293b; background: #f8fafc; line-height: 1.8; }
-        .container { max-width: 900px; margin: 0 auto; background: white; padding: 40px; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); }
-        h1 { text-align: center; color: #0f172a; margin-bottom: 8px; font-size: 26px; }
-        h2 { color: #2563eb; border-bottom: 2px solid #e2e8f0; padding-bottom: 8px; margin-top: 32px; font-size: 20px; }
-        p, li { font-size: 15px; color: #334155; }
-        ul { padding-right: 20px; }
-        .footer { text-align: center; margin-top: 40px; font-size: 13px; color: #64748b; border-top: 1px solid #e2e8f0; padding-top: 20px; }
-        @media print {
-          body { background: white; padding: 0; }
-          .container { box-shadow: none; padding: 20px; }
-          .no-print { display: none; }
-        }
-        .btn { display: inline-block; background: #2563eb; color: white; padding: 10px 24px; border-radius: 8px; text-decoration: none; font-weight: bold; margin-bottom: 20px; cursor: pointer; border: none; }
-        .btn:hover { background: #1d4ed8; }
-      </style>
-    </head>
-    <body>
-      <div class="container">
-        <div style="text-align: center;" class="no-print">
-          <button class="btn" onclick="window.print()">طباعة الدليل / حفظ PDF</button>
-        </div>
-        <h1>دليل أعمال الكنترول المدرسي والنظم الإمتحانية</h1>
-        <p style="text-align: center; color: #64748b; margin-bottom: 30px;">مرجع شامل لضبط أعمال الامتحانات ورصد الدرجات والكنترول</p>
+  try {
+    const cached = await idbGet(CONTROL_GUIDE_IDB_KEY);
+    if (cached instanceof ArrayBuffer && isValidPdfBuffer(cached)) {
+      memoryPdfBuffer = cached;
+      return cached;
+    }
+    if (cached instanceof Uint8Array && isValidPdfBuffer(cached)) {
+      const copiedBuffer = new Uint8Array(cached).buffer;
+      memoryPdfBuffer = copiedBuffer;
+      return copiedBuffer;
+    }
+  } catch {
+    // Continue to network/static asset fetch
+  }
 
-        <h2>1. تشكيل لجنة الكنترول والمهام الأساسية</h2>
-        <ul>
-          <li><strong>رئيس الكنترول:</strong> المسؤول الأول عن أعمال الكنترول وإدارة وتأمين حجرة الكنترول وحفظ السرية التامة.</li>
-          <li><strong>وكيل الكنترول / الأعضاء:</strong> مراجعة كثافات الطلاب، استلام كشوف ورصد الدرجات، ومراجعة كشوف الشيت ورصد الدرجات بدقة.</li>
-          <li><strong>لجنة النظام والمراقبة:</strong> استقبال أوراق الاجابه ومراجعتها وتفريغها في الشيتات الإلكترونية أو الورقية دون كشط أو تحريف.</li>
-        </ul>
+  if (!inflightFetchPromise) {
+    inflightFetchPromise = (async () => {
+      try {
+        const buffer = await fetchPdfBufferFromUrl(CONTROL_GUIDE_PRIMARY_URL).catch(() =>
+          fetchPdfBufferFromUrl(CONTROL_GUIDE_FALLBACK_URL)
+        );
+        memoryPdfBuffer = buffer;
+        await idbSet(CONTROL_GUIDE_IDB_KEY, buffer);
+        return buffer;
+      } finally {
+        inflightFetchPromise = null;
+      }
+    })();
+  }
 
-        <h2>2. قواعد رصد وتجميع الدرجات</h2>
-        <ul>
-          <li>مراجعة تجميع درجات أعمال السنة، الاختبارات الشهرية، واختبار نهاية الفصل الدراسي.</li>
-          <li>تطبيق قرارات الرأفة (إن وجدت) وفقاً للقرارات الوزارية المنظمة وبناءً على إعدادات نظام الرأفة في التطبيق.</li>
-          <li>التوقيع الثلاثي على جميع الكشوف النهائية بعد المراجعة الدقيقة والمطابقة بين الشيت الورقي والإلكتروني.</li>
-        </ul>
+  return inflightFetchPromise;
+}
 
-        <h2>3. أمن وحفظ وثائق الكنترول</h2>
-        <ul>
-          <li>الحفاظ على سرية وسلامة كشوف درجات الطلاب وأرقام الجلوس.</li>
-          <li>إغلاق وتأمين غرفة الكنترول دائماً وعدم السماح بدخول غير المهام المرخص لهم.</li>
-          <li>الاحتفاظ بنسخ احتياطية وتصدير البيانات وحفظها بشكل آمن.</li>
-        </ul>
+export async function preloadControlWorkGuidePdf(): Promise<void> {
+  try {
+    await getCachedControlWorkGuideBuffer();
+  } catch {
+    // Ignore background preload errors when offline before first load
+  }
+}
 
-        <div class="footer">
-          <p>تم استخراج هذا الدليل تلقائياً من نظام إدارة الكنترول الذكي (Smart Control System)</p>
-        </div>
-      </div>
-    </body>
-    </html>
-  `);
-  printWindow.document.close();
+function triggerAnchorDownload(href: string, filename: string) {
+  const link = document.createElement('a');
+  link.href = href;
+  link.download = filename;
+  link.rel = 'noopener noreferrer';
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  setTimeout(() => {
+    if (link.parentNode) {
+      link.parentNode.removeChild(link);
+    }
+  }, 1500);
+}
+
+export async function downloadControlWorkGuide(): Promise<void> {
+  try {
+    const buffer = await getCachedControlWorkGuideBuffer();
+    const blob = new Blob([buffer], { type: 'application/pdf' });
+    const blobUrl = URL.createObjectURL(blob);
+    triggerAnchorDownload(blobUrl, CONTROL_GUIDE_DOWNLOAD_FILENAME);
+    setTimeout(() => {
+      URL.revokeObjectURL(blobUrl);
+    }, 60000);
+  } catch {
+    triggerAnchorDownload(CONTROL_GUIDE_PRIMARY_URL, CONTROL_GUIDE_DOWNLOAD_FILENAME);
+  }
 }

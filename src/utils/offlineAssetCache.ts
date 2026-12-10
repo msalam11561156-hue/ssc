@@ -1,4 +1,5 @@
 import { idbGet, idbSet } from './idbStorage';
+import { preloadControlWorkGuidePdf } from './controlGuideDownload';
 import topTenCertTemplateUrl from '../assets/images/top_ten_cert_template.webp';
 import royalCertTemplateUrl from '../assets/images/top_ten_cert_royal.jpg';
 import splashBlueShieldUrl from '../assets/images/blue_shield_bg.jpg';
@@ -484,6 +485,7 @@ export async function preloadAndCacheOfflineAssets(): Promise<void> {
       getCachedEnglishSeatScheduleExample().catch(() => {}),
       getCachedEnglishCertExample().catch(() => {}),
       getCachedAppreciationCertExample().catch(() => {}),
+      preloadControlWorkGuidePdf().catch(() => {}),
     ]);
   } catch (e) {
     console.warn('Preload offline assets warning:', e);
