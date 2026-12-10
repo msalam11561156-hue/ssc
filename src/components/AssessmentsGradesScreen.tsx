@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, Suspense, lazy } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { FAST_MODAL_FLIP, FAST_BACKDROP_FADE } from '../utils/flipAnimation';
-import { ArrowRight, ArrowLeft, Search, CheckCircle2, Check, Plus, X, Trash2, RotateCcw, Info, Printer, Edit, Menu, PenTool, Sliders, Calendar, PieChart, Palette, Languages, BarChart3, Award, FileDown, Undo2, Redo2, Pencil, FileSpreadsheet, GitFork } from 'lucide-react';
+import { ArrowRight, ArrowLeft, Search, CheckCircle2, Check, Plus, X, Trash2, RotateCcw, Info, Printer, Edit, Menu, PenTool, Sliders, Calendar, PieChart, Palette, Languages, BarChart3, Award, FileDown, Undo2, Redo2, Pencil, FileSpreadsheet, GitFork, Crown } from 'lucide-react';
 import { Language, StudentData, AssessmentGrades, EducationType } from '../types';
 import { formatNumberDigits, NumberLang, parseNumberDigits } from '../utils/numberLangHelper';
 import { translations, applyTechnicalAssessmentTerms, isTechnicalEducationSchool } from '../i18n';
@@ -4156,6 +4156,17 @@ export const AssessmentsGradesScreen: React.FC<AssessmentsGradesScreenProps> = (
                             bgGradient="bg-[linear-gradient(to_right,#15803d,#0d9488,#15803d)]"
                           />
                         )}
+                        <ActionMenuButton
+                          onClick={() => {
+                            setIsControlSheetSubMenuOpen(false);
+                            const msg = encodeURIComponent("اريد شيت كنترول الهوية القومية - للمدارس الدولية");
+                            window.open(`https://wa.me/201098594956?text=${msg}`, '_blank');
+                          }}
+                          icon={<Printer className="w-4 h-4" />}
+                          text="شيت كنترول الهوية القومية - للمدارس الدولية"
+                          bgGradient="bg-[linear-gradient(to_right,#b91c1c,#dc2626,#991b1b)]"
+                          isPaidService
+                        />
                         <ActionMenuButton
                           onClick={() => {
                             setIsControlSheetSubMenuOpen(false);
