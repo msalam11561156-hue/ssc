@@ -5,6 +5,9 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import './index.css';
 import { registerServiceWorker } from './utils/pwaRegister';
 import { preloadAndCacheOfflineAssets } from './utils/offlineAssetCache';
+import { handleDomainMigrationAndRedirect } from './utils/domainMigration';
+
+handleDomainMigrationAndRedirect();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
